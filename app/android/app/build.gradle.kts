@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "ap.sitra.luz.clinica"
+        applicationId = "pe.sitraluz.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
