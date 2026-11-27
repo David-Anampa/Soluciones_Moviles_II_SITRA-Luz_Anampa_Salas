@@ -37,8 +37,20 @@ Las carpetas Español y English del paquete de entrega deben usar
 `pe.sitraluz.app` en sus políticas y documentos, y contener el mismo AAB firmado.
 La interfaz real de la app sigue en español. Las capturas las prepara el usuario.
 
-La URL pública de privacidad todavía requiere publicación autorizada; la creación
-del repositorio público propuesto quedó pendiente de consentimiento explícito.
+Con autorización explícita del usuario se publicó la política en GitHub Pages,
+en un repositorio público independiente de la cuenta Wsalas651:
+
+- Política en español: https://wsalas651.github.io/sitra-luz-privacy-policy/
+- Seguridad y datos: https://wsalas651.github.io/sitra-luz-privacy-policy/seguridad/
+- Solicitudes de eliminación: https://wsalas651.github.io/sitra-luz-privacy-policy/eliminacion/
+- Política en inglés: https://wsalas651.github.io/sitra-luz-privacy-policy/en/
+- Repositorio del sitio: https://github.com/Wsalas651/sitra-luz-privacy-policy
+
+Se publican solo las políticas y un icono; no contiene archivos de firma,
+credenciales, datos clínicos ni código móvil. Pages usa main y la raíz.
+La publicación del sitio no recompila el AAB ni incorpora un enlace en Flutter.
+Pendiente antes del envío: proporcionar acceso a la política dentro de la app y
+completar las declaraciones de Play Console. La categoría informativa es Medicina.
 
 ## Validación
 
