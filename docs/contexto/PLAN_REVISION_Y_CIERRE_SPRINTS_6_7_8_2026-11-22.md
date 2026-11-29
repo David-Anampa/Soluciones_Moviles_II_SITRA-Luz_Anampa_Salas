@@ -251,8 +251,9 @@ el refresco y bloqueo de la interfaz se comprobaron después con tres pruebas de
 
 ### HU-005 — Aplicar kit a la ficha
 
-**Existe:** copia editable independiente, mezcla de ítems, selector de kits del
-área y confirmación al copiar con faltantes.
+**Existe:** kit seleccionado por nombre, personalización exclusiva del pedido,
+composición independiente, mezcla de ítems y selector de kits del área con
+confirmación al seleccionar con faltantes.
 [Copia](../../app/lib/features/fichas/domain/ficha_borrador.dart#L190).
 
 **Confirmado / por desarrollar:**
@@ -272,20 +273,28 @@ el refresco y bloqueo de la interfaz se comprobaron después con tres pruebas de
 
 **Por probar:**
 
-- [ ] P005-1: **Ejecuta:** Enfermería/Técnico del área aplica el kit y registra la ficha.
+- [x] P005-1: **Ejecuta:** Enfermería/Técnico del área aplica el kit y registra la ficha.
   **Recibe / consulta:** Farmacia consulta la copia recibida; Jefatura compara historial.
   **Partida:** Plantilla activa del área y productos de prueba. Guardar número/composición de ficha; luego editar la plantilla con una cuenta autorizada para gestionarla. No confundir CRUD de plantilla con envío a Farmacia.
-  **Comprobar:** aplicar kit, modificar cantidades/agregar/quitar; guardar ficha, editar luego la plantilla y comprobar que la ficha conserva su composición.
+  **Comprobar:** aplicar kit, modificar cantidades/agregar/quitar; guardar ficha, editar luego la plantilla y comprobar que la ficha conserva su composición. **Resultado 29/11:** guardado manual confirmado por el usuario; dominio y servidor aprobados por consola. Composición histórica intacta; nombre histórico tiene observación separada.
 - [ ] P005-2: **Ejecuta:** Enfermería/Técnico solicita; Farmacia genera un cambio controlado de disponibilidad en otro dispositivo.
   **Recibe / consulta:** Farmacia debe ver los faltantes confirmados en la ficha; Jefatura consulta auditoría.
   **Partida:** Kit completo al copiar y con faltantes antes de enviar. Distinguir la confirmación al copiar de la confirmación final de envío; si esta última falta, registrar pendiente y no aprobar por el primer diálogo.
   **Comprobar:** kit completo al copiar e incompleto al enviar: modal actualizado, decisión expresa y faltantes persistidos; no acreditar stock de Almacén.
-- [ ] P005-3: **Ejecuta:** Enfermería/Técnico del área A; una cuenta autorizada prepara un kit inactivo/de otra área de prueba.
+- [x] P005-3: **Ejecuta:** Enfermería/Técnico del área A; una cuenta autorizada prepara un kit inactivo/de otra área de prueba.
   **Recibe / consulta:** Farmacia/Jefatura consultan únicamente la ficha histórica que corresponda.
   **Partida:** Una plantilla del área B, una deshabilitada y una ficha histórica ya creada. No conceder área B solo para conseguir que aparezca; comprobar precisamente la restricción.
-  **Comprobar:** kit de otra área o deshabilitado: no usarlo para nueva ficha; comprobar edición histórica según las reglas del servidor.
+  **Comprobar:** kit de otra área o deshabilitado: no usarlo para nueva ficha; comprobar edición histórica según las reglas del servidor. **Resultado 29/11:** rechazo de ambos y conservación de origen histórico en SOLICITADO aprobados por RPC autenticada; fixtures revertidas.
+
+- [ ] Conservar el nombre del kit al solicitar: el detalle actual une con el catálogo
+  y renombrar la plantilla cambia la etiqueta de pedidos anteriores, aunque su
+  composición permanece intacta. Hallazgo comprobado por consola el 29/11.
 
 **No pendiente de redefinición:** el modal y su auditoría ya fueron acordados.
+
+**Evidencia 29/11:** [Informe de consola HU-005](../supabase/RESULTADO_P005_CONSOLA_2026_11_29.md).
+P005-2 sigue pendiente: revalidación y booleano auditado sí funcionan; faltan
+confirmación final y desglose histórico. No cerrar HU-005 por el guardado exitoso.
 
 ### HU-014 — Reconocimiento GTIN/fotografía
 
@@ -758,7 +767,8 @@ separados: una pantalla nueva no acredita por sí sola toda la HU.
 
 ## 9. Registro de resultados y criterio de cierre
 
-Todavía **no se marca ninguna prueba funcional como aprobada por esta revisión**.
+Estado inicial de esta revisión: las pruebas estaban pendientes. Las aprobaciones
+posteriores se registran por historia y fecha; consultar también las actas al final.
 El usuario sí ha confirmado que sus kits y el reconocimiento/llenado funcionan;
 se conserva esa evidencia sin extenderla al envío, permisos o consumo no probados.
 
@@ -772,9 +782,9 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P004-1 | Enfermería/Técnico | Confirmado por usuario | — | — | Aprobada manualmente | 29/11/2026 | Confirmación en chat |
 | P004-2 | Sesión de Enfermería/Técnico, mediante petición controlada por terminal; Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales | Por registrar | — | — | Aprobada por consola | — | Resultado P004-2 del 29/11/2026 |
 | P004-3 | Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo; Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos | Por registrar | — | — | Aprobada: servidor + widgets | — | Resultados servidor e interfaz P004-3 del 29/11/2026 |
-| P005-1 | Enfermería/Técnico del área aplica el kit y registra la ficha; Farmacia consulta la copia recibida; Jefatura compara historial | Por registrar | — | — | Usuario confirma CRUD de plantillas; falta copia/historia de ficha | Conversación | Parcial |
-| P005-2 | Enfermería/Técnico solicita; Farmacia genera un cambio controlado de disponibilidad en otro dispositivo; Farmacia debe ver los faltantes confirmados en la ficha; Jefatura consulta auditoría | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P005-3 | Enfermería/Técnico del área A; una cuenta autorizada prepara un kit inactivo/de otra área de prueba; Farmacia/Jefatura consultan únicamente la ficha histórica que corresponda | Por registrar | — | — | Pendiente | — | Sin ejecutar |
+| P005-1 | Enfermería/Técnico registra; Farmacia y Jefatura consultan composición e historial | Identidades y ficha temporales; área clínica autorizada | 29/11/2026 | Sprint-08 / 0e9ed51 | Guardado manual confirmado; dominio y composición histórica aprobados por consola. Nombre histórico observado por separado | RESULTADO_P005_CONSOLA_2026_11_29.md | Aprobada para composición |
+| P005-2 | Enfermería/Técnico solicita; disponibilidad temporal disminuye; auditoría comprobada | Identidades y ficha temporales; área clínica autorizada | 29/11/2026 | Sprint-08 / 0e9ed51 | Revalidación y booleano funcionan; faltan modal final y desglose histórico | RESULTADO_P005_CONSOLA_2026_11_29.md | Parcial, pendiente de desarrollo |
+| P005-3 | Enfermería/Técnico del área A; kits temporales inactivo y de otra área | Identidades y ficha temporales; área clínica autorizada | 29/11/2026 | Sprint-08 / 0e9ed51 | Nuevas fichas rechazadas; origen histórico conservado en SOLICITADO; fixtures revertidas | RESULTADO_P005_CONSOLA_2026_11_29.md | Aprobada en servidor |
 | P014-1 | Almacén realiza el reconocimiento; Almacén revisa el resultado; no hay pedido a Farmacia en esta operación | Por registrar | — | — | Usuario confirma reconocimiento y llenado; faltan comprobaciones restantes | Conversación | Parcial |
 | P014-2 | Almacén intenta reconocer; Administración prepara configuración de error solo si procede; Almacén recibe el aviso de error | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P015-1 | Almacén revisa, corrige y guarda el reconocimiento; Almacén vuelve a consultar el ingreso; Farmacia/Jefatura pueden consultar existencias | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -1012,3 +1022,14 @@ Este ajuste de interfaz no acredita P005 ni resuelve los tres pendientes de
 confirmación final, desglose histórico e información de componentes inactivos.
 La etiqueta de personalización se calcula en el borrador; no se añadió todavía
 un estado persistente de personalización para la vista histórica de Farmacia.
+
+### Comprobaciones HU-005 por consola — 29/11/2026
+
+Usuario: guardado exitoso de su pedido confirmado. Agente: personalización en
+el dominio real y verificación autenticada en Supabase completadas; composición
+histórica, límites por área/estado del kit y excepción histórica aprobados.
+P005-2 permanece parcial: stock actualizado y confirmación auditada funcionan,
+pero faltan modal final y desglose histórico. Hallazgo adicional: el nombre del
+kit histórico cambia al renombrar su plantilla. No se corrigió código durante
+estas pruebas. Scripts externos, sin fixtures ni cambios permanentes de stock.
+[Resultados y límites](../supabase/RESULTADO_P005_CONSOLA_2026_11_29.md).
