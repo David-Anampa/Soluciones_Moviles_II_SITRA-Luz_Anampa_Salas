@@ -371,3 +371,30 @@ texto/números blancos, total general y desglose Urgentes/Normales. Con cinco á
 completa seis tarjetas en dos columnas. Suma solo los grupos PEDIDO_CLINICO, sin
 contar recepciones de Almacén ni duplicar los totales. Es informativa, no un nuevo
 botón de navegación. El número de áreas sigue siendo dinámico, no fijado en cinco.
+
+
+Farmacia: separar Solicitudes pendientes en `CabeceraMenu` verde con icono,
+texto blanco y acción Actualizar. Dejar 14 px antes del panel blanco que agrupa
+las tarjetas; el título no va dentro del panel. Otros roles conservan su diseño.
+`CabeceraMenu.accion` permite acciones de cabecera sin duplicar el estilo.
+
+
+## Listado de pedidos: Estado y Buscar — 28/11/2026
+
+Mantener dos zonas diferenciadas, con sus franjas del color del módulo.
+Estado de pedidos: seis resúmenes en CuadriculaPanel, dos columnas iguales,
+altura mínima de 82 px y altura equilibrada por fila, icono sobre pastel,
+contador y etiqueta legible sin ancho fijo ni recorte. La selección sigue
+filtrando por estado; Anuladas conserva rojo semántico.
+
+Buscar pedidos: buscador de ancho completo con etiqueta, botón Buscar pedidos
+debajo a ancho completo; filtros con iconos y mínimo común de 82 px. Eliminar
+los anchos distintos 220/195/185/165/155. Una columna en celulares, dos si cada
+campo dispone de al menos 220 px ajustados a la escala de texto. Alto flexible
+para valores largos y accesibilidad. No reducir letra ni limitar líneas.
+
+Reservar 80 px de viewport bajo el contenido si se permite Registrar pedido,
+para mantener el FAB sin tapar controles mientras se desplaza. Se conservan
+consultas, conteos, áreas autorizadas, permisos y callbacks; no hay migración.
+Aplica a la vista compartida respetando verde Farmacia, celeste Enfermería y
+azul Jefatura. Revisión funcional y visual del usuario pendiente.

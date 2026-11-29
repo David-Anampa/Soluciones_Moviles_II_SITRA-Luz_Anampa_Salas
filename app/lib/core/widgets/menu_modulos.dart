@@ -120,10 +120,12 @@ class CabeceraMenu extends StatelessWidget {
   final String titulo;
   final IconData icono;
   final Color color;
+  final Widget? accion;
   const CabeceraMenu({
     super.key,
     required this.titulo,
     required this.icono,
+    this.accion,
     this.color = const Color(0xFFC62828),
   });
   @override
@@ -171,6 +173,7 @@ class CabeceraMenu extends StatelessWidget {
             ),
           ),
         ),
+        if (accion != null) ...[const SizedBox(width: 8), accion!],
       ],
     ),
   );
