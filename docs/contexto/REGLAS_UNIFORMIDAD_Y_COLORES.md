@@ -439,6 +439,6 @@ Corrección explícita del 29/11: Medicamentos / Insumos en el modal son destino
 visuales de incorporación, **no filtros por tipo del catálogo maestro**. Mostrar
 los mismos resultados con los mismos criterios de búsqueda/stock en ambas;
 conservar la elección al seleccionar un producto. La sección la decide el usuario.
-No reasignarla automáticamente usando medicamentos.categoria. En kits, guardar
-esa separación para futuras aperturas requiere resolver persistencia por ítem;
-no confundirla con cambiar la clasificación del producto maestro.
+No reasignarla automáticamente usando medicamentos.categoria. En kits, la separación se guarda por ítem en kit_items.seccion;
+los históricos aparecen en Medicamentos. Opciones permite mover entre secciones
+y Guardar conserva la elección y su auditoría. No cambia el catálogo maestro.

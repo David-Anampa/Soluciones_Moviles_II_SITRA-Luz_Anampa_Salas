@@ -576,9 +576,48 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                           Icons.more_vert_rounded,
                                           color: rojo,
                                         ),
-                                        onSelected: (_) =>
-                                            _eliminarItem(item.medicamentoId),
+                                        onSelected: (accion) {
+                                          if (accion == 'MOVER') {
+                                            setState(() {
+                                              _items = _items
+                                                  .map(
+                                                    (actual) =>
+                                                        actual.medicamentoId ==
+                                                            item.medicamentoId
+                                                        ? actual.copyWith(
+                                                            categoria:
+                                                                item.esInsumo
+                                                                ? 'MEDICAMENTO'
+                                                                : 'DISPOSITIVO_MEDICO',
+                                                          )
+                                                        : actual,
+                                                  )
+                                                  .toList();
+                                            });
+                                          } else {
+                                            _eliminarItem(item.medicamentoId);
+                                          }
+                                        },
                                         itemBuilder: (_) => [
+                                          PopupMenuItem(
+                                            value: 'MOVER',
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.swap_horiz_rounded,
+                                                  color: rojo,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    item.esInsumo
+                                                        ? 'Mover a medicamentos'
+                                                        : 'Mover a insumos',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                           const PopupMenuItem(
                                             value: 'RETIRAR',
                                             child: Text('Retirar del kit'),

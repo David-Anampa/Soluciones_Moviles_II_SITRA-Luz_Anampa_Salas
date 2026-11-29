@@ -27,11 +27,13 @@ Farmacia verde, Enfermería celeste y demás módulos según las reglas vigentes
 
 ## Datos y límites preservados
 
-La categoría de medicamentos ya existe (`categoria`, MEDICAMENTO o
-DISPOSITIVO_MEDICO). Las RPC de kits no la incluían en sus respuestas: el
-repositorio añade una lectura por lotes de IDs al catálogo existente, bajo RLS.
-No hay columnas ni migraciones nuevas. Las entidades conservan la categoría al
-editar/copiar cantidades; guardar un kit sigue enviando solo producto y cantidad.
+La sección del componente se guarda en `kit_items.seccion`, independiente de
+`medicamentos.categoria`. Migración incremental
+`migracion_secciones_items_kit_2026_11_29.sql` aplicada en Supabase el 29/11/2026.
+Los componentes históricos quedan en Medicamentos. La RPC de guardado valida
+la sección y conserva el cambio en las instantáneas de auditoría existentes;
+las RPC de consulta y contexto de nueva ficha devuelven la elección guardada.
+No se modifican productos maestros, existencias ni fichas anteriores.
 
 Ficha: producto individual no supera el stock disponible en Farmacia. Un ítem
 copiado de kit conserva la posibilidad de cantidad superior con la confirmación
@@ -61,8 +63,11 @@ crean pedidos, kits o pacientes de prueba automáticamente. No cerrar historias
 por esta entrega visual antes de registrar la aceptación real.
 
 
-Corrección posterior del mismo día: el filtro por categoría maestro fue retirado
-por instrucción del usuario. Fichas conserva la sección elegida en su contrato
-existente. En el editor de kits se respeta la elección del ítem en memoria; está
-pendiente confirmar con el usuario su persistencia al guardar/reabrir. No darla
-por persistida mientras guardar kit solo envíe producto/cantidad.
+Corrección posterior del mismo día: ambas pestañas muestran el mismo catálogo.
+En kits, Opciones → Mover a medicamentos / Mover a insumos cambia la sección
+sin alterar cantidad. Se persiste al pulsar Guardar; cerrar sin guardar conserva
+el kit anterior. Al duplicar o aplicar el kit se respeta esa separación.
+
+Revisión manual pendiente: mover un componente, guardar, reabrir y consultar;
+duplicar kit y aplicarlo a nueva ficha. Verificar sección y cantidad en todos
+los casos y que el historial de edición conserve sección anterior/nueva.

@@ -128,23 +128,7 @@ class KitsRepository {
         params: {'p_area': area, 'p_solo_activos': soloActivos},
       );
       final rows = (data as List<dynamic>).cast<Map<String, dynamic>>();
-      final kits = rows.map(KitEntity.fromMap).toList();
-      final categorias = await _categorias(
-        kits.expand((k) => k.items.map((i) => i.medicamentoId)),
-      );
-      return kits
-          .map(
-            (k) => k.copyWith(
-              items: k.items
-                  .map(
-                    (i) => i.copyWith(
-                      categoria: categorias[i.medicamentoId] ?? i.categoria,
-                    ),
-                  )
-                  .toList(),
-            ),
-          )
-          .toList();
+      return rows.map(KitEntity.fromMap).toList();
     } on PostgrestException catch (e) {
       throw Exception(mensajeError(e));
     } catch (e) {
@@ -174,23 +158,6 @@ class KitsRepository {
       final filas = (datos as List).cast<Map<String, dynamic>>();
       resultado.addAll(filas.map(MedicamentoKit.fromMap));
       if (filas.length < 100) break;
-    }
-    return resultado;
-  }
-
-  Future<Map<String, String>> _categorias(Iterable<String> ids) async {
-    final lista = ids.toSet().toList();
-    final resultado = <String, String>{};
-    for (var inicio = 0; inicio < lista.length; inicio += 200) {
-      final fin = (inicio + 200).clamp(0, lista.length);
-      final filas = await _client
-          .from('medicamentos')
-          .select('id,categoria')
-          .inFilter('id', lista.sublist(inicio, fin));
-      for (final f in filas) {
-        resultado[f['id'] as String] =
-            f['categoria'] as String? ?? 'MEDICAMENTO';
-      }
     }
     return resultado;
   }

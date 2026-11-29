@@ -797,3 +797,21 @@ Para cerrar cada HU:
 Este archivo es el plan operativo vigente para esta revisión. No sustituye las
 fechas históricas de entrega académica ni borra las observaciones anteriores:
 permite cerrar sus discrepancias con evidencia nueva y pasos verificables.
+
+
+### Kits: sección manual de componentes — 29/11/2026
+
+HU-017/HU-018/HU-019: implementada persistencia por ítem en kit_items.seccion,
+con migración aplicada. Los componentes antiguos aparecen en Medicamentos;
+Opciones permite moverlos a Insumos o viceversa; Guardar registra el cambio
+y la auditoría existente conserva composición anterior/nueva. No cambia stock.
+
+- [ ] Desde Enfermería/Técnico autorizado para gestionar kits de su área:
+  mover un componente, guardar, reabrir y consultar ambas secciones.
+- [ ] Desde el mismo rol: duplicar el kit y comprobar sección y cantidades.
+- [ ] Desde Enfermería/Técnico o Farmacia con permiso de registro: aplicar ese
+  kit en Nueva ficha y comprobar la separación sin modificar el kit original.
+- [ ] Desde Jefatura con acceso a auditoría: revisar el cambio de composición.
+
+flutter analyze --no-pub sin observaciones. Pruebas funcionales pendientes del
+usuario; no se marca aceptación ni cierre de historias por esta implementación.

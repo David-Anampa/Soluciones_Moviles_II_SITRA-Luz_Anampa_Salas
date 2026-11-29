@@ -55,11 +55,15 @@ class KitItemEntity {
       presentacion: map['presentacion']?.toString(),
       laboratorio: map['laboratorio']?.toString(),
       cantidad: (map['cantidad'] as num?)?.toInt() ?? 1,
-      categoria: map['categoria'] as String? ?? 'MEDICAMENTO',
+      categoria: map['seccion'] as String? ?? 'MEDICAMENTO',
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {'medicamento_id': medicamentoId, 'cantidad': cantidad};
+    return {
+      'medicamento_id': medicamentoId,
+      'cantidad': cantidad,
+      'seccion': categoria,
+    };
   }
 }
