@@ -481,3 +481,40 @@ DialogoMotivoPedido posee su controlador y lo libera al desmontarse, después
 de la animación; no disponerlo al retornar showDialog ni mediante esperas fijas.
 Volver retorna sin ejecutar operaciones. Durante envío asíncrono se bloquean
 acciones repetidas y salida; los errores se muestran dentro del diálogo.
+
+
+## Buscar pedidos: filtros automáticos — 29/11/2026
+
+Sustituye el botón Buscar pedidos: el buscador consulta tras 350 ms sin escribir;
+combobox y tarjetas de estado actualizan al seleccionar. Las respuestas antiguas
+se descartan si cambió el criterio. Limpiar filtros va debajo de Turno, a ancho
+completo y en pastel del módulo; limpia también búsqueda y consultas pendientes.
+Mantener alcance por áreas autorizado, cantidades y colores de cada módulo.
+flutter analyze --no-pub sin observaciones; prueba funcional pendiente del usuario.
+
+
+## Preparación: stock antes/después y acción por estado — 29/11/2026
+
+Sustituye los chips Despachado y Stock Farmacia en productos pendientes por:
+Solicitado y Almacén arriba; cantidad editable a preparar y dos cuadros pequeños
+con iconos Material (sin emojis), Ahora en Farmacia / Al entregar, debajo del
+control. La proyección muestra Quedarían N o Faltan N, con aviso semántico;
+no suma Almacén, no descuenta ni reserva al preparar. Al entregar se retira la
+proyección y se muestra Entregado. Si no vino el dato Almacén, mostrar Sin
+consultar en lugar de inventar cero. Ambas columnas se apilan con poco ancho.
+
+Retirados Máx. disponible y No disponible. El control permite cero y hasta la
+cantidad solicitada; valor inicial solicitado completo, sin recortarlo al stock.
+Las cantidades ya guardadas en preparación se conservan. Reducir requiere
+justificación; listo bloqueado con faltantes o todo en cero, con mensaje visible.
+
+Una sola acción principal según estado: Iniciar preparación → Marcar listo para
+recojo → Confirmar entrega/recepción según rol. Guardar avance secundario y
+Cancelar siguen sujetos a permisos. Se conserva corrección histórica mediante
+contra-asiento para roles ya autorizados; no se agregan permisos. Guardar avance
+conserva el comportamiento existente de pasar a En preparación. Cambios locales
+anteriores a Iniciar se mantienen en el formulario hasta guardar o marcar listo.
+
+Migración migracion_detalle_stock_almacen_2026_11_29.sql aplicada: amplía la RPC de
+detalle con stock vigente separado de Almacén y cambia solo la sugerencia inicial
+de Iniciar, conservando validaciones de entrega, idempotencia, auditoría y FEFO.

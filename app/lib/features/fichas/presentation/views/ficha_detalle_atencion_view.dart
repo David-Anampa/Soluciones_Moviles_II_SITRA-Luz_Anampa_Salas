@@ -1,3 +1,4 @@
+import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
@@ -84,16 +85,9 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     for (final item in ficha.items) {
       final cantSugerida =
           (ficha.estado == 'SOLICITADO' && item.cantidadEntregada == 0)
-          ? (item.farmaciaDisponible < item.cantidadSolicitada
-                ? item.farmaciaDisponible
-                : item.cantidadSolicitada)
+          ? item.cantidadSolicitada
           : item.cantidadEntregada;
-      final obsInicial =
-          item.observacionItem ??
-          ((ficha.estado == 'SOLICITADO' &&
-                  cantSugerida < item.cantidadSolicitada)
-              ? 'Stock disponible parcial en Farmacia ($cantSugerida de ${item.cantidadSolicitada})'
-              : '');
+      final obsInicial = item.observacionItem ?? '';
 
       final ctrl = _obsItemCtrls.putIfAbsent(
         item.id,
@@ -235,6 +229,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
       _accionPendiente = accion;
     }
 
+    final cantidadesAntesDeIniciar = accion == 'INICIAR_PREPARACION'
+        ? List<ItemDespachoEdicion>.of(_edicionItems)
+        : null;
+    final notasAntesDeIniciar = _notasFarmaciaCtrl.text;
     setState(() => _procesandoAccion = true);
     try {
       final actualizada = await _repository.procesarFicha(
@@ -260,6 +258,21 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
         _procesandoAccion = false;
         _huboCambios = true;
         _aplicarFichaCargada(actualizada);
+        if (cantidadesAntesDeIniciar != null) {
+          final anteriores = {
+            for (final i in cantidadesAntesDeIniciar) i.itemId: i,
+          };
+          _edicionItems = _edicionItems.map((i) {
+            final anterior = anteriores[i.itemId];
+            if (anterior == null) return i;
+            _obsItemCtrls[i.itemId]?.text = anterior.observacionItem;
+            return i.copyWith(
+              cantidadEntregada: anterior.cantidadEntregada,
+              observacionItem: anterior.observacionItem,
+            );
+          }).toList();
+          _notasFarmaciaCtrl.text = notasAntesDeIniciar;
+        }
       });
       MensajesApp.mostrar(context, mensajeExito, tipo: TipoMensaje.exito);
     } catch (e) {
@@ -415,7 +428,11 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                     });
                   },
                   icon: const Icon(Icons.check_circle_outline_rounded),
-                  label: const Text('Confirmar entrega'),
+                  label: Text(
+                    _rolUsuario == 'ENFERMERIA'
+                        ? 'Confirmar recepción'
+                        : 'Confirmar entrega',
+                  ),
                 ),
               ],
             );
@@ -952,8 +969,103 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
 
   Widget _buildNotaModoPreparacion(FichaRegistrada ficha) {
     return MensajesApp.nota(
-      'Puedes ajustar la cantidad real a despachar en cada ítem según el stock vigente en Farmacia. Si entregas menos de lo solicitado (despacho parcial), ingresa la observación justificativa en el ítem.',
+      'Ajusta la cantidad a preparar de cada producto. Si será menor que la solicitada, incluido cero, indica la justificación. Preparar no descuenta ni reserva stock; el descuento ocurre al confirmar la entrega.',
       tipo: TipoMensaje.informacion,
+    );
+  }
+
+  Widget _buildProyeccionStock(
+    FichaRegistradaItem item,
+    int cantidad,
+    TemaArea tema,
+  ) {
+    final faltante = cantidad - item.farmaciaDisponible;
+    Widget cuadro(
+      String titulo,
+      String valor,
+      IconData icono, {
+      bool alerta = false,
+    }) {
+      final color = alerta
+          ? MensajesApp.color(TipoMensaje.advertencia)
+          : tema.principal;
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: alerta
+              ? MensajesApp.fondo(TipoMensaje.advertencia)
+              : tema.suave,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withValues(alpha: .16)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icono, size: 22, color: color),
+            const SizedBox(height: 8),
+            Text(titulo, style: const TextStyle(fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(
+              valor,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, limites) {
+            final columnas = DisenoAdaptable.columnasFormulario(
+              context,
+              limites.maxWidth,
+              anchoMinimo: 125,
+            );
+            final ancho = columnas == 1
+                ? limites.maxWidth
+                : (limites.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: ancho,
+                  child: cuadro(
+                    'Ahora en Farmacia',
+                    '${item.farmaciaDisponible}',
+                    Icons.inventory_2_outlined,
+                  ),
+                ),
+                SizedBox(
+                  width: ancho,
+                  child: cuadro(
+                    'Al entregar',
+                    faltante > 0
+                        ? 'Faltan $faltante'
+                        : 'Quedarían ${-faltante}',
+                    faltante > 0
+                        ? Icons.warning_amber_rounded
+                        : Icons.outbox_outlined,
+                    alerta: faltante > 0,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Estimación: el stock se descuenta al confirmar la entrega.',
+          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
+      ],
     );
   }
 
@@ -1001,10 +1113,6 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 final cantDespachada =
                     edicion?.cantidadEntregada ?? item.cantidadEntregada;
                 final esParcial = cantDespachada < item.cantidadSolicitada;
-                final sinStockSuficiente =
-                    cantDespachada > item.farmaciaDisponible &&
-                    ficha.estado != 'ENTREGADO' &&
-                    ficha.estado != 'CANCELADO';
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1041,8 +1149,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                   if (esParcial &&
                                       (puedeEditar ||
                                           ficha.estado != 'SOLICITADO'))
-                                    const _ChipEtiqueta(
-                                      texto: 'Despacho parcial',
+                                    _ChipEtiqueta(
+                                      texto: ficha.estado == 'ENTREGADO'
+                                          ? 'Entrega parcial'
+                                          : 'Preparación parcial',
                                       colorTexto: Color(0xFFE65100),
                                       colorFondo: Color(0xFFFFF3E0),
                                     ),
@@ -1082,26 +1192,19 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               colorTexto: const Color(0xFF1E293B),
                               colorFondo: const Color(0xFFF1F5F9),
                             ),
-                            _ChipEtiqueta(
-                              texto: 'Despachado: $cantDespachada',
-                              colorTexto: esParcial
-                                  ? const Color(0xFFE65100)
-                                  : const Color(0xFF1B5E20),
-                              colorFondo: esParcial
-                                  ? const Color(0xFFFFF3E0)
-                                  : const Color(0xFFE8F5E9),
-                            ),
+                            if (ficha.estado == 'ENTREGADO')
+                              _ChipEtiqueta(
+                                texto: 'Entregado: ${item.cantidadEntregada}',
+                                colorTexto: tema.principal,
+                                colorFondo: tema.suave,
+                              ),
                             if (ficha.estado != 'ENTREGADO' &&
                                 ficha.estado != 'CANCELADO')
                               _ChipEtiqueta(
                                 texto:
-                                    'Stock Farmacia: ${item.farmaciaDisponible}',
-                                colorTexto: sinStockSuficiente
-                                    ? const Color(0xFFB71C1C)
-                                    : const Color(0xFF0D47A1),
-                                colorFondo: sinStockSuficiente
-                                    ? const Color(0xFFFFEBEE)
-                                    : const Color(0xFFE3F2FD),
+                                    'Almacén: ${item.almacenDisponible ?? 'Sin consultar'}',
+                                colorTexto: tema.principal,
+                                colorFondo: tema.suave,
                               ),
                           ],
                         ),
@@ -1109,81 +1212,27 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                     ),
                     if (puedeEditar) ...[
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text(
-                            'Cantidad a despachar:',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: cantDespachada <= 0
-                                ? null
-                                : () => _cambiarCantidadItem(
-                                    item.id,
-                                    cantDespachada - 1,
-                                  ),
-                            icon: const Icon(Icons.remove_rounded, size: 18),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Text(
-                              '$cantDespachada / ${item.cantidadSolicitada}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: cantDespachada >= item.cantidadSolicitada
-                                ? null
-                                : () => _cambiarCantidadItem(
-                                    item.id,
-                                    cantDespachada + 1,
-                                  ),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                          ),
-                          TextButton(
-                            onPressed: () => _cambiarCantidadItem(
-                              item.id,
-                              item.farmaciaDisponible < item.cantidadSolicitada
-                                  ? item.farmaciaDisponible
-                                  : item.cantidadSolicitada,
-                            ),
-                            child: const Text('Máx. disponible'),
-                          ),
-                          if (cantDespachada > 0)
-                            TextButton(
-                              onPressed: () => _cambiarCantidadItem(item.id, 0),
-                              child: const Text('No disponible (0)'),
-                            ),
-                        ],
+                      CantidadProducto(
+                        key: ValueKey('preparar-${item.id}'),
+                        cantidad: cantDespachada,
+                        minimo: 0,
+                        maximo: item.cantidadSolicitada,
+                        etiqueta: 'Cantidad a preparar',
+                        color: tema.principal,
+                        habilitada: !_procesandoAccion,
+                        onChanged: (n) => _cambiarCantidadItem(item.id, n),
                       ),
+                      const SizedBox(height: 12),
+                      _buildProyeccionStock(item, cantDespachada, tema),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _obsItemCtrls[item.id],
+                        enabled: !_procesandoAccion,
                         onChanged: (v) => _cambiarObservacionItem(item.id, v),
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: esParcial
-                              ? 'Observación obligatoria por despacho parcial *'
+                              ? 'Justificación obligatoria por entrega parcial *'
                               : 'Observación del ítem (opcional)',
                           hintText:
                               'Ej. Stock parcial en Farmacia, ajuste de dosis o pendiente de reposición',
@@ -1236,9 +1285,13 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                           ],
                         ),
                       ],
-                    ] else if ((item.observacionItem ?? '')
-                        .trim()
-                        .isNotEmpty) ...[
+                    ] else if (ficha.estado != 'ENTREGADO' &&
+                        ficha.estado != 'CANCELADO') ...[
+                      const SizedBox(height: 12),
+                      _buildProyeccionStock(item, cantDespachada, tema),
+                    ],
+                    if (!puedeEditar &&
+                        (item.observacionItem ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
                         'Observación de despacho: ${item.observacionItem}',
@@ -1315,15 +1368,23 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
   Widget _buildPanelOperacionAtencion(FichaRegistrada ficha, TemaArea tema) {
     final puedeIniciar = ficha.puedeIniciarPreparacion(_rolUsuario);
     final puedeEditar = ficha.puedeEditarDespacho(_rolUsuario);
-    final puedeMarcarListo = ficha.puedeMarcarListoRecojo(_rolUsuario);
-    final puedeEntregar = ficha.puedeConfirmarEntrega(
-      rol: _rolUsuario,
-      areasUsuario: _areasUsuario,
-    );
+    final puedeMarcarListo =
+        ficha.estado == 'EN_PREPARACION' &&
+        ficha.puedeMarcarListoRecojo(_rolUsuario);
+    final puedeEntregar =
+        ficha.estado == 'LISTO_PARA_RECOJO' &&
+        ficha.puedeConfirmarEntrega(
+          rol: _rolUsuario,
+          areasUsuario: _areasUsuario,
+        );
     final puedeAnular = ficha.puedeAnular(
       rol: _rolUsuario,
       areasUsuario: _areasUsuario,
     );
+    final preparacionValida =
+        _edicionItems.isNotEmpty &&
+        _edicionItems.any((i) => i.cantidadEntregada > 0) &&
+        _edicionItems.every((i) => !i.superaStockFarmacia);
 
     if (!puedeIniciar &&
         !puedeEditar &&
@@ -1354,9 +1415,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
               if (puedeIniciar)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
@@ -1368,26 +1428,13 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Iniciar preparación'),
                 ),
-              if (puedeEditar)
-                OutlinedButton.icon(
-                  onPressed: _procesandoAccion
-                      ? null
-                      : () => _ejecutarAccionAtencion(
-                          accion: 'GUARDAR_PREPARACION',
-                          mensajeExito:
-                              'Cantidades y observaciones de despacho guardadas.',
-                        ),
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Guardar avance de despacho'),
-                ),
               if (puedeMarcarListo)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
-                  onPressed: _procesandoAccion
+                  onPressed: _procesandoAccion || !preparacionValida
                       ? null
                       : () => _ejecutarAccionAtencion(
                           accion: 'MARCAR_LISTO_RECOJO',
@@ -1400,15 +1447,34 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
               if (puedeEntregar)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
                       : _abrirDialogoConfirmarEntrega,
                   icon: const Icon(Icons.verified_rounded),
-                  label: const Text('Confirmar entrega'),
+                  label: Text(
+                    _rolUsuario == 'ENFERMERIA'
+                        ? 'Confirmar recepción'
+                        : 'Confirmar entrega',
+                  ),
+                ),
+              if (puedeEditar)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: tema.principal,
+                    backgroundColor: tema.suave,
+                  ),
+                  onPressed: _procesandoAccion
+                      ? null
+                      : () => _ejecutarAccionAtencion(
+                          accion: 'GUARDAR_PREPARACION',
+                          mensajeExito:
+                              'Cantidades y observaciones de despacho guardadas.',
+                        ),
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Guardar avance'),
                 ),
               if (puedeAnular)
                 FilledButton.icon(
@@ -1428,6 +1494,15 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 ),
             ],
           ),
+          if (puedeMarcarListo && !preparacionValida) ...[
+            const SizedBox(height: 12),
+            MensajesApp.nota(
+              _edicionItems.any((i) => i.superaStockFarmacia)
+                  ? 'No se puede marcar listo: falta stock en Farmacia. Recibe el abastecimiento o ajusta las cantidades con justificación.'
+                  : 'Prepara al menos una unidad para marcar el pedido listo. Si no se atenderá, cancélalo indicando el motivo.',
+              tipo: TipoMensaje.advertencia,
+            ),
+          ],
         ],
       ),
     );

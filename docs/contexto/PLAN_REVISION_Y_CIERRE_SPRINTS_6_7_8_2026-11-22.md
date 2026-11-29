@@ -875,3 +875,36 @@ También se retiró el listado de recientes del formulario de nueva ficha.
 
 flutter analyze --no-pub sin observaciones. Sin pruebas funcionales del agente;
 validación del usuario pendiente, sin dar por cerradas las historias.
+
+
+### Preparación y proyección de stock — 29/11/2026
+
+Aplicados stock de Almacén por producto y cuadros con iconos Material de stock
+actual de Farmacia / proyección al entregar. No son reservas. Se eliminan los
+atajos de máximo/cero y el chip Despachado antes de entregar; cantidad editable
+inicial solicitada completa, con cero disponible y justificación de parciales.
+Acción principal evoluciona por estado, acompañada de Guardar avance y Cancelar
+según permisos. Migración incremental aplicada en Supabase; sin movimientos de
+inventario ejecutados por el agente. Los filtros automáticos del listado quedan
+incluidos en esta entrega, con Limpiar filtros debajo de Turno.
+
+- [ ] Farmacia, pedido Solicitado: comprobar cantidad inicial completa, stock de
+  Almacén separado y cuadros Ahora en Farmacia / Al entregar con iconos.
+- [ ] Farmacia: cambiar cantidades y comprobar proyección, faltante sin negativos,
+  cero, límite solicitado y obligación de justificar parciales.
+- [ ] Farmacia: iniciar, guardar avance, recargar y marcar listo. Comprobar que
+  aparece una sola acción principal por estado y que las cantidades guardadas
+  no se reemplazan por la cantidad inicial.
+- [ ] Farmacia: falta de stock o todo cero impide marcar listo; nunca se usa
+  Almacén como stock directamente entregable. Recibir abastecimiento requiere
+  actualizar detalle para consultar las existencias vigentes.
+- [ ] Área autorizada: confirmar recepción cuando esté listo, sin operaciones
+  propias de Farmacia. Tras entrega se muestra Entregado, sin proyección.
+- [ ] Roles autorizados: verificar auditoría y descuento único FEFO en entrega;
+  esta revisión no da por aceptadas las HU sin evidencia del usuario.
+- [ ] Listado: escribir, cambiar filtros rápido y limpiar; resultados corresponden
+  al último criterio y conservan las restricciones de áreas del usuario.
+
+Pruebas funcionales pendientes del usuario; no se generan pedidos de prueba.
+
+Verificación estática de esta entrega: flutter analyze --no-pub sin observaciones.

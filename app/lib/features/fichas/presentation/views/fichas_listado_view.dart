@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
@@ -25,6 +26,8 @@ class FichasListadoView extends StatefulWidget {
 class _FichasListadoViewState extends State<FichasListadoView> {
   final FichasRepository _repository = FichasRepository();
   final TextEditingController _busquedaCtrl = TextEditingController();
+  Timer? _esperaBusqueda;
+  int _revisionConsulta = 0;
 
   ContextoRegistroFicha? _contexto;
   List<FichaRegistrada> _todasDelContexto = const [];
@@ -53,6 +56,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
 
   @override
   void dispose() {
+    _esperaBusqueda?.cancel();
     _busquedaCtrl.dispose();
     super.dispose();
   }
@@ -115,6 +119,8 @@ class _FichasListadoViewState extends State<FichasListadoView> {
   }
 
   Future<void> _aplicarFiltros(FiltrosListadoFichas nuevosFiltros) async {
+    _esperaBusqueda?.cancel();
+    final revision = ++_revisionConsulta;
     setState(() {
       _filtros = nuevosFiltros;
       _cargando = true;
@@ -128,19 +134,34 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         ),
         _repository.listarFichasConFiltros(filtros: nuevosFiltros, limite: 120),
       ]);
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       setState(() {
         _todasDelContexto = resultados[0];
         _fichasFiltradas = resultados[1];
         _cargando = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       setState(() {
         _errorCarga = FichasRepository.mensajeError(e);
         _cargando = false;
       });
     }
+  }
+
+  void _programarBusqueda(String texto) {
+    _esperaBusqueda?.cancel();
+    // Una respuesta anterior no debe reemplazar lo que se está escribiendo.
+    _revisionConsulta++;
+    setState(() {
+      _filtros = _filtros.copyWith(busqueda: texto);
+      _cargando = true;
+      _errorCarga = null;
+    });
+    _esperaBusqueda = Timer(
+      const Duration(milliseconds: 350),
+      () => _aplicarFiltros(_filtros),
+    );
   }
 
   void _limpiarFiltros() {
@@ -434,18 +455,11 @@ class _FichasListadoViewState extends State<FichasListadoView> {
             titulo: 'Buscar pedidos',
             icono: Icons.filter_alt_outlined,
           ),
-          if (_filtros.tieneFiltrosActivos)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _limpiarFiltros,
-                icon: const Icon(Icons.filter_alt_off_rounded),
-                label: const Text('Limpiar filtros'),
-              ),
-            ),
           const SizedBox(height: 12),
           TextField(
             controller: _busquedaCtrl,
+            enabled: _contexto != null,
+            onChanged: _programarBusqueda,
             textInputAction: TextInputAction.search,
             onSubmitted: (val) =>
                 _aplicarFiltros(_filtros.copyWith(busqueda: val)),
@@ -464,14 +478,6 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                       icon: const Icon(Icons.clear_rounded),
                     ),
             ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: () => _aplicarFiltros(
-              _filtros.copyWith(busqueda: _busquedaCtrl.text),
-            ),
-            icon: const Icon(Icons.search_rounded),
-            label: const Text('Buscar pedidos'),
           ),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -515,7 +521,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                             ),
                           ),
                         ],
-                        onChanged: _contexto == null || _cargando
+                        onChanged: _contexto == null
                             ? null
                             : (val) {
                                 if (val != null) {
@@ -675,6 +681,20 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                 ],
               );
             },
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _contexto == null ? null : _limpiarFiltros,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: TemaPedidos.colorRol(
+                TemaPedidos.rolActual(context),
+              ),
+              backgroundColor: TemaPedidos.colorRol(
+                TemaPedidos.rolActual(context),
+              ).withValues(alpha: .08),
+            ),
+            icon: const Icon(Icons.filter_alt_off_rounded),
+            label: const Text('Limpiar filtros'),
           ),
         ],
       ),

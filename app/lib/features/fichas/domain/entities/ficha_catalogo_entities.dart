@@ -636,6 +636,7 @@ class FichaRegistradaItem {
   final double? precioUnitarioAplicado;
   final double? costoUnitarioAplicado;
   final int farmaciaDisponible;
+  final int? almacenDisponible;
   final List<FichaItemLoteDespachado> lotesDespachados;
 
   const FichaRegistradaItem({
@@ -656,6 +657,7 @@ class FichaRegistradaItem {
     this.precioUnitarioAplicado,
     this.costoUnitarioAplicado,
     this.farmaciaDisponible = 0,
+    this.almacenDisponible,
     this.lotesDespachados = const [],
   });
 
@@ -690,23 +692,21 @@ class FichaRegistradaItem {
       presentacion: map['presentacion'] as String?,
       laboratorio: map['laboratorio'] as String?,
       unidad: (map['unidad'] as String? ?? 'UNIDAD').trim(),
-      cantidadSolicitada:
-          (map['cantidad_solicitada'] as num?)?.toInt() ?? 1,
+      cantidadSolicitada: (map['cantidad_solicitada'] as num?)?.toInt() ?? 1,
       cantidadEntregada: (map['cantidad_entregada'] as num?)?.toInt() ?? 0,
       observacionItem: map['observacion_item'] as String?,
-      categoriaItem:
-          (map['categoria_item'] as String? ?? 'MEDICAMENTO').toUpperCase(),
+      categoriaItem: (map['categoria_item'] as String? ?? 'MEDICAMENTO')
+          .toUpperCase(),
       origenKit: map['origen_kit'] as bool? ?? false,
-      precioKairosAplicado:
-          (map['precio_kairos_aplicado'] as num?)?.toDouble(),
+      precioKairosAplicado: (map['precio_kairos_aplicado'] as num?)?.toDouble(),
       porcentajeDescuentoAplicado:
           (map['porcentaje_descuento_aplicado'] as num?)?.toDouble(),
-      precioUnitarioAplicado:
-          (map['precio_unitario_aplicado'] as num?)?.toDouble(),
-      costoUnitarioAplicado:
-          (map['costo_unitario_aplicado'] as num?)?.toDouble(),
-      farmaciaDisponible:
-          (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
+      precioUnitarioAplicado: (map['precio_unitario_aplicado'] as num?)
+          ?.toDouble(),
+      costoUnitarioAplicado: (map['costo_unitario_aplicado'] as num?)
+          ?.toDouble(),
+      farmaciaDisponible: (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
+      almacenDisponible: (map['almacen_disponible'] as num?)?.toInt(),
       lotesDespachados: List.unmodifiable(parsedLotes),
     );
   }

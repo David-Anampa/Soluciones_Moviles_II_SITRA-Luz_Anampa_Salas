@@ -80,7 +80,8 @@ class ProductoEditable extends StatelessWidget {
 }
 
 class CantidadProducto extends StatefulWidget {
-  final int cantidad, maximo;
+  final int cantidad, maximo, minimo;
+  final String etiqueta;
   final Color color;
   final bool habilitada;
   final ValueChanged<int> onChanged;
@@ -90,6 +91,8 @@ class CantidadProducto extends StatefulWidget {
     required this.color,
     required this.onChanged,
     this.maximo = 999999999,
+    this.minimo = 1,
+    this.etiqueta = 'Cantidad',
     this.habilitada = true,
   });
   @override
@@ -134,7 +137,7 @@ class _CantidadProductoState extends State<CantidadProducto> {
     children: [
       IconButton.filledTonal(
         tooltip: 'Disminuir cantidad',
-        onPressed: !widget.habilitada || widget.cantidad <= 1
+        onPressed: !widget.habilitada || widget.cantidad <= widget.minimo
             ? null
             : () => widget.onChanged(widget.cantidad - 1),
         style: IconButton.styleFrom(
@@ -160,11 +163,13 @@ class _CantidadProductoState extends State<CantidadProducto> {
             TextInputFormatter.withFunction((viejo, nuevo) {
               if (nuevo.text.isEmpty) return nuevo;
               final n = int.tryParse(nuevo.text);
-              return n != null && n >= 1 && n <= widget.maximo ? nuevo : viejo;
+              return n != null && n >= widget.minimo && n <= widget.maximo
+                  ? nuevo
+                  : viejo;
             }),
           ],
           decoration: InputDecoration(
-            labelText: 'Cantidad',
+            labelText: widget.etiqueta,
             filled: true,
             fillColor: widget.color.withValues(alpha: .06),
             contentPadding: const EdgeInsets.symmetric(
@@ -172,11 +177,14 @@ class _CantidadProductoState extends State<CantidadProducto> {
               vertical: 14,
             ),
           ),
-          validator: (v) =>
-              (int.tryParse(v ?? '') ?? 0) < 1 ? 'Mínimo 1' : null,
+          validator: (v) => (int.tryParse(v ?? '') ?? -1) < widget.minimo
+              ? 'Mínimo ${widget.minimo}'
+              : null,
           onChanged: (v) {
             final n = int.tryParse(v);
-            if (n != null && n >= 1 && n <= widget.maximo) widget.onChanged(n);
+            if (n != null && n >= widget.minimo && n <= widget.maximo) {
+              widget.onChanged(n);
+            }
           },
           onFieldSubmitted: (_) => _foco.unfocus(),
           onTapOutside: (_) => _foco.unfocus(),
