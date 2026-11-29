@@ -8,6 +8,7 @@ class TarjetaPendientesArea extends StatelessWidget {
   final bool invertida;
   final VoidCallback? onAbrir;
   final IconData? iconoFondo;
+  final int? cantidadUnica;
   const TarjetaPendientesArea({
     super.key,
     required this.codigo,
@@ -18,6 +19,7 @@ class TarjetaPendientesArea extends StatelessWidget {
     this.onAbrir,
     this.invertida = false,
     this.iconoFondo,
+    this.cantidadUnica,
   });
 
   IconData get _icono {
@@ -41,6 +43,7 @@ class TarjetaPendientesArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (cantidadUnica != null) return _tarjetaHorizontal();
     final pendientes = urgentes + normales;
     final borde = BorderRadius.circular(16);
     final tinta = invertida ? Colors.white : color;
@@ -133,6 +136,88 @@ class TarjetaPendientesArea extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tarjetaHorizontal() {
+    final radio = BorderRadius.circular(18);
+    return Semantics(
+      button: onAbrir != null,
+      label: '$nombre. $cantidadUnica solicitudes pendientes.',
+      child: Material(
+        color: color,
+        borderRadius: radio,
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [color, Color.lerp(color, Colors.black, .22)!],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: InkWell(
+            onTap: onAbrir,
+            splashColor: Colors.white.withValues(alpha: .14),
+            highlightColor: Colors.white.withValues(alpha: .06),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 108),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 10,
+                    top: 0,
+                    bottom: 0,
+                    child: ExcludeSemantics(
+                      child: Center(
+                        child: Icon(
+                          _icono,
+                          size: 64,
+                          color: Colors.white.withValues(alpha: .26),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(88, 24, 22, 24),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            nombre,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Container(
+                          width: 1,
+                          height: 32,
+                          color: Colors.white.withValues(alpha: .22),
+                        ),
+                        const SizedBox(width: 16),
+                        Text(
+                          '$cantidadUnica',
+                          style: const TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

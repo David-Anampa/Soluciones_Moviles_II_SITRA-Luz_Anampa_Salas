@@ -543,3 +543,26 @@ de Almacén, icono blanco tenue). Iconos Material de fondo, cantidades normales
 /urgentes del servidor, sin texto Ver solicitudes. Encabezado naranja separado
 del contenedor blanco. Mostrar ambas también con cero pendientes; conservar
 la actualización y navegación originales, sin cambios en SQL de notificaciones.
+
+
+Corrección posterior de Almacén, 29/11: sustituye las dos tarjetas anteriores.
+Bajo Solicitudes pendientes mostrar solo Farmacia, horizontal a todo el ancho,
+con nombre, cantidad única destacada e icono Material de farmacia como fondo
+tenue. Color verde de Farmacia y encabezado naranja de Almacén. Sin tarjeta
+Total ni conteos/etiquetas Urgentes o Normales: ese flujo no maneja prioridad.
+Conservar cero real, actualización y navegación; no añadir prioridad a la base.
+Esta excepción no cambia el resumen por prioridad de pedidos clínicos en Farmacia.
+
+
+Último ajuste de esta tarjeta de Almacén: icono de Farmacia visible a la izquierda
+sobre círculo pastel, nombre al centro y cantidad libre a la derecha, sin caja
+alrededor del número ni icono de fondo en esta variante horizontal. Sustituye la
+preferencia de fondo tenue para esta tarjeta; las demás tarjetas no cambian.
+
+
+Diseño final solicitado para la tarjeta única de Almacén: superficie verde de
+Farmacia con degradado hacia verde oscuro, icono Material grande a la izquierda
+integrado como marca de fondo blanca, nombre y cantidad blancos; separador fino
+antes de la cantidad, sin círculo ni recuadro del número. Alto flexible mínimo
+108, espacios generosos. Esta variante sustituye el icono dentro de círculo y
+no modifica el diseño de las tarjetas por áreas del menú de Farmacia.

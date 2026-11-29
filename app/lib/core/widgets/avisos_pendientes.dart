@@ -271,29 +271,16 @@ class _AvisosPendientesState extends State<AvisosPendientes>
             ),
           ],
           if (almacen)
-            CuadriculaPanel(
-              esResumen: true,
-              children: [
-                TarjetaPendientesArea(
-                  codigo: 'FARMACIA',
-                  nombre: 'Farmacia',
-                  urgentes: grupoFarmacia.urgentes,
-                  normales: grupoFarmacia.normales,
-                  color: AppColors.farmaciaColor,
-                  onAbrir: _abriendo || grupoFarmacia.cantidad == 0
-                      ? null
-                      : () => _abrir(grupoFarmacia),
-                ),
-                TarjetaPendientesArea(
-                  codigo: 'TOTAL_ALMACEN',
-                  nombre: 'Total de solicitudes',
-                  urgentes: grupoFarmacia.urgentes,
-                  normales: grupoFarmacia.normales,
-                  color: widget.color,
-                  invertida: true,
-                  iconoFondo: Icons.inventory_2_rounded,
-                ),
-              ],
+            TarjetaPendientesArea(
+              codigo: 'FARMACIA',
+              nombre: 'Farmacia',
+              urgentes: 0,
+              normales: 0,
+              cantidadUnica: grupoFarmacia.cantidad,
+              color: AppColors.farmaciaColor,
+              onAbrir: _abriendo || grupoFarmacia.cantidad == 0
+                  ? null
+                  : () => _abrir(grupoFarmacia),
             ),
           if (!almacen)
             for (final grupo in _grupos.where(
