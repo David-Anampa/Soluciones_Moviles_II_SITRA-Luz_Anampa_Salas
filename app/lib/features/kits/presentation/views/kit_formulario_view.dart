@@ -252,9 +252,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
   Widget build(BuildContext context) {
     final rojo = _temaActual.principal;
     final pastel = _temaActual.suave;
-    bool insumo(KitItemEntity item) =>
-        (_disponibilidad[item.medicamentoId]?.categoria ?? item.categoria) ==
-        'DISPOSITIVO_MEDICO';
+    bool insumo(KitItemEntity item) => item.esInsumo;
     final itemsOrdenados = [
       ..._items.where((i) => !insumo(i)),
       ..._items.where(insumo),

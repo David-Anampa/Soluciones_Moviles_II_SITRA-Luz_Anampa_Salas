@@ -55,7 +55,6 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
     final q = _busqueda.trim().toLowerCase();
     return widget.catalogo
         .where((m) {
-          if (m.categoria != _categoriaSeccion) return false;
           if (_soloConStock && !m.seleccionableIndividualmente) return false;
           if (q.isEmpty) return true;
           final texto =
@@ -70,7 +69,6 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
     if (!item.seleccionableIndividualmente) return;
     setState(() {
       _seleccionado = item;
-      _categoriaSeccion = item.categoria;
       _cantidadCtrl.text = '1';
     });
   }
@@ -126,7 +124,7 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
     return Theme(
       data: CatalogoEstilo.tema(context, area: widget.tema),
       child: AlertaAdaptable(
-        title: const Text('Seleccionar producto del catálogo (HU-004)'),
+        title: const Text('Seleccionar producto del catálogo'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,8 +140,6 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
               color: widget.tema.principal,
               onChanged: (v) => setState(() {
                 _categoriaSeccion = v ? 'MEDICAMENTO' : 'DISPOSITIVO_MEDICO';
-                _seleccionado = null;
-                _cantidadCtrl.text = '1';
               }),
             ),
             const SizedBox(height: 14),
@@ -339,7 +335,11 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
           FilledButton.icon(
             onPressed: _seleccionado == null ? null : _confirmarSeleccion,
             icon: const Icon(Icons.add_circle_outline_rounded),
-            label: const Text('Agregar a la ficha'),
+            label: Text(
+              _categoriaSeccion == 'MEDICAMENTO'
+                  ? 'Agregar a medicamentos'
+                  : 'Agregar a insumos',
+            ),
           ),
         ],
       ),

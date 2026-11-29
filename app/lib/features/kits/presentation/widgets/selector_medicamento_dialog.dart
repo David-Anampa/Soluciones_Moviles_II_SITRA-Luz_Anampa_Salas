@@ -35,9 +35,7 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
   Timer? _espera;
   int _revision = 0;
   bool _verMedicamentos = true;
-  List<MedicamentoKit> get _visibles => _medicamentos
-      .where((m) => (m.categoria != 'DISPOSITIVO_MEDICO') == _verMedicamentos)
-      .toList();
+  List<MedicamentoKit> get _visibles => _medicamentos;
   List<MedicamentoKit> _medicamentos = [];
   MedicamentoKit? _seleccionado;
   bool _cargando = true;
@@ -127,8 +125,6 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
               color: widget.tema.principal,
               onChanged: (v) => setState(() {
                 _verMedicamentos = v;
-                _seleccionado = null;
-                _cantidad.text = '1';
               }),
             ),
             const SizedBox(height: 14),
@@ -272,7 +268,11 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
                 ),
                 FilledButton.icon(
                   icon: const Icon(Icons.add_rounded, size: 20),
-                  label: const Text('Agregar'),
+                  label: Text(
+                    _verMedicamentos
+                        ? 'Agregar a medicamentos'
+                        : 'Agregar a insumos',
+                  ),
                   onPressed:
                       _cargando ||
                           _error != null ||
@@ -290,7 +290,9 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
                               presentacion: m.presentacion,
                               laboratorio: m.laboratorio,
                               cantidad: _unidades,
-                              categoria: m.categoria,
+                              categoria: _verMedicamentos
+                                  ? 'MEDICAMENTO'
+                                  : 'DISPOSITIVO_MEDICO',
                             ),
                           );
                         },

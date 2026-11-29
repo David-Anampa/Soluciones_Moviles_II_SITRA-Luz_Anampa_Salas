@@ -175,10 +175,7 @@ class KitsRepository {
       resultado.addAll(filas.map(MedicamentoKit.fromMap));
       if (filas.length < 100) break;
     }
-    final categorias = await _categorias(resultado.map((m) => m.id));
-    return resultado
-        .map((m) => m.conCategoria(categorias[m.id] ?? m.categoria))
-        .toList();
+    return resultado;
   }
 
   Future<Map<String, String>> _categorias(Iterable<String> ids) async {

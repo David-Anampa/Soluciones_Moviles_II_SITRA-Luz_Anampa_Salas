@@ -430,6 +430,15 @@ nombre completo arriba, laboratorio pequeño y una sola fila − / campo numéri
 cantidades. Separar visualmente Medicamentos / Insumos y dispositivos sin crear
 tipos nuevos. Incorporación en ficha: Desde un kit / Pedido individual;
 kit deshabilitado sin plantillas activas del área. Ambos caminos conservan los
-productos; reemplazar con kit pide confirmación. Modales de productos filtran
-por categoría existente, con colores del módulo y pestañas adaptables.
+productos; reemplazar con kit pide confirmación. Modales de productos muestran el mismo catálogo en ambas pestañas; la pestaña
+es la sección elegida por el usuario, con colores del módulo y diseño adaptable.
 Ver [alcance y revisión pendiente](UNIFORMIDAD_PRODUCTOS_FICHAS_KITS_2026_11_29.md).
+
+
+Corrección explícita del 29/11: Medicamentos / Insumos en el modal son destinos
+visuales de incorporación, **no filtros por tipo del catálogo maestro**. Mostrar
+los mismos resultados con los mismos criterios de búsqueda/stock en ambas;
+conservar la elección al seleccionar un producto. La sección la decide el usuario.
+No reasignarla automáticamente usando medicamentos.categoria. En kits, guardar
+esa separación para futuras aperturas requiere resolver persistencia por ítem;
+no confundirla con cambiar la clasificación del producto maestro.

@@ -10,7 +10,8 @@ Desde un kit abre la lista existente de kits del área; se mantiene la confirmac
 para kit incompleto. Si hay productos y se desmarca Conservar existentes, pide
 confirmación antes de reemplazar. Pedido individual abre Agregar productos,
 con pestañas Medicamentos / Insumos y dispositivos en el mismo modal.
-El listado se filtra por la categoría real del catálogo; no registra nuevos tipos.
+Ambas pestañas muestran el mismo catálogo; el usuario elige la sección de destino.
+No filtrar ni forzar esa elección usando el tipo del catálogo maestro.
 
 `ProductoEditable` comparte nombre completo, presentación y laboratorio pequeño,
 stock/información y acciones en menú de opciones. `CantidadProducto` comparte
@@ -44,7 +45,7 @@ de carga que ya tenía la vista; esto no implementa búsqueda remota adicional.
 - Enfermería/Técnico: crear ficha en celeste; Farmacia: repetir en verde.
 - Sin kits activos: pestaña Kit deshabilitada; selección individual disponible.
 - Añadir un medicamento y un insumo desde el mismo modal y comprobar que cada
-  pestaña filtra correctamente. Buscar por nombre/laboratorio sigue disponible.
+  pestaña muestra el mismo catálogo y respeta la sección elegida. Buscar por nombre/laboratorio sigue disponible.
 - Escribir cantidades, usar −/+ y retirar por Opciones; comprobar nombres largos,
   teclado y desplazamiento sin superposición. Un valor vacío se restaura al salir
   del campo y el formulario de kit conserva su validación.
@@ -58,3 +59,10 @@ de carga que ya tenía la vista; esto no implementa búsqueda remota adicional.
 `flutter analyze --no-pub`: sin observaciones el 29/11/2026. No se ejecutan pruebas funcionales, ni se
 crean pedidos, kits o pacientes de prueba automáticamente. No cerrar historias
 por esta entrega visual antes de registrar la aceptación real.
+
+
+Corrección posterior del mismo día: el filtro por categoría maestro fue retirado
+por instrucción del usuario. Fichas conserva la sección elegida en su contrato
+existente. En el editor de kits se respeta la elección del ítem en memoria; está
+pendiente confirmar con el usuario su persistencia al guardar/reabrir. No darla
+por persistida mientras guardar kit solo envíe producto/cantidad.
