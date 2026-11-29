@@ -325,8 +325,10 @@ fotografías con Gemini y llenado de campos; catálogo y borrador local ante fal
   el código actual reanaliza solo GTIN y pierde los otros campos; defecto reproducido.
 - [ ] Distinguir valores predeterminados de datos reconocidos y rechazar fechas
   imposibles sin normalizarlas a otra fecha. No requiere campos nuevos al prompt.
-- [ ] La comprobación de Claves de IA consulta modelos; no debe prometer OCR
-  operativo únicamente por el éxito de esa consulta.
+- [x] La comprobación de Claves de IA informa conexión aceptada, sin prometer OCR
+  exacto por listar modelos. Cada llave abre estado y consumo, con último OCR
+  separado. Desplegado el registro de métricas y comprobación por llave el 29/11.
+  [Detalle y evidencia](CONSUMO_Y_ESTADO_CLAVES_IA_2026_11_29.md).
 
 [Verificación detallada y límites](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
 
@@ -1117,3 +1119,19 @@ La última clave facilitada no consiguió extraer las fotos (404/503/timeout).
 La propuesta de panel de consumo queda documentada; cuotas de Google por proyecto,
 no saldo por llave, y sin inventar porcentajes restantes.
 [Informe actualizado](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
+
+## Pantalla por llave y reejecución de pruebas — 29/11/2026
+
+- [x] Vista administrativa individual, estado, comprobación de llave seleccionada,
+  gráfico de solicitudes/tokens, metadatos y fechas. No muestra secretos.
+- [x] Métricas seguras y consulta solo Administrador; migración y función desplegadas.
+- [x] 17 pruebas Flutter distintas, seis Deno, SQL del panel y SQL HU-015 aprobados.
+- [x] Capturas generadas del código real, con datos de ejemplo solo para visualizar
+  el gráfico; sin insertar consumo ficticio en Supabase.
+- [x] Análisis Flutter y comprobación TypeScript sin errores.
+
+Se mantiene el estado parcial de HU-014/HU-015 y los defectos reproducidos:
+el panel no modifica el reconocimiento ni hace atómica la rama de producto
+existente. El consumo real comienza con nuevos usos; cuota restante de Google
+no disponible por llave, sin estimaciones inventadas.
+[Implementación, pruebas y capturas](CONSUMO_Y_ESTADO_CLAVES_IA_2026_11_29.md).

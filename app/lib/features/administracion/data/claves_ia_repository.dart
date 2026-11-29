@@ -25,6 +25,23 @@ class ClavesIaRepository {
         .toList();
   }
 
+  Future<Map<String, dynamic>> resumen(String id) async {
+    final data = await _client.rpc(
+      'resumen_uso_clave_ia',
+      params: {'p_id': id},
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<int> comprobar(String id) async {
+    final respuesta = await _client.functions.invoke(
+      'gemini-ia',
+      body: {'accion': 'comprobar', 'clave_id': id},
+    );
+    final data = Map<String, dynamic>.from(respuesta.data as Map);
+    return (data['estado'] as num).toInt();
+  }
+
   Future<void> gestionar(
     String accion, {
     String? id,

@@ -611,3 +611,15 @@ El nombre y personalización quedan históricos en la fotografía. Franjas con i
 Material, texto legible, tarjetas y scroll adaptable; cifras sin emojis.
 Si cambia la disponibilidad después del modal se exige una confirmación nueva.
 Los pedidos individuales conservan sus validaciones; personalizar no modifica kits.
+
+
+## Detalle de llave de IA — 29/11/2026
+
+Al seleccionar una llave se abre una vista administrativa: encabezado degradado
+rojo oscuro, marca de llave tenue, franjas con icono blanco y texto legible,
+tarjetas blancas en dos columnas adaptables, gráfico rojo y selector pastel.
+Estado de conexión separado del último OCR y del indicador En uso/Guardada.
+Verde/ámbar/rojo de estado son semánticos. Botones principales rojos/blancos;
+menú de acciones con iconos rojos. Conservar fuentes del tema también en botones.
+No revelar claves. Sin consumo histórico ficticio, saldo restante ni recarga
+inventados: métricas de SITRA-Luz desde el despliegue y enlace al panel de Google.

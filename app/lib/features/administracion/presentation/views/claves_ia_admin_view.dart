@@ -1,3 +1,4 @@
+import 'detalle_clave_ia_view.dart';
 import '../../../../core/widgets/accion_gestion.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -93,7 +94,7 @@ class _ComprobacionClaveDialogState extends State<_ComprobacionClaveDialog> {
           .descubrirModelosDisponibles();
       exito = modelos.isNotEmpty;
       mensaje = exito
-          ? 'Comprobación exitosa. Tu API key está lista para el reconocimiento.'
+          ? 'Conexión aceptada. La clave permite consultar modelos; el resultado del OCR se verifica al reconocer una foto.'
           : 'La API key respondió, pero no tiene modelos de reconocimiento habilitados.';
     } catch (e) {
       mensaje = e is MedicamentoIaException
@@ -330,74 +331,8 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
 
   Future<void> _verDetalle(ClaveIa clave) async {
     if (_operando) return;
-    final accion = await showDialog<String>(
-      context: context,
-      builder: (ctx) => Theme(
-        data: _temaClaves(context),
-        child: AlertaAdaptable(
-          title: Text(clave.nombre),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MensajesApp.nota(
-                'La clave está cifrada y no se puede revelar. ${clave.activa ? 'Se utiliza para el reconocimiento.' : 'Está guardada y no se utiliza actualmente.'}',
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Fecha de creación',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(_fecha(clave.creada), style: const TextStyle(fontSize: 13)),
-              const SizedBox(height: 14),
-              const Text(
-                'Última edición',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _fecha(clave.actualizada),
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
-          ),
-          actions: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.end,
-              children: [
-                if (!clave.activa)
-                  _accionIcono(
-                    context,
-                    'Usar clave',
-                    Icons.check_circle_rounded,
-                    () => Navigator.pop(ctx, 'ACTIVAR'),
-                  ),
-                _accionIcono(
-                  context,
-                  'Editar clave',
-                  Icons.edit_rounded,
-                  () => Navigator.pop(ctx, 'EDITAR'),
-                ),
-                _accionIcono(
-                  context,
-                  'Eliminar clave',
-                  Icons.delete_outline_rounded,
-                  () => Navigator.pop(ctx, 'ELIMINAR'),
-                ),
-                _accionIcono(
-                  context,
-                  'Cerrar',
-                  Icons.close_rounded,
-                  () => Navigator.pop(ctx),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    final accion = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => DetalleClaveIaView(clave: clave)),
     );
     if (!mounted) return;
     if (accion == 'EDITAR') {

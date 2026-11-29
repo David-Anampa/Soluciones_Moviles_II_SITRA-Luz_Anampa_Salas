@@ -57,8 +57,9 @@ significa que HU-014/HU-015 estén aprobadas.
    revisión contra la fotografía antes de guardar.
 5. Unificar la corrección del medicamento existente y su ingreso en una operación
    atómica; conservar el identificador de reintento para todo el conjunto.
-6. La comprobación actual de Claves de IA solo consulta modelos. Su mensaje no
-   debe prometer que el OCR está listo únicamente porque ese listado respondió.
+6. Resuelto en el panel posterior: la comprobación de Claves de IA informa
+   aceptación de conexión y separa la última respuesta OCR; ya no promete OCR
+   listo únicamente por el éxito del listado de modelos.
 
 El ejemplo 8MG ya fue corregido. Se mantiene el alcance de campos acordado.
 
@@ -76,7 +77,9 @@ No se publican valores de credenciales en código ni documentación.
 
 ## Panel de consumo propuesto por el usuario
 
-Pendiente de desarrollar, separado de la verificación HU-014/HU-015. Al seleccionar
+Implementado posteriormente el 29/11, separado de la verificación HU-014/HU-015.
+Ver [entrega del panel y capturas](../contexto/CONSUMO_Y_ESTADO_CLAVES_IA_2026_11_29.md).
+El siguiente párrafo conserva el planteamiento previo. Al seleccionar
 una tarjeta de clave, una vista administrativa con el mismo rojo/pastel podría
 mostrar gráfico diario, solicitudes y tokens consumidos desde SITRA-Luz, errores,
 última comprobación y fecha. Requiere registrar métricas sanitizadas del servidor,
