@@ -54,3 +54,10 @@ con identidades alternadas dentro de una transacción. No es una prueba de dos
 conexiones HTTP simultáneas ni demuestra el refresco visual de dos dispositivos.
 La parte visual de P004-3 sigue pendiente. P004-1 fue confirmada por el usuario;
 no se atribuye su ejecución al agente.
+
+
+Actualización posterior del 29/11: la parte de interfaz de P004-3 se verificó
+con tres pruebas de widgets por consola autorizadas por el usuario, todas
+aprobadas. Ver [informe de interfaz](RESULTADO_P004_3_INTERFAZ_AUTOMATIZADA_2026_11_29.md).
+P004-3 queda aprobada con evidencia combinada de servidor e interfaz; no se
+atribuye una prueba simultánea de dos dispositivos reales.

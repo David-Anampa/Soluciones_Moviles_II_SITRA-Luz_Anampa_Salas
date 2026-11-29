@@ -231,10 +231,10 @@ flutter analyze --no-pub sin observaciones. No se aprobaron P004 por corregir c�
   **Recibe / consulta:** Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales.
   **Partida:** Entorno/datos de prueba, petición de registro alterada y sin kit autorizado. Preparar el script fuera del repositorio; la identidad debe ser la del rol que solicita, sin service_role que omita sus permisos.
   **Comprobar:** petición modificada con `origen_kit=true` sin kit válido: no saltar la restricción. Comprobación por terminal en carpeta externa al proyecto.
-- [ ] P004-3: **Servidor APROBADO por consola; refresco visual entre dos dispositivos pendiente.** **Ejecuta:** Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo.
+- [x] P004-3: **APROBADA: servidor real y pruebas de widgets de la interfaz, 29/11/2026.** **Ejecuta:** Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo.
   **Recibe / consulta:** Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos.
-  **Partida:** Producto fuera de las primeras páginas y borrador aún no enviado. Registrar qué operación legítima cambió su disponibilidad; no editar stock directamente para simularlo.
-  **Comprobar:** producto fuera de las primeras páginas y stock cambiado desde otro dispositivo: consultar y validar la disponibilidad real, sin falsos ceros.
+  **Partida:** Producto fuera de las primeras páginas y borrador aún no enviado. El usuario autorizó la alternativa por consola sin dos emuladores: entrega FEFO real de prueba en servidor (revertida) y cambio 5→2 controlado en pruebas de widgets del formulario.
+  **Comprobar:** producto fuera de las primeras páginas, reconsulta visual, validación antes de enviar, rechazo de cantidad antigua y conservación del borrador ante consulta fallida. Servidor e interfaz aprobados por separado; no se afirma prueba integral de dos dispositivos.
 
 **Decisión confirmada e implementada el 29/11:** origen por producto, conservado
 al mezclar A/B o mover entre secciones. Las cantidades son editables; los productos
@@ -247,7 +247,7 @@ P004-2 rechazó cuatro fuentes inválidas sin datos parciales. P004-3 encontró 
 producto después de los primeros 500, aceptó el stock inicial 5, ejecutó entrega
 FEFO de 3 y rechazó una solicitud desactualizada de 5 al quedar 2. Todo revertido;
 secuencia de fichas sin cambios. La prueba alterna roles dentro de una transacción:
-no se da por probado el refresco móvil ni dos conexiones concurrentes.
+el refresco y bloqueo de la interfaz se comprobaron después con tres pruebas de widgets; no se afirman dos conexiones concurrentes.
 
 ### HU-005 — Aplicar kit a la ficha
 
@@ -771,7 +771,7 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P003-3 | Enfermería/Técnico, autor de la ficha; Farmacia inicia preparación en un segundo momento; Farmacia consulta; Jefatura revisa duplicados e historial | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P004-1 | Enfermería/Técnico | Confirmado por usuario | — | — | Aprobada manualmente | 29/11/2026 | Confirmación en chat |
 | P004-2 | Sesión de Enfermería/Técnico, mediante petición controlada por terminal; Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales | Por registrar | — | — | Aprobada por consola | — | Resultado P004-2 del 29/11/2026 |
-| P004-3 | Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo; Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos | Por registrar | — | — | Servidor aprobado; visual pendiente | — | Resultado de servidor P004-3 del 29/11/2026 |
+| P004-3 | Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo; Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos | Por registrar | — | — | Aprobada: servidor + widgets | — | Resultados servidor e interfaz P004-3 del 29/11/2026 |
 | P005-1 | Enfermería/Técnico del área aplica el kit y registra la ficha; Farmacia consulta la copia recibida; Jefatura compara historial | Por registrar | — | — | Usuario confirma CRUD de plantillas; falta copia/historia de ficha | Conversación | Parcial |
 | P005-2 | Enfermería/Técnico solicita; Farmacia genera un cambio controlado de disponibilidad en otro dispositivo; Farmacia debe ver los faltantes confirmados en la ficha; Jefatura consulta auditoría | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P005-3 | Enfermería/Técnico del área A; una cuenta autorizada prepara un kit inactivo/de otra área de prueba; Farmacia/Jefatura consultan únicamente la ficha histórica que corresponda | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -969,8 +969,25 @@ ni se atribuye aceptación funcional al resultado del análisis estático.
   escrituras parciales, con rol authenticated/Enfermería.
 - [x] P004-3, servidor: producto fuera de los primeros 500, búsqueda/paginación,
   entrega FEFO temporal de Farmacia (5 → 2) y rechazo de cantidad antigua 5.
-- [ ] P004-3, interfaz: confirmar que Actualizar/enviar desde el móvil muestra
-  la disponibilidad vigente tras una operación en otra sesión/dispositivo.
+- [x] P004-3, interfaz: tres pruebas automatizadas de widgets aprobadas sobre
+  Nueva ficha real: Actualizar, enviar sin refresco manual y error de consulta.
+  Stock 5→2 simulado; cantidad 5 bloqueada; borrador conservado sin guardar.
 
-No se atribuye al servidor la aceptación de la parte visual. HU-004 conserva esa
-comprobación pendiente. Toda la preparación y movimiento de prueba se revirtieron.
+La parte visual se acredita mediante las pruebas de widgets autorizadas, no
+mediante las consultas del servidor. P004-1, P004-2 y P004-3 quedan aprobadas. Toda la preparación y movimiento de prueba se revirtieron.
+
+
+## Cierre de las pruebas HU-004 — 29/11/2026
+
+- [x] P004-1: aprobada manualmente por el usuario.
+- [x] P004-2: origen falsificado rechazado en servidor, con fixtures revertidas.
+- [x] P004-3: servidor con movimiento FEFO real de prueba (5→2) y tres pruebas
+  de interfaz por consola sobre RegistroFichaView real con repositorio simulado.
+
+[Informe de interfaz y límites](../supabase/RESULTADO_P004_3_INTERFAZ_AUTOMATIZADA_2026_11_29.md).
+No requirió dos emuladores ni cambios en código de aplicación. Se verificó que
+Actualizar y Enviar consultan el stock nuevo, bloquean la cantidad antigua y
+conservan el borrador; error de consulta también impide el envío. Esta evidencia
+complementa la comprobación real de Supabase y sustituye la comprobación visual
+manual pendiente por la alternativa solicitada. No equivale a una prueba de dos
+dispositivos reales concurrentes. Siguiente historia a revisar: **HU-005**.
