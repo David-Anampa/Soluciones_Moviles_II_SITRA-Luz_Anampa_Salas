@@ -535,3 +535,11 @@ Cada componente de ficha conserva su fuente validada por el servidor; los
 individuales requieren stock de Farmacia. Aplicar otra plantilla conservando
 productos mantiene sus orígenes; cambiar el área elimina la acreditación de
 kits del área anterior, conservando productos como individuales.
+
+
+Almacén, pendientes 29/11: misma cuadrícula y tarjetas de Farmacia, con dos
+cards: Farmacia (verde de Farmacia) y Total de solicitudes (invertida naranja
+de Almacén, icono blanco tenue). Iconos Material de fondo, cantidades normales
+/urgentes del servidor, sin texto Ver solicitudes. Encabezado naranja separado
+del contenedor blanco. Mostrar ambas también con cero pendientes; conservar
+la actualización y navegación originales, sin cambios en SQL de notificaciones.

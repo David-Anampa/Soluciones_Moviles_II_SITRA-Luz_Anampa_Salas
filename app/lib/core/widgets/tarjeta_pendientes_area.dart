@@ -7,6 +7,7 @@ class TarjetaPendientesArea extends StatelessWidget {
   final Color color;
   final bool invertida;
   final VoidCallback? onAbrir;
+  final IconData? iconoFondo;
   const TarjetaPendientesArea({
     super.key,
     required this.codigo,
@@ -16,9 +17,12 @@ class TarjetaPendientesArea extends StatelessWidget {
     required this.color,
     this.onAbrir,
     this.invertida = false,
+    this.iconoFondo,
   });
 
   IconData get _icono {
+    if (iconoFondo != null) return iconoFondo!;
+    if (codigo.toUpperCase() == 'FARMACIA') return Icons.local_pharmacy_rounded;
     if (invertida) return Icons.local_pharmacy_rounded;
     final area = codigo.toUpperCase();
     if (area.contains('NEONAT')) return Icons.child_care_rounded;

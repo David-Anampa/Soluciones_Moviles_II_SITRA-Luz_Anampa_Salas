@@ -1,4 +1,5 @@
 import '../theme/tema_area.dart';
+import '../theme/app_theme.dart';
 import 'menu_modulos.dart';
 import 'tarjeta_pendientes_area.dart';
 import 'package:flutter/material.dart';
@@ -167,10 +168,21 @@ class _AvisosPendientesState extends State<AvisosPendientes>
   @override
   Widget build(BuildContext context) {
     final farmacia = widget.ambito == 'FARMACIA';
-    if (_total == 0 && !_error && (!farmacia || _grupos.isEmpty)) {
+    final almacen = widget.ambito == 'ALMACEN';
+    if (_total == 0 && !_error && !almacen && (!farmacia || _grupos.isEmpty)) {
       return const SizedBox.shrink();
     }
     final areas = _grupos.where((g) => g.tipo == 'PEDIDO_CLINICO').toList();
+    final pendientesFarmacia = _grupos
+        .where((g) => g.areaCodigo == 'FARMACIA')
+        .toList();
+    final grupoFarmacia = GrupoPendientes(
+      tipo: pendientesFarmacia.firstOrNull?.tipo ?? 'PEDIDO_ABASTECIMIENTO',
+      areaCodigo: 'FARMACIA',
+      areaNombre: 'Farmacia',
+      cantidad: pendientesFarmacia.fold<int>(0, (s, g) => s + g.cantidad),
+      urgentes: pendientesFarmacia.fold<int>(0, (s, g) => s + g.urgentes),
+    );
     final contenido = Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -182,7 +194,7 @@ class _AvisosPendientesState extends State<AvisosPendientes>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!farmacia)
+          if (!farmacia && !almacen)
             Row(
               children: [
                 Icon(
@@ -210,7 +222,7 @@ class _AvisosPendientesState extends State<AvisosPendientes>
                 ),
               ],
             ),
-          if (_total > 0 && !farmacia)
+          if (_total > 0 && !farmacia && !almacen)
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 8),
               child: Text(
@@ -258,97 +270,123 @@ class _AvisosPendientesState extends State<AvisosPendientes>
               ],
             ),
           ],
-          for (final grupo in _grupos.where(
-            (g) => !farmacia || g.tipo != 'PEDIDO_CLINICO',
-          ))
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Divider(height: 1, color: Color(0xFFE8E9EF)),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          grupo.areaNombre,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: widget.color,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: widget.color.withValues(alpha: .1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${grupo.cantidad}',
-                          semanticsLabel: '${grupo.cantidad} solicitudes',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: widget.color,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    grupo.descripcion,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF626675),
-                    ),
-                  ),
-                  if (grupo.urgentes > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        '${grupo.urgentes} ${grupo.urgentes == 1 ? "urgente" : "urgentes"}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFB3261E),
-                        ),
-                      ),
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _abriendo ? null : () => _abrir(grupo),
-                      iconAlignment: IconAlignment.end,
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                      label: Text(
-                        grupo.tipo == 'RECOJO' ||
-                                grupo.tipo == 'RECEPCION_ALMACEN'
-                            ? 'Revisar recepción'
-                            : 'Ver solicitudes',
-                      ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: widget.color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (almacen)
+            CuadriculaPanel(
+              esResumen: true,
+              children: [
+                TarjetaPendientesArea(
+                  codigo: 'FARMACIA',
+                  nombre: 'Farmacia',
+                  urgentes: grupoFarmacia.urgentes,
+                  normales: grupoFarmacia.normales,
+                  color: AppColors.farmaciaColor,
+                  onAbrir: _abriendo || grupoFarmacia.cantidad == 0
+                      ? null
+                      : () => _abrir(grupoFarmacia),
+                ),
+                TarjetaPendientesArea(
+                  codigo: 'TOTAL_ALMACEN',
+                  nombre: 'Total de solicitudes',
+                  urgentes: grupoFarmacia.urgentes,
+                  normales: grupoFarmacia.normales,
+                  color: widget.color,
+                  invertida: true,
+                  iconoFondo: Icons.inventory_2_rounded,
+                ),
+              ],
             ),
+          if (!almacen)
+            for (final grupo in _grupos.where(
+              (g) => !farmacia || g.tipo != 'PEDIDO_CLINICO',
+            ))
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Divider(height: 1, color: Color(0xFFE8E9EF)),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            grupo.areaNombre,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: widget.color,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.color.withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${grupo.cantidad}',
+                            semanticsLabel: '${grupo.cantidad} solicitudes',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: widget.color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      grupo.descripcion,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF626675),
+                      ),
+                    ),
+                    if (grupo.urgentes > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${grupo.urgentes} ${grupo.urgentes == 1 ? "urgente" : "urgentes"}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB3261E),
+                          ),
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _abriendo ? null : () => _abrir(grupo),
+                        iconAlignment: IconAlignment.end,
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                        label: Text(
+                          grupo.tipo == 'RECOJO' ||
+                                  grupo.tipo == 'RECEPCION_ALMACEN'
+                              ? 'Revisar recepción'
+                              : 'Ver solicitudes',
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: widget.color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
     );
     return Padding(
       padding: const EdgeInsets.only(top: 16),
-      child: farmacia
+      child: farmacia || almacen
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

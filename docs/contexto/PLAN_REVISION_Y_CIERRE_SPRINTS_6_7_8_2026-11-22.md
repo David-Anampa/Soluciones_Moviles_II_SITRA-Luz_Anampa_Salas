@@ -223,15 +223,15 @@ flutter analyze --no-pub sin observaciones. No se aprobaron P004 por corregir c�
 
 **Por probar:**
 
-- [ ] P004-1: **Ejecuta:** Enfermería/Técnico, desde el registro de una ficha.
+- [x] P004-1: **APROBADA por confirmación manual del usuario, 29/11/2026.** **Ejecuta:** Enfermería/Técnico, desde el registro de una ficha.
   **Recibe / consulta:** Farmacia consulta únicamente si el registro válido termina guardándose.
   **Partida:** Borrador General o Neonatología del área autorizada. Productos de prueba con stock disponible, sin stock, vencido/inactivo y existencias solo en Almacén o tránsito; registrar disponibilidad inicial.
   **Comprobar:** producto sin stock, cantidad cero/negativa, mayor que disponible, lote vencido/inactivo y existencias solo en Almacén/tránsito: rechazo correcto.
-- [ ] P004-2: **Ejecuta:** Sesión de Enfermería/Técnico, mediante petición controlada por terminal.
+- [x] P004-2: **APROBADA por consola, 29/11/2026.** **Ejecuta:** Sesión de Enfermería/Técnico, mediante petición controlada por terminal.
   **Recibe / consulta:** Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales.
   **Partida:** Entorno/datos de prueba, petición de registro alterada y sin kit autorizado. Preparar el script fuera del repositorio; la identidad debe ser la del rol que solicita, sin service_role que omita sus permisos.
   **Comprobar:** petición modificada con `origen_kit=true` sin kit válido: no saltar la restricción. Comprobación por terminal en carpeta externa al proyecto.
-- [ ] P004-3: **Ejecuta:** Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo.
+- [ ] P004-3: **Servidor APROBADO por consola; refresco visual entre dos dispositivos pendiente.** **Ejecuta:** Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo.
   **Recibe / consulta:** Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos.
   **Partida:** Producto fuera de las primeras páginas y borrador aún no enviado. Registrar qué operación legítima cambió su disponibilidad; no editar stock directamente para simularlo.
   **Comprobar:** producto fuera de las primeras páginas y stock cambiado desde otro dispositivo: consultar y validar la disponibilidad real, sin falsos ceros.
@@ -241,6 +241,13 @@ al mezclar A/B o mover entre secciones. Las cantidades son editables; los produc
 manuales requieren stock en Farmacia. No se prohíben variantes ni se modifica el
 kit original. La excepción de faltantes de kits acreditados sigue requiriendo
 confirmación; la confirmación final detallada y su fotografía siguen en HU-005.
+
+**Evidencia del 29/11:** [P004-2 y comprobación de servidor de P004-3](../supabase/RESULTADO_P004_2_3_SERVIDOR_2026_11_29.md).
+P004-2 rechazó cuatro fuentes inválidas sin datos parciales. P004-3 encontró un
+producto después de los primeros 500, aceptó el stock inicial 5, ejecutó entrega
+FEFO de 3 y rechazó una solicitud desactualizada de 5 al quedar 2. Todo revertido;
+secuencia de fichas sin cambios. La prueba alterna roles dentro de una transacción:
+no se da por probado el refresco móvil ni dos conexiones concurrentes.
 
 ### HU-005 — Aplicar kit a la ficha
 
@@ -762,9 +769,9 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P003-1 | Enfermería/Técnico del área solicitante; Farmacia consulta la ficha recibida; Jefatura comprueba datos e historial | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P003-2 | Enfermería/Técnico registra; Administración prepara perfiles exclusivamente de prueba; Farmacia y Jefatura comprueban que no apareció una ficha incompleta | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P003-3 | Enfermería/Técnico, autor de la ficha; Farmacia inicia preparación en un segundo momento; Farmacia consulta; Jefatura revisa duplicados e historial | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P004-1 | Enfermería/Técnico, desde el registro de una ficha; Farmacia consulta únicamente si el registro válido termina guardándose | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P004-2 | Sesión de Enfermería/Técnico, mediante petición controlada por terminal; Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P004-3 | Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo; Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos | Por registrar | — | — | Pendiente | — | Sin ejecutar |
+| P004-1 | Enfermería/Técnico | Confirmado por usuario | — | — | Aprobada manualmente | 29/11/2026 | Confirmación en chat |
+| P004-2 | Sesión de Enfermería/Técnico, mediante petición controlada por terminal; Servidor debe rechazar; Jefatura puede comprobar ausencia de registros parciales | Por registrar | — | — | Aprobada por consola | — | Resultado P004-2 del 29/11/2026 |
+| P004-3 | Enfermería/Técnico selecciona; Farmacia opera stock de prueba desde otro dispositivo; Enfermería vuelve a consultar disponibilidad; Jefatura puede verificar movimientos | Por registrar | — | — | Servidor aprobado; visual pendiente | — | Resultado de servidor P004-3 del 29/11/2026 |
 | P005-1 | Enfermería/Técnico del área aplica el kit y registra la ficha; Farmacia consulta la copia recibida; Jefatura compara historial | Por registrar | — | — | Usuario confirma CRUD de plantillas; falta copia/historia de ficha | Conversación | Parcial |
 | P005-2 | Enfermería/Técnico solicita; Farmacia genera un cambio controlado de disponibilidad en otro dispositivo; Farmacia debe ver los faltantes confirmados en la ficha; Jefatura consulta auditoría | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P005-3 | Enfermería/Técnico del área A; una cuenta autorizada prepara un kit inactivo/de otra área de prueba; Farmacia/Jefatura consultan únicamente la ficha histórica que corresponda | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -953,3 +960,17 @@ Migraciones de stock por ID y origen por componente aplicadas en Supabase;
 conservados colores y selección múltiple. flutter analyze --no-pub sin observaciones.
 P004-1, P004-2 y P004-3 permanecen pendientes: no se ejecutaron pedidos de prueba
 ni se atribuye aceptación funcional al resultado del análisis estático.
+
+
+## Avance de validación HU-004 — 29/11/2026
+
+- [x] P004-1: aprobada manualmente por el usuario.
+- [x] P004-2: aprobada por consola, 4 rechazos de origen inválido y ausencia de
+  escrituras parciales, con rol authenticated/Enfermería.
+- [x] P004-3, servidor: producto fuera de los primeros 500, búsqueda/paginación,
+  entrega FEFO temporal de Farmacia (5 → 2) y rechazo de cantidad antigua 5.
+- [ ] P004-3, interfaz: confirmar que Actualizar/enviar desde el móvil muestra
+  la disponibilidad vigente tras una operación en otra sesión/dispositivo.
+
+No se atribuye al servidor la aceptación de la parte visual. HU-004 conserva esa
+comprobación pendiente. Toda la preparación y movimiento de prueba se revirtieron.

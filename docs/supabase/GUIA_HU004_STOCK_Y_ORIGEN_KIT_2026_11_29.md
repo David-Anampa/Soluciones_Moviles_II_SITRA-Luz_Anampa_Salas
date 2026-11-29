@@ -71,3 +71,15 @@ La integración final debe comprobar búsqueda de un producto fuera de la primer
 página, cambio de stock desde otra sesión, intento de origen falsificado y mezcla
 de kits A/B. Seguir los roles y preparación de P004 en el plan de cierre. Los
 scripts de comprobación técnica permanecen fuera del repositorio en work.
+
+
+## Validación posterior autorizada por el usuario, 29/11/2026
+
+P004-1 fue confirmada manualmente por el usuario. P004-2 pasó por consola;
+P004-3 pasó en su componente de servidor (producto fuera de ventana, cambio
+legítimo mediante entrega FEFO y rechazo de stock antiguo). Se revirtieron
+fixtures, entregas y auditoría de prueba sin cambiar la numeración real.
+La parte visual entre dispositivos de P004-3 sigue pendiente.
+Ver [informe y límites](RESULTADO_P004_2_3_SERVIDOR_2026_11_29.md).
+Esta actualización sustituye el estado de pendientes descrito antes de ejecutar
+estas comprobaciones; no acredita pruebas de interfaz realizadas por el agente.
