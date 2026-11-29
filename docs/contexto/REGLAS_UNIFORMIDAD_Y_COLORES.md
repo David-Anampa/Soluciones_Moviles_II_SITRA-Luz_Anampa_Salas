@@ -398,3 +398,15 @@ para mantener el FAB sin tapar controles mientras se desplaza. Se conservan
 consultas, conteos, áreas autorizadas, permisos y callbacks; no hay migración.
 Aplica a la vista compartida respetando verde Farmacia, celeste Enfermería y
 azul Jefatura. Revisión funcional y visual del usuario pendiente.
+
+
+## Confirmaciones por módulo — 28/11/2026
+
+Cerrar sesión y eliminar: modal con CabeceraMenu del módulo abierto, icono y
+texto blancos; botón principal del mismo color fuerte, Cancelar en pastel.
+MensajesApp.confirmar resuelve el color visual con TemaPedidos, sin confundirlo
+con permisos. SitraAppBar pasa explícitamente su colorModulo al cerrar sesión y
+su icono de salida también lo utiliza, incluso al abrir otros roles desde Admin.
+Eliminar mantiene advertencias, conteos y restricciones: cambiar el color del
+botón no habilita el borrado ni cambia las reglas o auditoría. El rojo semántico
+de errores/alertas fuera de estas acciones de confirmación se conserva.

@@ -159,12 +159,8 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         IconButton(
           tooltip: 'Cerrar sesión',
-          icon: const Icon(
-            Icons.logout_rounded,
-            color: AppColors.error,
-            size: 22,
-          ),
-          onPressed: () => _showLogoutDialog(context, auth),
+          icon: Icon(Icons.logout_rounded, color: roleColor, size: 22),
+          onPressed: () => _showLogoutDialog(context, auth, roleColor),
         ),
       ],
     );
@@ -174,10 +170,13 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
   Future<void> _showLogoutDialog(
     BuildContext context,
     AuthViewModel authVm,
+    Color colorModulo,
   ) async {
     final confirmar = await MensajesApp.confirmar(
       context,
       titulo: 'Cerrar sesión',
+      colorModulo: colorModulo,
+      iconoAccion: Icons.logout_rounded,
       mensaje:
           '¿Deseas salir de SITRA-Luz? Deberás ingresar tus credenciales nuevamente.',
       accion: 'Cerrar sesión',
