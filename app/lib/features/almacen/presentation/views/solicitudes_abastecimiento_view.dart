@@ -1,3 +1,4 @@
+import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'dart:math';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -793,8 +794,11 @@ class _SolicitudesAbastecimientoViewState
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: _rojo),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _acento,
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: isSaving
                           ? null
                           : () => _mostrarDialogoCancelar(item),
@@ -1062,197 +1066,32 @@ class _SolicitudesAbastecimientoViewState
             'Solicitud duplicada o errónea',
             'Otro motivo',
           ];
-    String motivo = opciones.first;
-    final detalle = TextEditingController();
-    bool guardando = false;
-    String? error;
-    const color = _rojo;
     final vm = context.read<AlmacenViewModel>();
-    final resultado = await _mostrarModal<bool>(
-      (ctx) => StatefulBuilder(
-        builder: (ctx, actualizar) => PopScope(
-          canPop: !guardando,
-          child: AlertaAdaptable(
-            backgroundColor: _blanco,
-            surfaceTintColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 24,
-            ),
-            titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-            contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-            actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            actionsOverflowButtonSpacing: 12,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: Row(
-              children: [
-                Icon(
-                  cancelar
-                      ? Icons.cancel_outlined
-                      : Icons.highlight_off_rounded,
-                  color: color,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    cancelar ? 'Cancelar solicitud' : 'Rechazar solicitud',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: 480,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.codigo,
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      cancelar
-                          ? 'La solicitud quedará archivada. Para corregir cantidades o medicamentos, cree una nueva solicitud.'
-                          : 'Se informará a Farmacia y el pedido quedará archivado con su motivo.',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: _textoSecundario,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Seleccione el motivo',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: opciones
-                          .map(
-                            (opcion) => ChoiceChip(
-                              label: Text(opcion),
-                              selected: motivo == opcion,
-                              onSelected: guardando
-                                  ? null
-                                  : (_) => actualizar(() {
-                                      motivo = opcion;
-                                      error = null;
-                                    }),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    if (motivo == 'Otro motivo') ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        style: const TextStyle(fontSize: 14, color: _texto),
-                        controller: detalle,
-                        enabled: !guardando,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          labelText: 'Detalle del motivo',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _grisBorde),
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      _aviso(
-                        Icons.info_outline,
-                        'No se pudo completar la acción',
-                        error!,
-                        _rojo,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: guardando
-                    ? null
-                    : () => Navigator.of(ctx).pop(false),
-                child: const Text('Volver'),
-              ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: color),
-                icon: guardando
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(
-                        cancelar
-                            ? Icons.cancel_outlined
-                            : Icons.highlight_off_rounded,
-                        size: 18,
-                      ),
-                label: Text(cancelar ? 'Cancelar pedido' : 'Rechazar pedido'),
-                onPressed: guardando
-                    ? null
-                    : () async {
-                        final finalMotivo = motivo == 'Otro motivo'
-                            ? detalle.text.trim()
-                            : motivo;
-                        if (finalMotivo.isEmpty) {
-                          actualizar(
-                            () => error = 'Escriba el motivo para continuar.',
-                          );
-                          return;
-                        }
-                        actualizar(() {
-                          guardando = true;
-                          error = null;
-                        });
-                        final exito = cancelar
-                            ? await vm.cancelarPedidoAbastecimiento(
-                                pedidoId: item.id,
-                                motivo: finalMotivo,
-                              )
-                            : await vm.rechazarPedidoAbastecimiento(
-                                pedidoId: item.id,
-                                motivo: finalMotivo,
-                              );
-                        if (!ctx.mounted) return;
-                        if (exito) {
-                          Navigator.of(ctx).pop(true);
-                        } else {
-                          actualizar(() {
-                            guardando = false;
-                            error = vm.errorMessage ?? 'Intente nuevamente.';
-                          });
-                        }
-                      },
-              ),
-            ],
-          ),
-        ),
+    final resultado = await _mostrarModal<String>(
+      (_) => DialogoMotivoPedido(
+        titulo: cancelar ? 'Cancelar solicitud' : 'Rechazar solicitud',
+        color: _acento,
+        mensaje:
+            '${item.codigo}\n\n${cancelar ? 'La solicitud quedará archivada. Para corregir cantidades o medicamentos, cree una nueva solicitud.' : 'Se informará a Farmacia y el pedido quedará archivado con su motivo.'}',
+        accion: cancelar ? 'Cancelar pedido' : 'Rechazar pedido',
+        opciones: opciones,
+        validar: (motivo) =>
+            motivo.trim().isEmpty ? 'Escriba el motivo para continuar.' : null,
+        ejecutar: (motivo) async {
+          final exito = cancelar
+              ? await vm.cancelarPedidoAbastecimiento(
+                  pedidoId: item.id,
+                  motivo: motivo,
+                )
+              : await vm.rechazarPedidoAbastecimiento(
+                  pedidoId: item.id,
+                  motivo: motivo,
+                );
+          return exito ? null : vm.errorMessage ?? 'Intente nuevamente.';
+        },
       ),
     );
-    // Los campos del diálogo terminan su animación antes de disponer controladores.
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    detalle.dispose();
-    if (resultado == true && mounted) {
+    if (resultado != null && mounted) {
       _seleccionarFiltro('ARCHIVADOS');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1276,7 +1115,7 @@ class _SolicitudesAbastecimientoViewState
         ),
       );
     }
-    return resultado == true;
+    return resultado != null;
   }
 
   Future<void> _mostrarDialogoRecepcion(PedidoAbastecimientoEntity item) async {

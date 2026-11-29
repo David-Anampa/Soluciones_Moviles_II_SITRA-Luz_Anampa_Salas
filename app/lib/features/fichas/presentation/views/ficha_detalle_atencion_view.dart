@@ -1,3 +1,4 @@
+import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
@@ -440,93 +441,25 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     final ficha = _ficha;
     if (ficha == null || _procesandoAccion) return;
 
-    final motivoCtrl = TextEditingController();
     final yaEntregada = ficha.estado == 'ENTREGADO';
-
     final motivoConfirmado = await showDialog<String>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.cancel_outlined, color: Color(0xFFB3261E)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  yaEntregada
-                      ? 'Anular ficha con contra-asiento'
-                      : 'Anular ficha de pedido',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  MensajesApp.nota(
-                    yaEntregada
-                        ? 'Esta ficha ya fue ENTREGADA. Al anularla se generará un contra-asiento automático que reingresará las ${ficha.totalUnidadesEntregadas} unidad(es) a sus respectivos lotes en FARMACIA sin borrar ningún movimiento histórico.'
-                        : 'La ficha pasará a estado ANULADO conservando el registro y el historial de auditoría. Como aún no fue entregada, el stock de Farmacia no fue descontado.',
-                    tipo: yaEntregada
-                        ? TipoMensaje.advertencia
-                        : TipoMensaje.informacion,
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: motivoCtrl,
-                    maxLines: 3,
-                    maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Motivo obligatorio de anulación *',
-                      hintText:
-                          'Ej. Cambio de indicación médica, duplicidad de solicitud o alta del paciente...',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Volver'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB3261E),
-              ),
-              onPressed: () {
-                final err = FichaValidadores.validarMotivoAnulacion(
-                  motivoCtrl.text,
-                );
-                if (err != null) {
-                  MensajesApp.mostrar(ctx, err, tipo: TipoMensaje.advertencia);
-                  return;
-                }
-                Navigator.of(ctx).pop(motivoCtrl.text.trim());
-              },
-              icon: const Icon(Icons.block_rounded),
-              label: Text(
-                yaEntregada
-                    ? 'Anular y ejecutar contra-asiento'
-                    : 'Confirmar anulación',
-              ),
-            ),
-          ],
-        );
-      },
+      barrierDismissible: false,
+      builder: (_) => DialogoMotivoPedido(
+        titulo: yaEntregada
+            ? 'Anular ficha con contra-asiento'
+            : 'Cancelar pedido',
+        color: _temaFicha.principal,
+        mensaje: yaEntregada
+            ? 'Esta ficha ya fue ENTREGADA. Al anularla se generará un contra-asiento automático que reingresará las ${ficha.totalUnidadesEntregadas} unidad(es) a sus respectivos lotes en FARMACIA sin borrar ningún movimiento histórico.'
+            : 'La ficha pasará a estado ANULADO conservando el registro y el historial de auditoría. Como aún no fue entregada, el stock de Farmacia no fue descontado.',
+        accion: yaEntregada
+            ? 'Anular y ejecutar contra-asiento'
+            : 'Confirmar cancelación',
+        validar: FichaValidadores.validarMotivoAnulacion,
+      ),
     );
 
-    motivoCtrl.dispose();
     if (motivoConfirmado == null || !mounted) return;
 
     await _ejecutarAccionAtencion(
@@ -1478,10 +1411,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   label: const Text('Confirmar entrega'),
                 ),
               if (puedeAnular)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFB3261E),
-                    side: const BorderSide(color: Color(0xFFB3261E)),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
@@ -1490,7 +1423,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   label: Text(
                     ficha.estado == 'ENTREGADO'
                         ? 'Anular con contra-asiento'
-                        : 'Anular ficha con motivo',
+                        : 'Cancelar pedido',
                   ),
                 ),
             ],

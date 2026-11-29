@@ -467,3 +467,17 @@ para ajustar el pie al alto real disponible, también cuando aparece el teclado.
 Guardar permanece deshabilitado sin selección; incorpora las dos listas al
 formulario y no sustituye el guardado definitivo de ficha o kit.
 flutter analyze --no-pub sin observaciones; revisión visual del usuario pendiente.
+
+
+## Cancelación de pedidos y cierre del formulario — 29/11/2026
+
+Crear/editar ficha termina con sus acciones de limpiar/registrar o guardar;
+no incluye listado de recientes. Consultar pedidos corresponde al listado.
+Cancelar/anular pedido usa botón sólido y confirmación con CabeceraMenu del
+mismo color de la ficha o del módulo de abastecimiento. Volver en pastel,
+confirmación sólida con icono/texto blancos; motivo obligatorio y reglas de
+contra-asiento/auditoría conservados. No usar rojo fijo para estas acciones.
+DialogoMotivoPedido posee su controlador y lo libera al desmontarse, después
+de la animación; no disponerlo al retornar showDialog ni mediante esperas fijas.
+Volver retorna sin ejecutar operaciones. Durante envío asíncrono se bloquean
+acciones repetidas y salida; los errores se muestran dentro del diálogo.

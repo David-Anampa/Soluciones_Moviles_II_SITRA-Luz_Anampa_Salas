@@ -853,3 +853,25 @@ No requiere migración ni cambia permisos, stock o auditoría.
 
 flutter analyze --no-pub sin observaciones. Validación funcional del usuario
 pendiente; no se cierra HU-003 por este ajuste.
+
+
+### Cancelación y Volver — ajuste del 29/11/2026
+
+El usuario reportó framework.dart: _dependents.isEmpty al pulsar Volver.
+Se identificó riesgo de liberar el controlador del motivo mientras el modal
+se desmontaba. Fichas y cancelación/rechazo de abastecimiento ahora reutilizan
+un diálogo con ciclo de vida propio; se elimina la liberación anticipada y la
+espera fija. No se afirma reproducción o resolución funcional sin validación.
+Botón/encabezado/confirmación usan color de ficha o módulo; Volver en pastel.
+También se retiró el listado de recientes del formulario de nueva ficha.
+
+- [ ] Enfermería/Técnico: abrir Cancelar pedido, escribir motivo y pulsar Volver;
+  repetir y cerrar con Atrás del sistema. El pedido debe conservar su estado.
+- [ ] Farmacia: repetir cancelar abastecimiento pendiente con motivo sugerido
+  y Otro motivo; comprobar Volver sin error ni cancelación accidental.
+- [ ] Almacén: repetir Volver en Rechazar solicitud, sin ejecutar rechazo.
+- [ ] Con autorización funcional: confirmar con motivo y verificar historial,
+  estado y reglas de stock/contra-asiento ya existentes.
+
+flutter analyze --no-pub sin observaciones. Sin pruebas funcionales del agente;
+validación del usuario pendiente, sin dar por cerradas las historias.

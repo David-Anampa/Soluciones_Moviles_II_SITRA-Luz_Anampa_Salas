@@ -13,7 +13,6 @@ import '../../domain/ficha_borrador.dart';
 import '../../domain/ficha_validadores.dart';
 import '../widgets/selector_item_ficha_dialog.dart';
 import '../widgets/selector_kit_ficha_dialog.dart';
-import 'ficha_detalle_atencion_view.dart';
 import 'fichas_listado_view.dart';
 
 /// Vista dinámica única para registrar y editar fichas de pedido (General y Neonatología),
@@ -48,7 +47,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
   ContextoRegistroFicha? _contexto;
   List<MedicamentoStockFicha> _catalogoStock = const [];
-  List<FichaRegistrada> _fichasRecientes = const [];
 
   FichaBorrador _borrador = FichaBorrador();
   bool _cargando = true;
@@ -107,10 +105,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     }
     return null;
   }
-
-  Map<String, int> get _mapaStockFarmacia => {
-    for (final m in _catalogoStock) m.id: m.farmaciaDisponible,
-  };
 
   String get _procedenciaSeleccionada {
     if (_borrador.procedencia != 'OTRO') return _borrador.procedencia;
@@ -222,16 +216,11 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
       final doctorDefecto = ctx.doctoresParaArea(areaCodigo).firstOrNull;
 
-      final recientes = areaCodigo.isEmpty
-          ? const <FichaRegistrada>[]
-          : await _repository.listarFichasRecientes(area: areaCodigo);
-
       if (!mounted) return;
       setState(() {
         _contexto = ctx;
         _procedencias = List.of(ctx.procedencias);
         _catalogoStock = stock;
-        _fichasRecientes = recientes;
         if (_borrador.id == null && _borrador.items.isEmpty) {
           _borrador = FichaBorrador(
             tipoFicha: tipoFichaInicial,
@@ -306,15 +295,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         limpiarKit: _borrador.kitId != null,
       );
     });
-
-    try {
-      final recientes = await _repository.listarFichasRecientes(
-        area: nuevoCodigo,
-      );
-      if (mounted) {
-        setState(() => _fichasRecientes = recientes);
-      }
-    } catch (_) {}
   }
 
   void _cambiarTipoAtencion(String nuevoTipo) {
@@ -398,31 +378,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       context,
       'Se copiaron los ítems del kit "${resultado.kit.nombre}" a la ficha. Puedes editar cantidades o agregar más productos.',
       tipo: TipoMensaje.exito,
-    );
-  }
-
-  void _cargarFichaParaEdicion(FichaRegistrada ficha) {
-    final borradorEdicion = FichaBorrador.desdeFicha(
-      ficha,
-      stockFarmaciaPorMed: _mapaStockFarmacia,
-    );
-    _pacienteCtrl.text = borradorEdicion.pacienteNombre;
-    _desdeKit = borradorEdicion.kitId != null;
-    _procedenciaDetalleCtrl.text = borradorEdicion.procedenciaDetalle;
-    _diagnosticoCtrl.text = borradorEdicion.diagnosticoMotivo;
-    _madreCtrl.text = borradorEdicion.madreNombre;
-    _habitacionCtrl.text = borradorEdicion.habitacion;
-    _rnApellidosCtrl.text = borradorEdicion.recienNacidoApellidos;
-    _observacionesCtrl.text = borradorEdicion.observaciones;
-
-    setState(() {
-      _solicitudIdPendiente = null;
-      _borrador = borradorEdicion;
-    });
-    MensajesApp.mostrar(
-      context,
-      'Editando ficha ${ficha.numeroFicha}. Realiza las correcciones y presiona Guardar cambios.',
-      tipo: TipoMensaje.informacion,
     );
   }
 
@@ -517,9 +472,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       if (!mounted) return;
       setState(() {
         _guardando = false;
-        _fichasRecientes =
-            resultado.recientes ??
-            [guardada, ..._fichasRecientes.where((f) => f.id != guardada.id)];
         if (resultado.catalogo != null) _catalogoStock = resultado.catalogo!;
       });
       _limpiarFormulario();
@@ -608,10 +560,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                         _buildSeccionKitEItems(tema),
                         const SizedBox(height: 20),
                         _buildBarraEnvio(),
-                        if (_fichasRecientes.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          _buildSeccionFichasRecientes(tema),
-                        ],
                       ],
                     ),
                   ),
@@ -1595,90 +1543,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSeccionFichasRecientes(TemaArea tema) {
-    return _SeccionTarjeta(
-      titulo: 'Fichas recientes del área (${_fichasRecientes.length})',
-      icono: Icons.history_rounded,
-      tema: tema,
-      child: ListView.separated(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: _fichasRecientes.length,
-        separatorBuilder: (_, __) =>
-            const Divider(height: 16, color: Color(0xFFE8E8F0)),
-        itemBuilder: (context, index) {
-          final f = _fichasRecientes[index];
-          return Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${f.numeroFicha} · ${f.pacienteNombre}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${f.tipoFicha} · Estado: ${f.estado} · '
-                      'Financiamiento: ${f.financiamientoNombreAplicado ?? f.tipoAtencion} · '
-                      'Médico: ${f.doctorNombre ?? "-"} · Receptor: ${f.recibidoPor ?? "-"} · '
-                      '${f.items.length} ítem(s)',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF5A5A66),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final huboCambios = await Navigator.of(context)
-                          .push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => FichaDetalleAtencionView(
-                                fichaId: f.id,
-                                fichaInicial: f,
-                              ),
-                            ),
-                          );
-                      if (huboCambios == true && mounted) {
-                        await _cargarDatosIniciales(
-                          areaPreferida: _borrador.areaOrigen,
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.visibility_outlined, size: 18),
-                    label: const Text('Ver detalle'),
-                  ),
-                  if (f.esEditable)
-                    OutlinedButton.icon(
-                      onPressed: () => _cargarFichaParaEdicion(f),
-                      icon: const Icon(Icons.edit_note_rounded, size: 18),
-                      label: const Text('Editar ficha'),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
     );
   }
 }
