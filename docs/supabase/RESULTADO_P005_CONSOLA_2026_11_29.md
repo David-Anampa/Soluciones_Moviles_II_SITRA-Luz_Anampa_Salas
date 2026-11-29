@@ -1,4 +1,7 @@
-# HU-005 — comprobaciones por consola, 29/11/2026
+# HU-005 — comprobaciones preliminares por consola, 29/11/2026
+
+Estado histórico: los pendientes de este informe quedaron resueltos después.
+Consultar el [informe final de cierre](RESULTADO_P005_CIERRE_2026_11_29.md).
 
 Base de código: `0e9ed51`, rama Sprint-08. Supabase: proyecto
 `nedeqnvpkalrchswrapr`, funciones vigentes consultadas antes de ejecutar.

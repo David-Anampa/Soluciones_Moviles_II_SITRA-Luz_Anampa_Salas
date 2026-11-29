@@ -1,3 +1,4 @@
+import '../../domain/confirmacion_kit_ficha.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/entities/ficha_catalogo_entities.dart';
 import '../../domain/ficha_borrador.dart';
@@ -106,6 +107,17 @@ class FichasRepository {
       );
     }
     return resultado;
+  }
+
+  Future<ConfirmacionKitFicha> previsualizarPedidoKit(
+    FichaBorrador borrador,
+  ) async {
+    final datos = await _supabase.rpc(
+      'previsualizar_pedido_kit_hu005',
+      params: {'p_datos': borrador.toMap(), 'p_ficha': borrador.id},
+    );
+    if (datos is! Map) throw Exception('No se pudo comprobar el pedido.');
+    return ConfirmacionKitFicha(Map<String, dynamic>.from(datos));
   }
 
   /// Lista las fichas recientes del área para seguimiento y edición en estado SOLICITADO (RF-003).

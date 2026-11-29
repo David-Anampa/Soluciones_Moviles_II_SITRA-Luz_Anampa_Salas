@@ -1,3 +1,5 @@
+import '../confirmacion_kit_ficha.dart';
+
 /// Entidades de dominio inmutables para el registro de fichas de pedido (HU-003, HU-004, HU-005).
 /// Ninguna entidad contiene valores fijos del negocio; todos provienen de Supabase.
 class AreaFicha {
@@ -205,8 +207,8 @@ class MedicamentoStockFicha {
   factory MedicamentoStockFicha.fromMap(Map<String, dynamic> map) {
     return MedicamentoStockFicha(
       id: (map['id'] ?? map['medicamento_id'])?.toString() ?? '',
-      nombre:
-          (map['nombre'] ?? map['nombre_comercial'] as String? ?? '').trim(),
+      nombre: (map['nombre'] ?? map['nombre_comercial'] as String? ?? '')
+          .trim(),
       principioActivo: map['principio_activo'] as String?,
       presentacion: map['presentacion'] as String?,
       laboratorio: map['laboratorio'] as String?,
@@ -216,10 +218,8 @@ class MedicamentoStockFicha {
           .toUpperCase(),
       precioKairos: (map['precio_kairos'] as num?)?.toDouble(),
       activo: map['activo'] as bool? ?? true,
-      farmaciaDisponible:
-          (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
-      almacenDisponible:
-          (map['almacen_disponible'] as num?)?.toInt() ?? 0,
+      farmaciaDisponible: (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
+      almacenDisponible: (map['almacen_disponible'] as num?)?.toInt() ?? 0,
       enTransito: (map['en_transito'] as num?)?.toInt() ?? 0,
     );
   }
@@ -275,10 +275,8 @@ class KitItemFicha {
       precioKairos: (map['precio_kairos'] as num?)?.toDouble(),
       cantidad: (map['cantidad'] as num?)?.toInt() ?? 1,
       activo: map['activo'] as bool? ?? true,
-      farmaciaDisponible:
-          (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
-      almacenDisponible:
-          (map['almacen_disponible'] as num?)?.toInt() ?? 0,
+      farmaciaDisponible: (map['farmacia_disponible'] as num?)?.toInt() ?? 0,
+      almacenDisponible: (map['almacen_disponible'] as num?)?.toInt() ?? 0,
       enTransito: (map['en_transito'] as num?)?.toInt() ?? 0,
     );
   }
@@ -313,9 +311,7 @@ class KitDisponibleFicha {
     if (rawItems is List) {
       for (final raw in rawItems) {
         if (raw is Map) {
-          parsedItems.add(
-            KitItemFicha.fromMap(Map<String, dynamic>.from(raw)),
-          );
+          parsedItems.add(KitItemFicha.fromMap(Map<String, dynamic>.from(raw)));
         }
       }
     }
@@ -334,10 +330,11 @@ class ProcedenciaFicha {
   final String codigo;
   final String nombre;
   const ProcedenciaFicha({required this.codigo, required this.nombre});
-  factory ProcedenciaFicha.fromMap(Map<String, dynamic> map) => ProcedenciaFicha(
-    codigo: map['codigo'].toString(),
-    nombre: map['nombre'].toString(),
-  );
+  factory ProcedenciaFicha.fromMap(Map<String, dynamic> map) =>
+      ProcedenciaFicha(
+        codigo: map['codigo'].toString(),
+        nombre: map['nombre'].toString(),
+      );
   static const iniciales = [
     ProcedenciaFicha(codigo: 'EMERGENCIA', nombre: 'Emergencia'),
     ProcedenciaFicha(codigo: 'HOSPITALIZACION', nombre: 'Hospitalización'),
@@ -393,9 +390,7 @@ class ContextoRegistroFicha {
     ) {
       if (raw is! List) return const [];
       return List.unmodifiable(
-        raw
-            .whereType<Map>()
-            .map((e) => builder(Map<String, dynamic>.from(e))),
+        raw.whereType<Map>().map((e) => builder(Map<String, dynamic>.from(e))),
       );
     }
 
@@ -458,8 +453,9 @@ class FichaItemLoteDespachado {
       cantidadReingresada: (map['cantidad_reingresada'] as num?)?.toInt() ?? 0,
       costoCompraLote: (map['costo_compra_lote'] as num?)?.toDouble(),
       precioVentaLote: (map['precio_venta_lote'] as num?)?.toDouble(),
-      createdAt: DateTime.tryParse((map['created_at'] ?? '').toString())
-          ?.toLocal(),
+      createdAt: DateTime.tryParse(
+        (map['created_at'] ?? '').toString(),
+      )?.toLocal(),
       reingresadoAt: DateTime.tryParse(
         (map['reingresado_at'] ?? '').toString(),
       )?.toLocal(),
@@ -560,7 +556,8 @@ class EventoHistorialFicha {
 class MovimientoKardexContratoHu025 {
   final String id;
   final String tipoEvento;
-  final String naturalezaMovimiento; // ENTRADA | SALIDA | TRANSFERENCIA | AJUSTE
+  final String
+  naturalezaMovimiento; // ENTRADA | SALIDA | TRANSFERENCIA | AJUSTE
   final DateTime? fechaEvento;
   final String usuarioNombre;
   final String? usuarioRol;
@@ -596,8 +593,8 @@ class MovimientoKardexContratoHu025 {
     return MovimientoKardexContratoHu025(
       id: (map['id'] ?? '').toString(),
       tipoEvento: (map['tipo_evento'] ?? '').toString(),
-      naturalezaMovimiento:
-          (map['naturaleza_movimiento'] ?? 'AJUSTE').toString(),
+      naturalezaMovimiento: (map['naturaleza_movimiento'] ?? 'AJUSTE')
+          .toString(),
       fechaEvento: DateTime.tryParse(
         (map['fecha_evento'] ?? '').toString(),
       )?.toLocal(),
@@ -722,6 +719,7 @@ class FichaRegistrada {
   final String tipoFicha; // GENERAL | NEONATOLOGIA
   final String? kitId;
   final String? kitNombre;
+  final ConfirmacionKitFicha? confirmacionKit;
   final String areaOrigen;
   final String areaNombre;
   final String areaTemaColor;
@@ -771,6 +769,7 @@ class FichaRegistrada {
     required this.tipoFicha,
     this.kitId,
     this.kitNombre,
+    this.confirmacionKit,
     required this.areaOrigen,
     required this.areaNombre,
     required this.areaTemaColor,
@@ -820,13 +819,11 @@ class FichaRegistrada {
 
   bool get esUrgente => prioridad == 'URGENTE';
 
-  List<FichaRegistradaItem> get medicamentos => items
-      .where((i) => !i.esDispositivoMedico)
-      .toList(growable: false);
+  List<FichaRegistradaItem> get medicamentos =>
+      items.where((i) => !i.esDispositivoMedico).toList(growable: false);
 
-  List<FichaRegistradaItem> get dispositivosMedicos => items
-      .where((i) => i.esDispositivoMedico)
-      .toList(growable: false);
+  List<FichaRegistradaItem> get dispositivosMedicos =>
+      items.where((i) => i.esDispositivoMedico).toList(growable: false);
 
   int get totalUnidadesSolicitadas =>
       items.fold<int>(0, (acc, i) => acc + i.cantidadSolicitada);
@@ -863,8 +860,7 @@ class FichaRegistrada {
 
   /// Permisos de operación según rol y estado actual (HU-008 a HU-011).
   bool puedeIniciarPreparacion(String rol) =>
-      estado == 'SOLICITADO' &&
-      (rol == 'FARMACIA' || rol == 'ADMINISTRADOR');
+      estado == 'SOLICITADO' && (rol == 'FARMACIA' || rol == 'ADMINISTRADOR');
 
   bool puedeEditarDespacho(String rol) =>
       (estado == 'SOLICITADO' ||
@@ -906,6 +902,14 @@ class FichaRegistrada {
   }
 
   factory FichaRegistrada.fromMap(Map<String, dynamic> map) {
+    final rawConfirmacion =
+        map['confirmacion_kit'] ??
+        (map['solicitud_datos'] is Map
+            ? (map['solicitud_datos'] as Map)['confirmacion_kit']
+            : null);
+    final confirmacion = rawConfirmacion is Map
+        ? ConfirmacionKitFicha(Map<String, dynamic>.from(rawConfirmacion))
+        : null;
     final rawItems = map['items'];
     final items = <FichaRegistradaItem>[];
     if (rawItems is List) {
@@ -934,12 +938,14 @@ class FichaRegistrada {
       tipo: (map['tipo'] as String? ?? 'INDIVIDUAL').trim(),
       tipoFicha: (map['tipo_ficha'] as String? ?? 'GENERAL').trim(),
       kitId: map['kit_id']?.toString(),
-      kitNombre: map['kit_nombre'] as String?,
+      kitNombre:
+          confirmacion?.datos['kit_nombre'] as String? ??
+          map['kit_nombre'] as String?,
+      confirmacionKit: confirmacion,
       areaOrigen: (map['area_origen'] as String? ?? '').trim(),
-      areaNombre: (map['area_nombre'] as String? ??
-              map['area_origen'] as String? ??
-              '')
-          .trim(),
+      areaNombre:
+          (map['area_nombre'] as String? ?? map['area_origen'] as String? ?? '')
+              .trim(),
       areaTemaColor: (map['area_tema_color'] as String? ?? 'ROJO').trim(),
       turno: (map['turno'] as String? ?? 'DIA').trim(),
       prioridad: (map['prioridad'] as String? ?? 'NORMAL').trim(),
@@ -972,22 +978,26 @@ class FichaRegistrada {
       anuladoPor: map['anulado_por']?.toString(),
       anuladoPorNombre: map['anulado_por_nombre'] as String?,
       motivoAnulacion: map['motivo_anulacion'] as String?,
-      fechaCreacion: DateTime.tryParse(map['fecha_creacion']?.toString() ?? '')
-              ?.toLocal() ??
+      fechaCreacion:
+          DateTime.tryParse(
+            map['fecha_creacion']?.toString() ?? '',
+          )?.toLocal() ??
           DateTime.now(),
-      fechaPreparacion:
-          DateTime.tryParse(map['fecha_preparacion']?.toString() ?? '')
-              ?.toLocal(),
-      fechaListoRecojo:
-          DateTime.tryParse(map['fecha_listo_recojo']?.toString() ?? '')
-              ?.toLocal(),
-      fechaEntrega:
-          DateTime.tryParse(map['fecha_entrega']?.toString() ?? '')?.toLocal(),
-      fechaAnulacion:
-          DateTime.tryParse(map['fecha_anulacion']?.toString() ?? '')
-              ?.toLocal(),
-      updatedAt:
-          DateTime.tryParse(map['updated_at']?.toString() ?? '')?.toLocal(),
+      fechaPreparacion: DateTime.tryParse(
+        map['fecha_preparacion']?.toString() ?? '',
+      )?.toLocal(),
+      fechaListoRecojo: DateTime.tryParse(
+        map['fecha_listo_recojo']?.toString() ?? '',
+      )?.toLocal(),
+      fechaEntrega: DateTime.tryParse(
+        map['fecha_entrega']?.toString() ?? '',
+      )?.toLocal(),
+      fechaAnulacion: DateTime.tryParse(
+        map['fecha_anulacion']?.toString() ?? '',
+      )?.toLocal(),
+      updatedAt: DateTime.tryParse(
+        map['updated_at']?.toString() ?? '',
+      )?.toLocal(),
       items: List.unmodifiable(items),
       historial: List.unmodifiable(historial),
     );
@@ -997,7 +1007,8 @@ class FichaRegistrada {
 /// Filtros inmutables para el listado de fichas de pedido (HU-006).
 class FiltrosListadoFichas {
   final String area; // TODAS o código de área
-  final String estado; // TODOS | SOLICITADO | EN_PREPARACION | LISTO_PARA_RECOJO | ENTREGADO | CANCELADO
+  final String
+  estado; // TODOS | SOLICITADO | EN_PREPARACION | LISTO_PARA_RECOJO | ENTREGADO | CANCELADO
   final String tipoFicha; // TODOS | GENERAL | NEONATOLOGIA
   final String prioridad; // TODAS | NORMAL | URGENTE
   final String turno; // TODOS | DIA | TARDE | NOCHE
@@ -1080,11 +1091,10 @@ class ItemDespachoEdicion {
   }
 
   Map<String, dynamic> toMap() => {
-        'item_id': itemId,
-        'medicamento_id': medicamentoId,
-        'cantidad_entregada': cantidadEntregada,
-        if (observacionItem.trim().isNotEmpty)
-          'observacion_item': observacionItem.trim(),
-      };
+    'item_id': itemId,
+    'medicamento_id': medicamentoId,
+    'cantidad_entregada': cantidadEntregada,
+    if (observacionItem.trim().isNotEmpty)
+      'observacion_item': observacionItem.trim(),
+  };
 }
-

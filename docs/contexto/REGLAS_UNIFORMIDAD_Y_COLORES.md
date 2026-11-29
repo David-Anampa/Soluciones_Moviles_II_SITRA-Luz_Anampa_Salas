@@ -603,5 +603,11 @@ productos en lectura hasta Personalizar este pedido. El estado compara cantidade
 productos y sección con el contenido seleccionado, sin depender del stock que
 se refresca. Conserva origen por producto y referencia del kit al retirar ítems.
 No se agregan acciones para guardar, duplicar ni crear kits desde Nueva ficha.
-El indicador de personalización describe el borrador actual; su presentación
-histórica en Farmacia y el desglose final continúan en el alcance pendiente HU-005.
+Cierre posterior del 29/11: confirmación final con fotografía calculada por servidor,
+completo/incompleto, solicitado/Farmacia/faltante y excluidos identificados. Acciones
+Volver a editar en pastel del rol y envío sólido con icono blanco. Misma presentación
+en detalle histórico y Ver confirmación de cada evento; no confundir con stock actual.
+El nombre y personalización quedan históricos en la fotografía. Franjas con iconos
+Material, texto legible, tarjetas y scroll adaptable; cifras sin emojis.
+Si cambia la disponibilidad después del modal se exige una confirmación nueva.
+Los pedidos individuales conservan sus validaciones; personalizar no modifica kits.

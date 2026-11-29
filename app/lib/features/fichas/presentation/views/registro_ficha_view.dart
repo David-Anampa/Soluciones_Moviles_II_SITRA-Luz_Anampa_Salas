@@ -1,3 +1,4 @@
+import '../widgets/resumen_confirmacion_kit.dart';
 import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
@@ -494,7 +495,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         return;
       }
     }
-    final sincronizado = _borrador.copyWith(
+    var sincronizado = _borrador.copyWith(
       pacienteNombre: _pacienteCtrl.text,
       procedenciaDetalle: _procedenciaDetalleCtrl.text,
       diagnosticoMotivo: _diagnosticoCtrl.text,
@@ -505,7 +506,15 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       observaciones: _observacionesCtrl.text,
     );
 
-    final errorValidacion = FichaValidadores.validarBorrador(sincronizado);
+    final tieneKit =
+        sincronizado.kitId != null ||
+        sincronizado.items.any((i) => i.origenKit);
+    // El consentimiento de faltantes se obtiene en el modal final, no del selector.
+    final errorValidacion = FichaValidadores.validarBorrador(
+      tieneKit
+          ? sincronizado.copyWith(confirmarFaltanteKit: true)
+          : sincronizado,
+    );
     if (errorValidacion != null) {
       MensajesApp.mostrar(context, errorValidacion, tipo: TipoMensaje.error);
       return;
@@ -527,6 +536,67 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       return;
     }
 
+    if (tieneKit) {
+      setState(() => _guardando = true);
+      try {
+        final confirmacion = await _repository.previsualizarPedidoKit(
+          sincronizado,
+        );
+        if (!mounted) return;
+        final aceptada = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => Theme(
+            data: CatalogoEstilo.tema(context, area: _temaActual),
+            child: AlertaAdaptable(
+              content: ResumenConfirmacionKit(
+                confirmacion: confirmacion,
+                tema: _temaActual,
+              ),
+              actions: [
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: _temaActual.suave,
+                  ),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Volver a editar'),
+                ),
+                FilledButton.icon(
+                  onPressed: confirmacion.permiteEnviar
+                      ? () => Navigator.of(dialogContext).pop(true)
+                      : null,
+                  icon: const Icon(Icons.send_rounded),
+                  label: Text(
+                    confirmacion.completo
+                        ? 'Confirmar y enviar'
+                        : 'Enviar incompleto',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (!mounted) return;
+        if (aceptada != true) {
+          setState(() => _guardando = false);
+          return;
+        }
+        sincronizado = sincronizado.copyWith(
+          confirmacionKit: confirmacion,
+          confirmarFaltanteKit: !confirmacion.completo,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _guardando = false);
+        MensajesApp.mostrar(
+          context,
+          FichasRepository.mensajeError(e),
+          tipo: TipoMensaje.error,
+        );
+        return;
+      }
+    }
     setState(() {
       _guardando = true;
       _borrador = sincronizado;

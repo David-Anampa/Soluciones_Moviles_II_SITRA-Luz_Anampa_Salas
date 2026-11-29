@@ -1,3 +1,5 @@
+import '../../domain/confirmacion_kit_ficha.dart';
+import '../widgets/resumen_confirmacion_kit.dart';
 import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
@@ -584,6 +586,24 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                         _buildBannerEstadoYFlujo(ficha, tema),
                         const SizedBox(height: 14),
                         _buildDatosClinicosYFinanciamiento(ficha, tema),
+                        if (ficha.confirmacionKit != null) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: tema.principal.withValues(alpha: .18),
+                              ),
+                            ),
+                            child: ResumenConfirmacionKit(
+                              confirmacion: ficha.confirmacionKit!,
+                              tema: tema,
+                              historico: true,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         if (ficha.puedeEditarDespacho(_rolUsuario)) ...[
                           _buildNotaModoPreparacion(ficha),
@@ -1559,6 +1579,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   const Divider(height: 16, color: Color(0xFFE2E8F0)),
               itemBuilder: (context, index) {
                 final ev = ficha.historial[index];
+                final fotografia = ev.detallesExtra['confirmacion_kit'];
                 final esReingreso =
                     ev.tipoEvento.contains('ANULA') ||
                     ev.tipoEvento.contains('REINGRESO');
@@ -1639,6 +1660,35 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               color: Color(0xFF1E293B),
                             ),
                           ),
+                          if (fotografia is Map) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (dialogContext) => Theme(
+                                  data: Theme.of(context),
+                                  child: AlertaAdaptable(
+                                    content: ResumenConfirmacionKit(
+                                      confirmacion: ConfirmacionKitFicha(
+                                        Map<String, dynamic>.from(fotografia),
+                                      ),
+                                      tema: tema,
+                                      historico: true,
+                                    ),
+                                    actions: [
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.of(dialogContext).pop(),
+                                        child: const Text('Cerrar'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.fact_check_outlined),
+                              label: const Text('Ver confirmación'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -154,6 +154,15 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
                     ),
                   ),
                 ],
+                if (kit.items.any((i) => !i.activo)) ...[
+                  const SizedBox(height: 12),
+                  MensajesApp.nota(
+                    'No se incluirán por estar deshabilitados: '
+                    '${kit.items.where((i) => !i.activo).map((i) => i.nombreComercial).join(', ')}. '
+                    'También se indicarán en la confirmación final.',
+                    tipo: TipoMensaje.advertencia,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 240),
