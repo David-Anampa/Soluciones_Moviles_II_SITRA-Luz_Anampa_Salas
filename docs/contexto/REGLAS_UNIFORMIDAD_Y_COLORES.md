@@ -500,8 +500,7 @@ Solicitado y Almacén arriba; cantidad editable a preparar y dos cuadros pequeñ
 con iconos Material (sin emojis), Ahora en Farmacia / Al entregar, debajo del
 control. La proyección muestra Quedarían N o Faltan N, con aviso semántico;
 no suma Almacén, no descuenta ni reserva al preparar. Al entregar se retira la
-proyección y se muestra Entregado. Si no vino el dato Almacén, mostrar Sin
-consultar en lugar de inventar cero. Ambas columnas se apilan con poco ancho.
+proyección y se muestra Entregado. La consulta devuelve cero si no hay existencias vigentes en Almacén. Ambas columnas se apilan con poco ancho.
 
 Retirados Máx. disponible y No disponible. El control permite cero y hasta la
 cantidad solicitada; valor inicial solicitado completo, sin recortarlo al stock.
@@ -518,3 +517,12 @@ anteriores a Iniciar se mantienen en el formulario hasta guardar o marcar listo.
 Migración migracion_detalle_stock_almacen_2026_11_29.sql aplicada: amplía la RPC de
 detalle con stock vigente separado de Almacén y cambia solo la sugerencia inicial
 de Iniciar, conservando validaciones de entrega, idempotencia, auditoría y FEFO.
+
+
+Ajuste solicitado del 29/11: volver a mostrar Stock actual en Farmacia junto a
+Solicitado y Stock en Almacén (0 si no hay stock). Los cuadros de proyección
+quedan con icono Material grande como fondo tenue del color de la tarjeta
+(sin ocupar una fila), título Ahora / Al entregar y cantidad o faltante debajo.
+Esta corrección sustituye el icono junto al título. Se conserva el tamaño de letra y
+adaptación al ancho, sin emojis. Esta preferencia sustituye la decisión previa
+de omitir el chip de Farmacia para evitar repetición. No cambia inventario.

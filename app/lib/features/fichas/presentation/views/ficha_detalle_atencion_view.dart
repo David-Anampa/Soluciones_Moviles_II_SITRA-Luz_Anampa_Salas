@@ -998,20 +998,34 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: color.withValues(alpha: .16)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
           children: [
-            Icon(icono, size: 22, color: color),
-            const SizedBox(height: 8),
-            Text(titulo, style: const TextStyle(fontSize: 12)),
-            const SizedBox(height: 4),
-            Text(
-              valor,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: color,
+            Positioned(
+              right: -8,
+              bottom: -10,
+              child: ExcludeSemantics(
+                child: Icon(
+                  icono,
+                  size: 76,
+                  color: color.withValues(alpha: .09),
+                ),
               ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titulo, style: const TextStyle(fontSize: 12)),
+                const SizedBox(height: 8),
+                Text(
+                  valor,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1038,7 +1052,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 SizedBox(
                   width: ancho,
                   child: cuadro(
-                    'Ahora en Farmacia',
+                    'Ahora',
                     '${item.farmaciaDisponible}',
                     Icons.inventory_2_outlined,
                   ),
@@ -1062,7 +1076,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Estimación: el stock se descuenta al confirmar la entrega.',
+          'Estimación del stock de Farmacia al confirmar la entrega.',
           style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
       ],
@@ -1199,13 +1213,20 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                 colorFondo: tema.suave,
                               ),
                             if (ficha.estado != 'ENTREGADO' &&
-                                ficha.estado != 'CANCELADO')
+                                ficha.estado != 'CANCELADO') ...[
                               _ChipEtiqueta(
                                 texto:
-                                    'Almacén: ${item.almacenDisponible ?? 'Sin consultar'}',
+                                    'Stock actual en Farmacia: ${item.farmaciaDisponible}',
                                 colorTexto: tema.principal,
                                 colorFondo: tema.suave,
                               ),
+                              _ChipEtiqueta(
+                                texto:
+                                    'Stock en Almacén: ${item.almacenDisponible ?? 0}',
+                                colorTexto: tema.principal,
+                                colorFondo: tema.suave,
+                              ),
+                            ],
                           ],
                         ),
                       ],

@@ -1,13 +1,14 @@
 # Plan de revisión y cierre — Sprints 6, 7 y 8
 
-Fecha: **22/11/2026**. Estado: **plan preparado; correcciones y pruebas pendientes**.
+Fecha base: **22/11/2026**. Actualización: **29/11/2026**. Estado: **revisión en curso; P003-1, P003-2 y P003-3 aprobadas; las demás historias conservan sus pendientes**.
 
 **Avance HU-003 del 22/11:** los tres defectos de receptor, médico manual y
 guardado/refresco están corregidos en código y la migración incremental está
 aplicada/verificada en Supabase. También se reutiliza el validador del receptor al
 entregar. Ver [guía de corrección y pruebas](../supabase/GUIA_HU003_RECEPTOR_MEDICO_2026_11_22.md).
-Pruebas dirigidas y análisis estático aprobados; comprobación manual con el usuario
-todavía pendiente. Las descripciones originales siguientes son el diagnóstico
+Pruebas dirigidas y análisis estático aprobados. El 29/11/2026 el usuario confirmó
+la validación manual; P003-2 se completó además por consola contra Supabase.
+Ver el registro de aprobación al final de este documento. Las descripciones originales siguientes son el diagnóstico
 base: no interpretar estos tres defectos como aún presentes en la versión corregida.
 
 **Diseño HU-003 del 22/11:** formulario y selector individual adaptados a ancho,
@@ -18,7 +19,8 @@ Ver [alcance y emulador de trabajo](HU003_DISENO_ADAPTABLE_Y_EMULADOR_2026-11-22
 Otras áreas / Neonatología y colores del módulo en todo el formulario y selectores.
 Enfermería/Técnico rojo, Farmacia verde; no toma el azul del área seleccionada.
 Se conservan las áreas autorizadas y la lógica de registro. `flutter analyze`
-aprobado; P003-1 y las demás pruebas manuales siguen pendientes de confirmación.
+aprobado; las pruebas manuales quedaron pendientes en esa fecha. P003-1 a P003-3
+fueron aprobadas el 29/11/2026 según el registro final.
 
 **Catálogo de profesionales HU-003 del 27/11:** Administración dispone de
 Gestionar profesionales: colegio, número único por institución, nombre y múltiples
@@ -26,7 +28,8 @@ Gestionar profesionales: colegio, número único por institución, nombre y múl
 borrar los cuatro registros previos; Administración debe completarles colegiatura
 y áreas antes de P003-1. No crea usuarios ni habilita altas desde Enfermería.
 Ver [guía y preparación](../supabase/GUIA_PROFESIONALES_ADMIN_2026_11_27.md).
-La aceptación manual de esta ampliación y de HU-003 sigue pendiente.
+La gestión administrativa de profesionales conserva su revisión propia; las
+pruebas P003 de uso del catálogo en ficha fueron aprobadas el 29/11/2026.
 
 **Selectores y procedencias HU-003 del 27/11:** los ocho selectores de Nueva
 ficha comparten estilos del módulo; más de cuatro opciones abre buscador. Otro
@@ -79,7 +82,8 @@ Este plan no reabre issues ni modifica sus responsables automáticamente.
 
 **Guía de ejecución por roles actualizada el 27/11/2026:** cada prueba Pxxx
 indica ejecutor, destinatario/consulta, estado y preparación. La revisión funcional
-actual está en **HU-003**; ninguna casilla se aprueba por esta actualización.
+al 27/11 estaba en **HU-003**; esa actualización no aprobó casillas. Al 29/11,
+P003-1 a P003-3 están aprobadas y la siguiente revisión corresponde a HU-004.
 Los hallazgos de código conservan su fecha base salvo actualización expresa.
 
 ### Cómo usar las cuentas y registrar una prueba
@@ -174,22 +178,28 @@ SOLICITADO y auditoría. [Formulario](../../app/lib/features/fichas/presentation
   Un guardado confirmado conserva su número y muestra advertencia de actualización,
   sin reenvío. Se mantiene el identificador de reintento ante un fallo de guardado.
 
-**Por probar juntos:**
+**Pruebas aprobadas — 29/11/2026:**
 
-- [ ] P003-1: **Ejecuta:** Enfermería/Técnico del área solicitante.
+- [x] P003-1: **Ejecuta:** Enfermería/Técnico del área solicitante.
   **Recibe / consulta:** Farmacia consulta la ficha recibida; Jefatura comprueba datos e historial.
   **Partida:** Crear primero General y luego Neonatología. Cuenta activa autorizada para cada área, profesional de catálogo con colegio/número y áreas completados por Administración, receptor válido y productos de prueba. Si la cuenta de Enfermería no tiene Neonatología, revisar la asignación antes; no sustituir silenciosamente al solicitante por Farmacia.
   **Comprobar:** registrar una General y una Neonatología con datos de prueba; comprobar valores guardados y visualizados en Farmacia/Jefatura.
-- [ ] P003-2: **Ejecuta:** Enfermería/Técnico registra; Administración prepara perfiles exclusivamente de prueba.
+- [x] P003-2: **Ejecuta:** Enfermería/Técnico registra; Administración prepara perfiles exclusivamente de prueba.
   **Recibe / consulta:** Farmacia y Jefatura comprueban que no apareció una ficha incompleta.
-  **Partida:** Borrador sin guardar; receptor de otra área, inactivo o con rol no permitido. Primero comprobar que no se ofrezca en UI. Para demostrar rechazo del servidor hace falta una petición controlada externa al proyecto; no manipular usuarios reales ni ejecutar automáticamente.
+  **Partida:** Borrador sin guardar; receptor de otra área, inactivo o con rol no permitido. Primero comprobar que no se ofrezca en UI. Para demostrar rechazo del servidor hace falta una petición controlada externa al proyecto; no manipular usuarios reales. Ejecutada por consola el 29/11/2026 con autorización expresa, fixtures revertidas y rol authenticated.
   **Comprobar:** receptor de otra área, rol no permitido o desactivado: rechazo también en servidor, sin cabecera/ítems/auditoría parciales.
-- [ ] P003-3: **Ejecuta:** Enfermería/Técnico, autor de la ficha; Farmacia inicia preparación en un segundo momento.
+- [x] P003-3: **Ejecuta:** Enfermería/Técnico, autor de la ficha; Farmacia inicia preparación en un segundo momento.
   **Recibe / consulta:** Farmacia consulta; Jefatura revisa duplicados e historial.
   **Partida:** Ficha propia SOLICITADO. Probar edición/reintento en ese estado; después Farmacia pasa a EN_PREPARACION y el solicitante vuelve a intentar editar. Anotar número e identificador de reintento.
   **Comprobar:** editar SOLICITADO; después de preparación debe bloquearse. Reintentar un guardado con el mismo identificador: una sola ficha.
 
 **Definido el 27/11:** gestión del catálogo exclusivamente por Administración; selección por nombre, colegio/número únicos y múltiples áreas. No se admite nombre libre ni alta desde la ficha por el técnico.
+
+**Evidencia del cierre:** P003-1 y P003-3, y la comprobación visual de P003-2,
+confirmadas por el usuario. Rechazos de servidor P003-2 aprobados por el agente:
+otra área, inactivo y rol incorrecto, SQLSTATE 22023, sin escrituras parciales.
+Ver [resultado y límites de P003-2](../supabase/RESULTADO_P003_2_RECEPTORES_2026_11_29.md).
+No se atribuyen al agente las pruebas manuales ni se cierran otras historias.
 
 ### HU-004 — Seleccionar medicamentos e insumos con stock
 
@@ -908,3 +918,23 @@ incluidos en esta entrega, con Limpiar filtros debajo de Turno.
 Pruebas funcionales pendientes del usuario; no se generan pedidos de prueba.
 
 Verificación estática de esta entrega: flutter analyze --no-pub sin observaciones.
+
+
+## Aprobación final de las tres pruebas de HU-003 — 29/11/2026
+
+- [x] **P003-1 APROBADA:** registro General/Neonatología y consulta posterior,
+  según confirmación de pruebas manuales del usuario en este chat.
+- [x] **P003-2 APROBADA:** parte visual confirmada por el usuario; comprobación
+  adicional por consola ejecutada por el agente sobre las RPC de Supabase bajo
+  authenticated/ENFERMERIA. Receptor de otra área, inactivo y rol no permitido:
+  todos rechazados con SQLSTATE 22023. Control válido aprobado. Sin cabeceras,
+  ítems ni auditoría parcial; sin cambios de stock; fixtures revertidas.
+- [x] **P003-3 APROBADA:** edición, bloqueo tras preparación e idempotencia,
+  según confirmación de pruebas manuales del usuario; no repetida por el agente.
+
+[Informe de la comprobación por consola](../supabase/RESULTADO_P003_2_RECEPTORES_2026_11_29.md).
+No se registraron números de ficha ni capturas de las pruebas manuales en este
+cierre; la evidencia disponible es la confirmación del usuario. La prueba de
+consola cubre lógica PostgreSQL con claims locales, no login/HTTP. Las notas
+anteriores de pendientes de P003 quedan sustituidas por este registro; las
+pruebas de otras historias conservan su estado. Siguiente revisión: **HU-004**.
