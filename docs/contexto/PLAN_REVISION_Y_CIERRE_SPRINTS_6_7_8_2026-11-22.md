@@ -831,3 +831,25 @@ migración. Guardar incorpora al formulario; el envío definitivo no cambia.
   duplicar productos ya incluidos. Revisar contadores, teclado y colores del rol.
 
 Pruebas funcionales del usuario pendientes; sin aceptación automática de HU.
+
+
+### HU-003: destino después de enviar pedido — 29/11/2026
+
+Tras confirmar la creación, Nueva ficha abre el listado de pedidos sin filtros
+por estado ni por área de la ficha creada, conservando el alcance del servidor.
+Si se abrió desde el listado, vuelve a ese listado, limpia filtros y búsqueda
+y actualiza sus datos, sin apilar otra copia. Enfermería muestra el título
+Pedidos de mis áreas; Farmacia conserva Atender pedidos de áreas. La edición
+existente mantiene su comportamiento. Un fallo al guardar conserva formulario
+e idempotencia; un fallo de refresco posterior no hace reenviar una ficha creada.
+No requiere migración ni cambia permisos, stock o auditoría.
+
+- [ ] Enfermería/Técnico: enviar desde su menú; comprobar salida al listado
+  de sus áreas autorizadas y presencia del pedido recién creado.
+- [ ] Enfermería/Técnico: registrar desde un listado filtrado; comprobar regreso
+  sin filtros anteriores y sin duplicar la pantalla de listado.
+- [ ] Farmacia: comprobar el mismo envío desde su módulo y sus acciones propias.
+- [ ] Si el guardado falla, comprobar permanencia de los datos en el formulario.
+
+flutter analyze --no-pub sin observaciones. Validación funcional del usuario
+pendiente; no se cierra HU-003 por este ajuste.

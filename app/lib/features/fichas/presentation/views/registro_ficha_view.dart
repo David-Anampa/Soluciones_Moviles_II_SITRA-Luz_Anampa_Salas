@@ -14,6 +14,7 @@ import '../../domain/ficha_validadores.dart';
 import '../widgets/selector_item_ficha_dialog.dart';
 import '../widgets/selector_kit_ficha_dialog.dart';
 import 'ficha_detalle_atencion_view.dart';
+import 'fichas_listado_view.dart';
 
 /// Vista dinámica única para registrar y editar fichas de pedido (General y Neonatología),
 /// seleccionar productos con stock real en Farmacia y aplicar kits como copia editable
@@ -21,8 +22,14 @@ import 'ficha_detalle_atencion_view.dart';
 class RegistroFichaView extends StatefulWidget {
   final String? areaInicial;
   final FichasRepository? repositorio;
+  final bool volverAlListado;
 
-  const RegistroFichaView({super.key, this.areaInicial, this.repositorio});
+  const RegistroFichaView({
+    super.key,
+    this.areaInicial,
+    this.repositorio,
+    this.volverAlListado = false,
+  });
 
   @override
   State<RegistroFichaView> createState() => _RegistroFichaViewState();
@@ -500,8 +507,8 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       _solicitudIdPendiente ??= generarSolicitudId();
     });
 
+    final esEdicion = sincronizado.id != null;
     try {
-      final esEdicion = sincronizado.id != null;
       final resultado = await _repository.guardarFichaConActualizacion(
         solicitudId: _solicitudIdPendiente!,
         borrador: sincronizado,
@@ -534,6 +541,18 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         context,
         FichasRepository.mensajeError(e),
         tipo: TipoMensaje.error,
+      );
+      return;
+    }
+
+    // Navegar solo tras confirmar el guardado, también si falla el refresco.
+    // La consulta de destino conserva las restricciones de áreas del servidor.
+    if (!mounted || esEdicion) return;
+    if (widget.volverAlListado) {
+      Navigator.of(context).pop(true);
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const FichasListadoView()),
       );
     }
   }

@@ -168,13 +168,17 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     final areaSugerida = _filtros.area != 'TODAS'
         ? _filtros.area
         : widget.areaInicial;
-    await Navigator.of(context).push<void>(
+    final pedidoEnviado = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => RegistroFichaView(areaInicial: areaSugerida),
+        builder: (_) =>
+            RegistroFichaView(areaInicial: areaSugerida, volverAlListado: true),
       ),
     );
     if (mounted) {
-      await _aplicarFiltros(_filtros);
+      if (pedidoEnviado == true) _busquedaCtrl.clear();
+      await _aplicarFiltros(
+        pedidoEnviado == true ? const FiltrosListadoFichas() : _filtros,
+      );
     }
   }
 
@@ -202,6 +206,8 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           title: Text(
             TemaPedidos.rolActual(context) == 'JEFATURA_FARMACIA'
                 ? 'Supervisar pedidos'
+                : TemaPedidos.rolActual(context) == 'ENFERMERIA'
+                ? 'Pedidos de mis áreas'
                 : 'Atender pedidos de áreas',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
