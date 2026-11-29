@@ -296,8 +296,12 @@ usuario. Siguiente historia en el orden de este plan: **HU-014**.
 
 ### HU-014 — Reconocimiento GTIN/fotografía
 
-**Actualización 29/11:** seis claves aceptadas para listar modelos, ninguna con
-OCR exitoso comprobado (Flash: 503/tiempo de espera; modelo 2.5-lite: 404).
+**Actualización inicial 29/11:** seis claves aceptadas para listar modelos; en
+ese primer intento no se obtuvo OCR exitoso (503/tiempo de espera y 404).
+**Prueba posterior con las fotos reales del usuario:** segunda clave con
+`gemini-2.5-flash` sí extrae Kalium y Epinefrina (HTTP 200). Primera: 404/503.
+La fecha de Epinefrina fue leída como 2029, pero la foto dice 07-2028; revisión
+manual pendiente. [Resultado real y campos del formulario](../supabase/RESULTADO_HU014_FOTOS_REALES_2026_11_29.md).
 Pruebas locales de GS1 y JSON ejecutadas. Prompt conservado por instrucción del
 usuario; ejemplo corregido a 8MG/2ML, sin campos adicionales. No cerrar P014.
 [Informe y pruebas del celular](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
@@ -1069,3 +1073,14 @@ No equivalen a historias cerradas: quedan cámara/capturas en celular y observac
 internas de validación y atomicidad. Prompt conservado, ejemplo 8MG corregido;
 no añadir campos nuevos por esta revisión. Usar Flash para extracción OCR.
 [Detalle de resultados y pasos del usuario](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
+
+## HU-014: fotos reales del usuario — 29/11/2026
+
+Segunda clave operativa en extracción con 2.5 Flash para dos productos separados.
+Primera sin extracción exitosa. Se compararon campos reales de la vista y se
+probó su transformación con la fábrica de la aplicación. Kalium: 25 ampollas,
+LUSA, EN-04277, lote 2050075, 31/05/2028. Epinefrina: 100 ampollas, MEDIFARMA,
+EN-07381, lote 2070516; fotografía 07-2028, IA devolvió incorrectamente 2029.
+No se guardó stock ni se activaron claves automáticamente. P014-1 sigue parcial;
+no confundir extracción exitosa con todos los datos correctos.
+[Tabla de campos y pasos del celular](../supabase/RESULTADO_HU014_FOTOS_REALES_2026_11_29.md).

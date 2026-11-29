@@ -10,7 +10,14 @@ Se corrigió ese ejemplo en el prompt. La cantidad por presentación leída del
 empaque y la cantidad de unidades que ingresan al Almacén son conceptos distintos;
 la segunda la indica el usuario al registrar el ingreso.
 
-## Claves facilitadas: resultado real
+## Actualización posterior con fotos reales
+
+La segunda clave logró extracción con 2.5 Flash para Kalium y Epinefrina.
+La primera devolvió 404/503. En Epinefrina hubo un error de año de vencimiento;
+consultar [campos de la vista y resultado de las fotos](RESULTADO_HU014_FOTOS_REALES_2026_11_29.md).
+Los resultados de abajo describen la comprobación inicial, anterior a esa prueba.
+
+## Claves facilitadas: resultado inicial
 
 Se identifican únicamente por su posición en el mensaje del usuario, del 1 al 6.
 No se guardaron sus valores en el repositorio, archivos de pruebas ni reportes;
