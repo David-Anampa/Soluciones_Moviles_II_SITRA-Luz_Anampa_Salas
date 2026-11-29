@@ -410,3 +410,26 @@ su icono de salida también lo utiliza, incluso al abrir otros roles desde Admin
 Eliminar mantiene advertencias, conteos y restricciones: cambiar el color del
 botón no habilita el borrado ni cambia las reglas o auditoría. El rojo semántico
 de errores/alertas fuera de estas acciones de confirmación se conserva.
+
+
+## Login con rojo del logo — 28/11/2026
+
+La pantalla de acceso no tiene un rol seleccionado. Usar el rojo dominante
+#BD0204 del asset logo_login.png en Ingresar (texto/flecha blancos), bordes y
+etiquetas de foco, iconos de campos y mostrar/ocultar contraseña. Cursor,
+selección y fondos de campos usan rojo/pastel tenue, mediante Theme local.
+No cambiar el tema global ni colores de roles por este ajuste de marca. Se
+conservan validación de correo/contraseña, carga y autenticación existentes.
+
+
+## Productos y cantidades — 29/11/2026
+
+Reutilizar ProductoEditable y CantidadProducto en ficha y formulario de kit:
+nombre completo arriba, laboratorio pequeño y una sola fila − / campo numérico /
++. Retirar y otras opciones van en el menú del producto, sin iconos sueltos entre
+cantidades. Separar visualmente Medicamentos / Insumos y dispositivos sin crear
+tipos nuevos. Incorporación en ficha: Desde un kit / Pedido individual;
+kit deshabilitado sin plantillas activas del área. Ambos caminos conservan los
+productos; reemplazar con kit pide confirmación. Modales de productos filtran
+por categoría existente, con colores del módulo y pestañas adaptables.
+Ver [alcance y revisión pendiente](UNIFORMIDAD_PRODUCTOS_FICHAS_KITS_2026_11_29.md).

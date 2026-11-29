@@ -41,6 +41,12 @@ Migración aplicada sin ejecutar eliminaciones. Usuarios solo sin uso ni inicio
 de sesión; auditoría preservada. Ver [guía y revisión pendiente](../supabase/GUIA_ACCIONES_GESTION_2026_11_27.md).
 No acredita aceptación funcional de HU-003 ni de la gestión de usuarios.
 
+**Productos de ficha y kits — 29/11:** métodos Kit / Pedido individual,
+modal con selección por categorías existentes, tarjetas y cantidades compartidas,
+y secciones visuales también en kits. Mantiene límites de stock y confirmaciones.
+Ver [alcance y pasos manuales pendientes](UNIFORMIDAD_PRODUCTOS_FICHAS_KITS_2026_11_29.md).
+No acredita aceptación de HU-003/HU-004/HU-005 ni HU-017/HU-018/HU-019.
+
 ## 1. Alcance y forma de interpretar este documento
 
 Revisión estática del código y SQL de `Sprint-08`, commit base `40d65bb`.

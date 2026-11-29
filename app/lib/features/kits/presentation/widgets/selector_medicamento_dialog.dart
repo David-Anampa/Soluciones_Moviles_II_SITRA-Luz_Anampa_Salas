@@ -1,6 +1,6 @@
+import '../../../../core/widgets/producto_editable.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../administracion/presentation/widgets/catalogo_estilo.dart';
@@ -34,6 +34,10 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
       _cantidad = TextEditingController(text: '1');
   Timer? _espera;
   int _revision = 0;
+  bool _verMedicamentos = true;
+  List<MedicamentoKit> get _visibles => _medicamentos
+      .where((m) => (m.categoria != 'DISPOSITIVO_MEDICO') == _verMedicamentos)
+      .toList();
   List<MedicamentoKit> _medicamentos = [];
   MedicamentoKit? _seleccionado;
   bool _cargando = true;
@@ -91,12 +95,6 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
     }
   }
 
-  /// Conserva los botones táctiles y permite escribir con teclado numérico.
-  void _ajustarCantidad(int delta) {
-    final valor = (_unidades + delta).clamp(1, 999999999);
-    setState(() => _cantidad.text = '$valor');
-  }
-
   @override
   Widget build(BuildContext context) => Theme(
     data: CatalogoEstilo.tema(context, area: widget.tema),
@@ -112,7 +110,7 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
-                    'Agregar medicamento',
+                    'Agregar productos',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -124,6 +122,16 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
               ],
             ),
             const SizedBox(height: 12),
+            PestanasProductos(
+              izquierda: _verMedicamentos,
+              color: widget.tema.principal,
+              onChanged: (v) => setState(() {
+                _verMedicamentos = v;
+                _seleccionado = null;
+                _cantidad.text = '1';
+              }),
+            ),
+            const SizedBox(height: 14),
             TextField(
               controller: _busqueda,
               onChanged: _programarBusqueda,
@@ -155,15 +163,15 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
                         ],
                       ),
                     )
-                  : _medicamentos.isEmpty
+                  : _visibles.isEmpty
                   ? const Center(
-                      child: Text('Sin medicamentos para esta búsqueda.'),
+                      child: Text('Sin productos para esta búsqueda.'),
                     )
                   : ListView.separated(
-                      itemCount: _medicamentos.length,
+                      itemCount: _visibles.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, indice) {
-                        final m = _medicamentos[indice];
+                        final m = _visibles[indice];
                         final agregado = widget.idsYaSeleccionados.contains(
                           m.id,
                         );
@@ -249,42 +257,10 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
             ),
             if (_seleccionado != null) ...[
               const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 4,
-                runSpacing: 8,
-                children: [
-                  const Text('Cantidad', style: TextStyle(fontSize: 13)),
-                  IconButton(
-                    tooltip: 'Disminuir cantidad',
-                    onPressed: _unidades > 1
-                        ? () => _ajustarCantidad(-1)
-                        : null,
-                    icon: const Icon(Icons.remove_rounded),
-                  ),
-                  SizedBox(
-                    width: 92,
-                    child: TextField(
-                      controller: _cantidad,
-                      textAlign: TextAlign.center,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(9),
-                      ],
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        errorText: _unidades < 1 ? 'Mínimo 1' : null,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Aumentar cantidad',
-                    onPressed: () => _ajustarCantidad(1),
-                    icon: const Icon(Icons.add_rounded),
-                  ),
-                ],
+              CantidadProducto(
+                cantidad: _unidades < 1 ? 1 : _unidades,
+                color: widget.tema.principal,
+                onChanged: (n) => setState(() => _cantidad.text = '$n'),
               ),
             ],
             const SizedBox(height: 12),
@@ -314,6 +290,7 @@ class _SelectorMedicamentoDialogState extends State<SelectorMedicamentoDialog> {
                               presentacion: m.presentacion,
                               laboratorio: m.laboratorio,
                               cantidad: _unidades,
+                              categoria: m.categoria,
                             ),
                           );
                         },

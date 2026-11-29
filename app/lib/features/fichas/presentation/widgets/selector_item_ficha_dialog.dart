@@ -1,6 +1,5 @@
-import '../../../../core/widgets/selector_catalogo.dart';
+import '../../../../core/widgets/producto_editable.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/mensajes_app.dart';
@@ -56,6 +55,7 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
     final q = _busqueda.trim().toLowerCase();
     return widget.catalogo
         .where((m) {
+          if (m.categoria != _categoriaSeccion) return false;
           if (_soloConStock && !m.seleccionableIndividualmente) return false;
           if (q.isEmpty) return true;
           final texto =
@@ -137,6 +137,16 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
               tipo: TipoMensaje.informacion,
             ),
             const SizedBox(height: 12),
+            PestanasProductos(
+              izquierda: _categoriaSeccion == 'MEDICAMENTO',
+              color: widget.tema.principal,
+              onChanged: (v) => setState(() {
+                _categoriaSeccion = v ? 'MEDICAMENTO' : 'DISPOSITIVO_MEDICO';
+                _seleccionado = null;
+                _cantidadCtrl.text = '1';
+              }),
+            ),
+            const SizedBox(height: 14),
             TextField(
               controller: _busquedaCtrl,
               onChanged: (v) => setState(() => _busqueda = v),
@@ -308,45 +318,12 @@ class _SelectorItemFichaDialogState extends State<SelectorItemFichaDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    AccionesAdaptables(
-                      anchoMinimo: 230,
-                      acciones: [
-                        TextField(
-                          controller: _cantidadCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'Cantidad a solicitar',
-                            helperText:
-                                'Máximo ${_seleccionado!.farmaciaDisponible}',
-                          ),
-                        ),
-                        SelectorCatalogo(
-                          value: _categoriaSeccion,
-                          decoration: const InputDecoration(
-                            labelText: 'Sección en la ficha (RF-003)',
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'MEDICAMENTO',
-                              child: Text('Sección Medicamentos'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'DISPOSITIVO_MEDICO',
-                              child: Text(
-                                'Sección Dispositivos Médicos / Insumos',
-                              ),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() => _categoriaSeccion = v);
-                            }
-                          },
-                        ),
-                      ],
+                    CantidadProducto(
+                      cantidad: int.tryParse(_cantidadCtrl.text) ?? 1,
+                      color: widget.tema.principal,
+                      maximo: _seleccionado!.farmaciaDisponible,
+                      onChanged: (n) =>
+                          setState(() => _cantidadCtrl.text = '$n'),
                     ),
                   ],
                 ),

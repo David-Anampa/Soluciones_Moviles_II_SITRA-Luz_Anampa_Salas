@@ -49,6 +49,7 @@ class MedicamentoKit {
   final String id, nombre, presentacion, laboratorio;
   final int farmacia, almacen, transito;
   final bool activo;
+  final String categoria;
   const MedicamentoKit({
     required this.id,
     required this.nombre,
@@ -58,7 +59,19 @@ class MedicamentoKit {
     required this.almacen,
     required this.transito,
     required this.activo,
+    this.categoria = 'MEDICAMENTO',
   });
+  MedicamentoKit conCategoria(String categoria) => MedicamentoKit(
+    id: id,
+    nombre: nombre,
+    presentacion: presentacion,
+    laboratorio: laboratorio,
+    farmacia: farmacia,
+    almacen: almacen,
+    transito: transito,
+    activo: activo,
+    categoria: categoria,
+  );
   factory MedicamentoKit.fromMap(Map<String, dynamic> m) => MedicamentoKit(
     id: m['id'] as String,
     nombre: m['nombre'] as String,
@@ -68,6 +81,7 @@ class MedicamentoKit {
     almacen: (m['almacen'] as num).toInt(),
     transito: (m['transito'] as num).toInt(),
     activo: m['activo'] == true,
+    categoria: m['categoria'] as String? ?? 'MEDICAMENTO',
   );
 }
 
@@ -114,7 +128,23 @@ class KitsRepository {
         params: {'p_area': area, 'p_solo_activos': soloActivos},
       );
       final rows = (data as List<dynamic>).cast<Map<String, dynamic>>();
-      return rows.map(KitEntity.fromMap).toList();
+      final kits = rows.map(KitEntity.fromMap).toList();
+      final categorias = await _categorias(
+        kits.expand((k) => k.items.map((i) => i.medicamentoId)),
+      );
+      return kits
+          .map(
+            (k) => k.copyWith(
+              items: k.items
+                  .map(
+                    (i) => i.copyWith(
+                      categoria: categorias[i.medicamentoId] ?? i.categoria,
+                    ),
+                  )
+                  .toList(),
+            ),
+          )
+          .toList();
     } on PostgrestException catch (e) {
       throw Exception(mensajeError(e));
     } catch (e) {
@@ -144,6 +174,26 @@ class KitsRepository {
       final filas = (datos as List).cast<Map<String, dynamic>>();
       resultado.addAll(filas.map(MedicamentoKit.fromMap));
       if (filas.length < 100) break;
+    }
+    final categorias = await _categorias(resultado.map((m) => m.id));
+    return resultado
+        .map((m) => m.conCategoria(categorias[m.id] ?? m.categoria))
+        .toList();
+  }
+
+  Future<Map<String, String>> _categorias(Iterable<String> ids) async {
+    final lista = ids.toSet().toList();
+    final resultado = <String, String>{};
+    for (var inicio = 0; inicio < lista.length; inicio += 200) {
+      final fin = (inicio + 200).clamp(0, lista.length);
+      final filas = await _client
+          .from('medicamentos')
+          .select('id,categoria')
+          .inFilter('id', lista.sublist(inicio, fin));
+      for (final f in filas) {
+        resultado[f['id'] as String] =
+            f['categoria'] as String? ?? 'MEDICAMENTO';
+      }
     }
     return resultado;
   }

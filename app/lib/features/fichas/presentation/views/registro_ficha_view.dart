@@ -1,3 +1,4 @@
+import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/tema_area.dart';
@@ -45,6 +46,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   FichaBorrador _borrador = FichaBorrador();
   bool _cargando = true;
   bool _guardando = false;
+  bool _desdeKit = false;
   bool _guardandoProcedencia = false;
   List<ProcedenciaFicha> _procedencias = List.of(ProcedenciaFicha.iniciales);
   String? _errorCarga;
@@ -389,6 +391,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       stockFarmaciaPorMed: _mapaStockFarmacia,
     );
     _pacienteCtrl.text = borradorEdicion.pacienteNombre;
+    _desdeKit = borradorEdicion.kitId != null;
     _procedenciaDetalleCtrl.text = borradorEdicion.procedenciaDetalle;
     _diagnosticoCtrl.text = borradorEdicion.diagnosticoMotivo;
     _madreCtrl.text = borradorEdicion.madreNombre;
@@ -448,6 +451,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
   Future<void> _guardarFicha() async {
     if (_guardando || _guardandoProcedencia) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final sincronizado = _borrador.copyWith(
       pacienteNombre: _pacienteCtrl.text,
       procedenciaDetalle: _procedenciaDetalleCtrl.text,
@@ -1296,37 +1300,29 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: _abrirSelectorKit,
-                icon: const Icon(Icons.medical_services_rounded),
-                label: Text(
-                  'Aplicar kit del área (${kitsArea.length} disponible(s))',
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _abrirSelectorItem('MEDICAMENTO'),
-                    icon: const Icon(Icons.medication_rounded),
-                    label: const Text('Agregar medicamento'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _abrirSelectorItem('DISPOSITIVO_MEDICO'),
-                    icon: const Icon(Icons.healing_rounded),
-                    label: const Text('Agregar dispositivo / insumo'),
-                  ),
-                ],
-              ),
-            ],
+          PestanasProductos(
+            izquierda: _desdeKit && kitsArea.isNotEmpty,
+            color: tema.principal,
+            tituloIzquierda: 'Desde un kit',
+            tituloDerecha: 'Pedido individual',
+            iconoIzquierda: Icons.medical_services_outlined,
+            iconoDerecha: Icons.playlist_add_rounded,
+            habilitarIzquierda: kitsArea.isNotEmpty,
+            onChanged: (v) => setState(() => _desdeKit = v),
           ),
+          const SizedBox(height: 14),
+          if (_desdeKit && kitsArea.isNotEmpty)
+            FilledButton.icon(
+              onPressed: _abrirSelectorKit,
+              icon: const Icon(Icons.medical_services_outlined),
+              label: Text('Seleccionar kit del área (${kitsArea.length})'),
+            )
+          else
+            FilledButton.icon(
+              onPressed: () => _abrirSelectorItem('MEDICAMENTO'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Agregar productos'),
+            ),
           if (_borrador.kitId != null) ...[
             const SizedBox(height: 12),
             Container(
@@ -1370,17 +1366,15 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
             titulo: 'Medicamentos (${meds.length})',
             icono: Icons.medication_rounded,
             vacioTexto:
-                'No hay medicamentos en la ficha. Usa "Aplicar kit del área" o "Agregar medicamento".',
+                'No hay medicamentos agregados. Selecciona un kit o agrega productos.',
             items: meds,
             tema: tema,
           ),
           const SizedBox(height: 16),
           _buildSubseccionItems(
-            titulo:
-                'Sección B · Dispositivos médicos e insumos (${dispositivos.length})',
+            titulo: 'Insumos y dispositivos (${dispositivos.length})',
             icono: Icons.healing_rounded,
-            vacioTexto:
-                'No hay dispositivos médicos o insumos en la ficha. Usa "Agregar dispositivo / insumo".',
+            vacioTexto: 'No hay insumos ni dispositivos agregados.',
             items: dispositivos,
             tema: tema,
           ),
@@ -1397,6 +1391,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     required TemaArea tema,
   }) {
     final fin = _financiamientoSeleccionado;
+    final stockPorId = {for (final m in _catalogoStock) m.id: m};
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1435,131 +1430,103 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                     ? item.precioKairos! * (1 - descuento / 100.0)
                     : null;
                 final excedeStock = item.superaStockFarmacia;
+                final stock = stockPorId[item.medicamentoId];
 
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.nombreComercial,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if (item.presentacion != null &&
-                                  item.presentacion!.trim().isNotEmpty)
-                                item.presentacion!,
-                              item.origenKit
-                                  ? 'Copia de kit (editable)'
-                                  : 'Selección individual',
-                              'Stock Farmacia: ${item.farmaciaDisponible}',
-                              if (precioFinal != null)
-                                'S/ ${precioFinal.toStringAsFixed(2)}${descuento > 0 ? " (-${descuento.toStringAsFixed(0)}%)" : ""}',
-                            ].join(' · '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: excedeStock
-                                  ? const Color(0xFFC62828)
-                                  : const Color(0xFF5A5A66),
-                            ),
-                          ),
-                        ],
-                      ),
+                return ProductoEditable(
+                  key: ValueKey('producto-${item.medicamentoId}'),
+                  nombre: item.nombreComercial,
+                  presentacion: item.presentacion,
+                  laboratorio: item.laboratorio,
+                  color: tema.principal,
+                  opciones: PopupMenuButton<String>(
+                    enabled: !_guardando,
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      runSpacing: 8,
-                      children: [
-                        IconButton(
-                          tooltip:
-                              'Cambiar de sección (Medicamento / Dispositivo)',
-                          onPressed: () {
-                            final nueva = item.esDispositivoMedico
+                    tooltip: 'Opciones del producto',
+                    icon: Icon(Icons.more_vert_rounded, color: tema.principal),
+                    onSelected: (opcion) {
+                      setState(() {
+                        _solicitudIdPendiente = null;
+                        if (opcion == 'RETIRAR') {
+                          _borrador = _borrador.quitarItem(item.medicamentoId);
+                        } else {
+                          _borrador = _borrador.cambiarCategoriaItem(
+                            item.medicamentoId,
+                            item.esDispositivoMedico
                                 ? 'MEDICAMENTO'
-                                : 'DISPOSITIVO_MEDICO';
-                            setState(() {
-                              _solicitudIdPendiente = null;
-                              _borrador = _borrador.cambiarCategoriaItem(
-                                item.medicamentoId,
-                                nueva,
-                              );
-                            });
-                          },
-                          icon: const Icon(
-                            Icons.swap_vert_circle_outlined,
-                            size: 20,
+                                : 'DISPOSITIVO_MEDICO',
+                          );
+                        }
+                      });
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'SECCION',
+                        child: Text(
+                          item.esDispositivoMedico
+                              ? 'Mover a medicamentos'
+                              : 'Mover a insumos',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'RETIRAR',
+                        child: Text('Retirar producto'),
+                      ),
+                    ],
+                  ),
+                  informacion: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Stock Farmacia: ${item.farmaciaDisponible}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: excedeStock
+                              ? const Color(0xFFB3261E)
+                              : const Color(0xFF626675),
+                        ),
+                      ),
+                      if (stock != null)
+                        Text(
+                          'Stock Almacén: ${stock.almacenDisponible}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF626675),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Disminuir cantidad',
-                          onPressed: () {
-                            setState(() {
-                              _solicitudIdPendiente = null;
-                              _borrador = _borrador.cambiarCantidadItem(
-                                item.medicamentoId,
-                                item.cantidad - 1,
-                              );
-                            });
-                          },
-                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                      if (precioFinal != null)
+                        Text(
+                          'S/ ${precioFinal.toStringAsFixed(2)}${descuento > 0 ? ' (-${descuento.toStringAsFixed(0)}%)' : ''}',
+                          style: const TextStyle(fontSize: 12),
                         ),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 38),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '${item.cantidad}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
+                      if (item.origenKit)
+                        const Text(
+                          'Copia de kit · editable',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF626675),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Aumentar cantidad',
-                          onPressed:
-                              (!item.origenKit &&
-                                  item.cantidad >= item.farmaciaDisponible)
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _solicitudIdPendiente = null;
-                                    _borrador = _borrador.cambiarCantidadItem(
-                                      item.medicamentoId,
-                                      item.cantidad + 1,
-                                    );
-                                  });
-                                },
-                          icon: const Icon(Icons.add_circle_outline_rounded),
-                        ),
-                        IconButton(
-                          tooltip: 'Quitar de la ficha',
-                          onPressed: () {
-                            setState(() {
-                              _solicitudIdPendiente = null;
-                              _borrador = _borrador.quitarItem(
-                                item.medicamentoId,
-                              );
-                            });
-                          },
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            color: Color(0xFFC62828),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
+                  control: CantidadProducto(
+                    key: ValueKey('cantidad-ficha-${item.medicamentoId}'),
+                    cantidad: item.cantidad,
+                    color: tema.principal,
+                    habilitada: !_guardando,
+                    maximo: item.origenKit
+                        ? 999999999
+                        : item.farmaciaDisponible,
+                    onChanged: (cantidad) => setState(() {
+                      _solicitudIdPendiente = null;
+                      _borrador = _borrador.cambiarCantidadItem(
+                        item.medicamentoId,
+                        cantidad,
+                      );
+                    }),
+                  ),
                 );
               },
             ),

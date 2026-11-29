@@ -53,7 +53,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
     }
   }
 
-  void _aplicar() {
+  Future<void> _aplicar() async {
     final kit = _seleccionado;
     if (kit == null) return;
     if (!kit.tieneStockCompleto && !_confirmarFaltante) {
@@ -63,6 +63,16 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
         tipo: TipoMensaje.advertencia,
       );
       return;
+    }
+    if (widget.fichaYaTieneItems && !_conservarExistentes) {
+      final confirmado = await MensajesApp.confirmar(
+        context,
+        titulo: 'Reemplazar productos',
+        mensaje:
+            'Los productos actuales del pedido se reemplazarán por los de «${kit.nombre}». La plantilla original no cambia.',
+        accion: 'Reemplazar',
+      );
+      if (!confirmado || !mounted) return;
     }
     Navigator.of(context).pop(
       SeleccionKitResultado(
@@ -81,7 +91,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
     return Theme(
       data: CatalogoEstilo.tema(context, area: widget.tema),
       child: AlertaAdaptable(
-        title: Text('Aplicar kit de ${widget.areaNombre} (HU-005)'),
+        title: Text('Seleccionar kit de ${widget.areaNombre}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
