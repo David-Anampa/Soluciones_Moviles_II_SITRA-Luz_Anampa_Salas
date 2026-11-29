@@ -457,3 +457,13 @@ al formulario; Cancelar/cerrar descarta solo lo preparado en el modal.
 El guardado definitivo y auditoría siguen en la ficha/kit. Ficha individual
 limita cantidad al stock de Farmacia; kits permiten faltantes con aviso, sin
 reservar existencias. Se reutiliza la persistencia por ítem ya migrada.
+
+
+Ajuste del selector múltiple: opciones ⋮ en botón pastel del módulo y menú
+blanco con borde suave, Mover en pastel y Quitar sólido con icono/texto blancos.
+Guardar sólido del módulo y Cancelar pastel, en pie fijo fuera del listado.
+El selector usa su desplazamiento interno sin una segunda envoltura desplazable,
+para ajustar el pie al alto real disponible, también cuando aparece el teclado.
+Guardar permanece deshabilitado sin selección; incorpora las dos listas al
+formulario y no sustituye el guardado definitivo de ficha o kit.
+flutter analyze --no-pub sin observaciones; revisión visual del usuario pendiente.

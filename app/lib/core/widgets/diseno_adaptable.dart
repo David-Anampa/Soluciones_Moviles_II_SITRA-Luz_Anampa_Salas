@@ -133,6 +133,7 @@ class DialogoAdaptable extends StatelessWidget {
   final Color backgroundColor, surfaceTintColor;
   final ShapeBorder? shape;
   final EdgeInsets? insetPadding;
+  final bool desplazable;
   const DialogoAdaptable({
     super.key,
     required this.child,
@@ -141,6 +142,7 @@ class DialogoAdaptable extends StatelessWidget {
     this.surfaceTintColor = Colors.transparent,
     this.shape,
     this.insetPadding,
+    this.desplazable = true,
   });
   @override
   Widget build(BuildContext context) => Dialog(
@@ -164,10 +166,12 @@ class DialogoAdaptable extends StatelessWidget {
           espacioExterior: insetPadding?.vertical ?? 32,
         ),
       ),
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: child,
-      ),
+      child: desplazable
+          ? SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: child,
+            )
+          : child,
     ),
   );
 }

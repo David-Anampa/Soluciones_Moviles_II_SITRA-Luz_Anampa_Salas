@@ -167,7 +167,26 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
       ),
       opciones: PopupMenuButton<String>(
         tooltip: 'Opciones del producto',
-        icon: Icon(Icons.more_vert_rounded, color: widget.tema.principal),
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        menuPadding: const EdgeInsets.all(8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: widget.tema.principal.withValues(alpha: .18)),
+        ),
+        position: PopupMenuPosition.under,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          decoration: BoxDecoration(
+            color: widget.tema.suave,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: widget.tema.principal.withValues(alpha: .18),
+            ),
+          ),
+          child: Icon(Icons.more_vert_rounded, color: widget.tema.principal),
+        ),
         onSelected: (accion) => setState(() {
           if (accion == 'MOVER') {
             _seleccion[p.id] = item.copyWith(esInsumo: !item.esInsumo);
@@ -176,32 +195,16 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
           }
         }),
         itemBuilder: (_) => [
-          PopupMenuItem(
-            value: 'MOVER',
-            child: Row(
-              children: [
-                Icon(Icons.swap_horiz_rounded, color: widget.tema.principal),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    item.esInsumo ? 'Mover a medicamentos' : 'Mover a insumos',
-                  ),
-                ),
-              ],
-            ),
+          _accionMenu(
+            'MOVER',
+            item.esInsumo ? 'Mover a medicamentos' : 'Mover a insumos',
+            Icons.swap_horiz_rounded,
           ),
-          PopupMenuItem(
-            value: 'QUITAR',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.delete_outline_rounded,
-                  color: widget.tema.principal,
-                ),
-                const SizedBox(width: 8),
-                const Text('Quitar de la lista'),
-              ],
-            ),
+          _accionMenu(
+            'QUITAR',
+            'Quitar de la lista',
+            Icons.delete_outline_rounded,
+            solida: true,
           ),
         ],
       ),
@@ -214,6 +217,39 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
       ),
     );
   }
+
+  PopupMenuItem<String> _accionMenu(
+    String valor,
+    String titulo,
+    IconData icono, {
+    bool solida = false,
+  }) => PopupMenuItem(
+    value: valor,
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: solida ? widget.tema.principal : widget.tema.suave,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(icono, color: solida ? Colors.white : widget.tema.principal),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              titulo,
+              style: TextStyle(
+                color: solida ? Colors.white : widget.tema.principal,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _opcion(ProductoParaSeleccion p) {
     final existente = widget.idsYaSeleccionados.contains(p.id);
@@ -270,6 +306,7 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
         .toList();
     return DialogoAdaptable(
       anchoMaximo: 620,
+      desplazable: false,
       child: SizedBox(
         height: DisenoAdaptable.altoDialogo(context),
         child: Padding(
@@ -431,14 +468,26 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const Divider(height: 24),
               AccionesAdaptables(
                 acciones: [
                   TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: widget.tema.principal,
+                      backgroundColor: widget.tema.suave,
+                    ),
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Cancelar'),
                   ),
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: widget.tema.principal,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: widget.tema.suave,
+                      disabledForegroundColor: widget.tema.principal.withValues(
+                        alpha: .45,
+                      ),
+                    ),
                     icon: const Icon(Icons.save_outlined),
                     label: const Text('Guardar'),
                     onPressed: _seleccion.isEmpty
