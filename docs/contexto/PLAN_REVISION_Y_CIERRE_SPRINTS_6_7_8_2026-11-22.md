@@ -296,6 +296,13 @@ usuario. Siguiente historia en el orden de este plan: **HU-014**.
 
 ### HU-014 — Reconocimiento GTIN/fotografía
 
+**Actualización 29/11:** seis claves aceptadas para listar modelos, ninguna con
+OCR exitoso comprobado (Flash: 503/tiempo de espera; modelo 2.5-lite: 404).
+Pruebas locales de GS1 y JSON ejecutadas. Prompt conservado por instrucción del
+usuario; ejemplo corregido a 8MG/2ML, sin campos adicionales. No cerrar P014.
+[Informe y pruebas del celular](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
+
+
 **Existe y usuario confirma funcionamiento:** escaneo local GS1/GTIN, lectura de
 fotografías con Gemini y llenado de campos; catálogo y borrador local ante fallos.
 [Servicio](../../app/lib/features/almacen/data/services/medicamento_ia_service.dart#L461).
@@ -324,6 +331,15 @@ fotografías con Gemini y llenado de campos; catálogo y borrador local ante fal
 si se solicita; conservarlos durante el flujo ya es requisito.
 
 ### HU-015 — Revisar, corregir y guardar extracción
+
+**Actualización 29/11:** RPC real aprobada para persistencia, lote duplicado,
+reintento, stock solo en Almacén y auditoría; permisos/cifrado de claves comprobados
+con dato sintético revertido. No cerrar P015-2: el flujo Flutter de producto
+existente actualiza metadatos antes de registrar lote, y puede quedar una
+actualización parcial si falla el segundo paso. También se reprodujeron valores
+predeterminados ante datos ausentes y normalización de fecha imposible.
+[Informe, límites y lista del celular](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
+
 
 **Existe:** formulario editable, categoría, revisión antes del guardado e ingreso
 mediante el flujo atómico de HU-024. La IA no debe registrar directamente sin revisión.
@@ -1045,3 +1061,11 @@ El informe final sustituye los pendientes preliminares anotados más arriba.
 El usuario ya confirmó el guardado móvil; el nuevo modal tiene pruebas de widgets,
 sin afirmar una nueva aceptación visual manual ni dos dispositivos simultáneos.
 Siguiente historia del plan: **HU-014 — Reconocimiento GTIN/fotografía**.
+
+## Revisión HU-014/HU-015 — 29/11/2026
+
+Pruebas de servidor y código ejecutadas; OCR real pendiente por error del proveedor.
+No equivalen a historias cerradas: quedan cámara/capturas en celular y observaciones
+internas de validación y atomicidad. Prompt conservado, ejemplo 8MG corregido;
+no añadir campos nuevos por esta revisión. Usar Flash para extracción OCR.
+[Detalle de resultados y pasos del usuario](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).

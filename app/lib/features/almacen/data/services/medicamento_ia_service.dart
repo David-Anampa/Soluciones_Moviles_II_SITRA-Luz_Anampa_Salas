@@ -590,7 +590,7 @@ Usa estrictamente estas abreviaturas oficiales para la presentación:
 - INHALADOR = INH
 - UNIDAD / DISPOSITIVO = UND
 - SOBRES = SOB
-Ejemplo exacto: si es Dexafar de 8mg/2ml Inyectable caja por 1 unidad -> "DEXAFAR 8M/2ML INY X 1" (o "DEXAFAR 8MG/2ML INY X 1").
+Ejemplo exacto: si es Dexafar de 8mg/2ml Inyectable caja por 1 unidad -> "DEXAFAR 8MG/2ML INY X 1".
 Si es Paracetamol 500mg Tabletas caja por 100 -> "PARACETAMOL 500MG TAB X 100".
 
 REGLA OBLIGATORIA 2 — LABORATORIO EN SIGLAS Y HOMOLOGADO CON BD:
@@ -607,8 +607,8 @@ Busca con máxima atención en todas las fotos:
 Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta (usa "" o null solo si el dato no aparece en ninguna de las fotos):
 {
   "nombre_base": "Marca o nombre principal sin presentación (ej. DEXAFAR)",
-  "concentracion": "Concentración o fuerza (ej. 8M/2ML, 500MG, 1G/100ML)",
-  "nombre_comercial": "Nombre estandarizado completo (ej. DEXAFAR 8M/2ML INY X 1)",
+  "concentracion": "Concentración o fuerza (ej. 8MG/2ML, 500MG, 1G/100ML)",
+  "nombre_comercial": "Nombre estandarizado completo (ej. DEXAFAR 8MG/2ML INY X 1)",
   "principio_activo": "Denominación Común Internacional / principio activo (ej. Dexametasona Fosfato, Amoxicilina)",
   "presentacion": "Una de: Solución Inyectable, Ampolla, Jarabe, Ungüento, Tableta, Tableta Recubierta, Cápsula, Inhalador, Sobre, Dispositivo Médico / Insumo",
   "categoria": "MEDICAMENTO o DISPOSITIVO_MEDICO",
