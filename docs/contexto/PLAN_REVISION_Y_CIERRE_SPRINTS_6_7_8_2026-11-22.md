@@ -332,16 +332,22 @@ fotografías con Gemini y llenado de campos; catálogo y borrador local ante fal
 
 [Verificación detallada y límites](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
 
-**Por probar:**
+**Estado y responsable de las pruebas:**
 
-- [ ] P014-1: **Ejecuta:** Almacén realiza el reconocimiento.
-  **Recibe / consulta:** Almacén revisa el resultado; no hay pedido a Farmacia en esta operación.
-  **Partida:** Módulo Escanear/Registrar medicamento, imagen de prueba previamente validada y credencial activa de servidor. Administración solo prepara la clave si hace falta; Almacén no la escribe ni la lee.
-  **Comprobar:** reutilizar una captura que ya funcionó; validar GTIN/lote/fecha, fotos múltiples, cancelación y corrección manual sin pérdida durante el flujo.
-- [ ] P014-2: **Ejecuta:** Almacén intenta reconocer; Administración prepara configuración de error solo si procede.
-  **Recibe / consulta:** Almacén recibe el aviso de error.
-  **Partida:** Borrador sin guardar. Probar sin red/foto ilegible; cuota o clave inválida solo con configuración controlada de prueba, sin invalidar claves compartidas o provocar consumo innecesario.
-  **Comprobar:** sin red, foto ilegible, cuota/clave inválida: aviso comprensible, sin datos ficticios ni registro automático de datos no revisados.
+- [ ] P014-1 — **Parcial.** Consola: fotos reales de Kalium/Epinefrina y
+  transformación al formulario comprobadas; año incorrecto de Epinefrina registrado.
+  **Agente:** puede automatizar la aplicación de datos al formulario y su revisión;
+  no transferir estas comprobaciones al usuario por ser una pantalla.
+  **Usuario, rol Almacén, en celular:** cámara real, permiso Android, enfoque del
+  código/empaque, galería y retorno al cancelar una captura conservando las otras.
+- [ ] P014-2 — **Parcial con defectos comprobados.** Consola: 401, 429, timeout,
+  sin red y diferenciación catálogo/IA ejecutados, con recuperación de fotos.
+  **Por corregir, no por repetir:** prefijo de cuota, pérdida de lote/vencimiento
+  GS1 offline sin fotos, datos predeterminados y fechas imposibles.
+  **Agente:** correcciones y sus regresiones por consola; también puede simular
+  datos ilegibles/incompletos y verificar que no se guarden sin revisión.
+  **Usuario, rol Almacén, en celular:** modo avión real y recuperación en la misma
+  pantalla, permisos/cámara/galería y lectura de una foto físicamente borrosa.
 
 **Decisión opcional:** persistir borradores tras cerrar la app es alcance adicional
 si se solicita; conservarlos durante el flujo ya es requisito.
@@ -383,30 +389,115 @@ directamente sin revisión.
   probado con transporte simulado; limpieza de preferencias antiguas verificada.
 - [ ] Unificar metadatos del medicamento existente, categoría e ingreso: hoy hay
   llamadas separadas y pueden quedar cambios parciales si el lote falla.
-- [ ] Completar en celular: cámara/cancelación, revisión/corrección, guardado y
-  consulta posterior; uso por Almacén sin leer clave y denegación a otros roles.
+- [ ] **Agente, automatizable pendiente:** interacción de revisión/corrección del
+  formulario, confirmación/cancelación del guardado y consulta posterior desde
+  la vista. La persistencia de servidor ya está comprobada; falta automatizar
+  este tramo de interfaz, no asignarlo al celular por defecto.
+- [ ] **Usuario, celular:** permisos, cámara/galería, cancelación nativa,
+  legibilidad/teclado y modo avión físico. Almacén utiliza IA con la llave que
+  Administración preparó, sin introducirla ni verla.
 
 Ver [guía del módulo y despliegue](CLAVES_IA_Y_MENU_ADMIN_2026-11-22.md).
 
-**Por probar:**
+**Estado y responsable de las pruebas:**
 
-- [ ] P015-1: **Ejecuta:** Almacén revisa, corrige y guarda el reconocimiento.
-  **Recibe / consulta:** Almacén vuelve a consultar el ingreso; Farmacia/Jefatura pueden consultar existencias.
-  **Partida:** Reconocimiento completado y revisado; producto/lote de prueba. Registrar cantidad y ubicación inicial. No despachar a Farmacia como parte de esta comprobación.
-  **Comprobar:** corregir lo reconocido, guardar y volver a consultar: cambios persistidos; lote duplicado bloqueado y stock registrado solo en Almacén.
-- [ ] P015-2: **Ejecuta:** Almacén guarda el borrador de reconocimiento.
-  **Recibe / consulta:** Almacén comprueba el registro; Jefatura consulta ingreso e historial.
-  **Partida:** Mismo producto/lote e identificador de operación; simular corte/reintento de forma controlada. No crear un segundo ingreso como supuesto remedio al error.
-  **Comprobar:** reintento/doble toque y fallo de red: sin producto/lote/stock parcial.
-- [ ] P015-3: **Ejecuta:** Administración configura claves; Almacén usa IA desde otro dispositivo; Farmacia/Enfermería/Jefatura prueban denegación.
-  **Recibe / consulta:** Almacén ve el reconocimiento; los roles no autorizados reciben denegación.
-  **Partida:** Clave de servidor activa, perfiles separados. Distinguir permiso de Administrador para configurar, permiso de Almacén para reconocer y denegación a los demás. No mostrar secretos en capturas o registros.
-  **Comprobar:** otro dispositivo de Almacén usa IA sin leer/ingresar la clave; rol no autorizado no configura ni ejecuta extracción; error al guardar no es éxito.
+- [ ] P015-1 — **Servidor aprobado; interacción de formulario automatizable
+  pendiente del agente.** Ejecuta Almacén; Farmacia/Jefatura consultan stock.
+  Correcciones persistidas, lote duplicado bloqueado y stock solo en Almacén ya
+  comprobados por RPC. El agente debe verificar la edición de campos, la decisión
+  en el modal, guardado desde la vista y lectura posterior usando datos aislados.
+  La percepción del teclado/legibilidad en el teléfono la revisa el usuario.
+- [ ] P015-2 — **No cerrar: defecto de atomicidad confirmado.** Ejecuta Almacén;
+  Jefatura consulta auditoría. RPC e identificador de reintento aprobados en consola.
+  La actualización separada del medicamento existente puede persistir aunque
+  falle el lote. **Agente:** corregir el conjunto atómico y probar fallo, reintento
+  y doble toque con datos aislados; no pedir al usuario reproducirlo con stock real.
+- [ ] P015-3 — **Permisos/cifrado aprobados en servidor y función con adaptadores;
+  recorrido real de Almacén en celular pendiente.** Administración configura;
+  Almacén reconoce con la llave del servidor sin verla. Farmacia/Enfermería/Jefatura
+  tienen denegación comprobada por consola; no repetir esas peticiones a mano.
+  **Agente:** puede automatizar visibilidad/navegación de las rutas por rol y
+  errores de gestión de llaves; la captura física se prueba con Almacén.
 
 **Definido:** una clave en uso y varias guardadas; Administrador puede reemplazar,
 activar o eliminar con confirmación y auditoría. No hay rotación automática por cuota.
 **Por definir si se requiere:** límites adicionales por usuario. Actualmente se
 comprueba rol/sesión y se informa el límite del proveedor.
+
+## Guía vigente de pruebas en celular: HU-014/HU-015 — 29/11/2026
+
+Esta guía sustituye asignaciones anteriores demasiado amplias al celular.
+**No confundir «falta probar» con «probado y requiere corrección».** Las pruebas
+funcionales de formulario, persistencia, duplicados, reintentos y permisos son
+responsabilidad del agente por consola, con datos aislados. Las siguientes son
+las comprobaciones físicas/visuales que hará el usuario.
+
+### Preparación — rol Administrador
+
+1. Instalar/abrir una versión que incluya el cambio de la vista de llaves.
+2. Entrar a Claves de IA. Si hace falta, registrar y activar la segunda clave de
+   las dos probadas con fotos reales; es la que logró extracción con 2.5 Flash.
+   Si ya está en uso, conservarla. La numeración se refiere al mensaje del usuario,
+   no al orden de las tarjetas. No escribir el secreto en reportes o capturas.
+3. Abrir su tarjeta: revisar que el detalle se lea y permita desplazarse; tocar
+   Comprobar esta llave. Conexión aceptada valida conexión, no exactitud OCR.
+   El consumo comienza con usos nuevos; la cuota restante puede figurar no disponible.
+4. Cerrar sesión e ingresar como Almacén. Ese rol no introduce la clave.
+
+### Prueba M1 — código y fotos reales — rol Almacén
+
+1. Abrir Registro de medicamento y su acceso a la cámara/escáner.
+2. Permitir el acceso a la cámara cuando Android lo solicite. Escanear Kalium:
+   GTIN esperado **7750577000653**. Su código EAN identifica el producto; no
+   exigir que el código simple incluya lote/vencimiento.
+3. Capturar tres caras de la misma caja: frontal, código/laboratorio y
+   composición/RS/lote/vencimiento. También puede usar sus fotos desde Galería.
+4. Abrir la cámara para una cuarta foto y cancelarla con Volver de Android:
+   las tres capturas anteriores deben seguir en la pantalla.
+5. En una captura real, comprobar en la galería del celular si se guardó en el
+   álbum SITRA_Luz. No confundir seleccionar una foto existente con capturar otra.
+6. Pulsar Extraer datos completos de las fotos con IA. Revisar que los textos
+   y botones se lean y que el teclado no oculte controles sin posibilidad de scroll.
+
+Datos para comparar visualmente con la caja (no guardar un ingreso por esta prueba):
+
+| Campo | Kalium esperado |
+| --- | --- |
+| Nombre generado en la prueba | KALIUM 2G/10ML AMP X 25 |
+| Principio activo | CLORURO DE POTASIO |
+| Presentación / unidad | Ampolla / ampolla |
+| Unidades por caja | 25, no 10 (10 mL es volumen) |
+| Laboratorio / RS | LUSA / EN-04277 |
+| Lote | 2050075 |
+| Vencimiento visible | MAY-2028; regla actual del formulario: 31/05/2028 |
+
+### Prueba M2 — otra caja y revisión visual — rol Almacén
+
+1. Abrir un registro nuevo para Epinefrina, separado del de Kalium.
+2. Seleccionar sus dos fotos y ejecutar extracción.
+3. Comparar: GTIN **7759307007733**, MEDIFARMA, RS **EN-07381**,
+   100 ampollas, lote **2070516**, vencimiento impreso **07-2028**.
+4. Si vuelve a mostrar 2029, anotar que repitió el defecto ya identificado;
+   no darlo por correcto. Puede corregirlo a 31/07/2028 y comprobar que el campo
+   y teclado son usables. No confirmar un ingreso de stock con estas cajas reales.
+
+### Prueba M3 — conexión física — rol Almacén
+
+1. Mantener abierta la pantalla con código y fotos cargados, sin guardar.
+2. Activar modo avión y apagar también Wi-Fi; pedir extracción.
+3. Esperar el aviso y comprobar que las fotos/código sigan disponibles al regresar.
+4. Recuperar internet y reintentar desde la misma pantalla.
+5. Informar si perdió datos, se quedó cargando o un aviso no se entiende.
+   Cerrar completamente la aplicación y recuperar después el borrador no es
+   requisito de esta prueba: persistencia tras cierre no está acordada.
+
+### Qué devolver al agente
+
+Indicar **M1/M2/M3**, rol y paso exacto: «pasó» o el mensaje/comportamiento observado.
+Una captura solo si hay recorte, error visual o dato distinto. La cantidad total
+recibida, precios, proveedor y factura no salen de estas fotos; no se rellenan
+con valores inventados para esta revisión. El agente completará por consola los
+pendientes automatizables y las regresiones de los defectos antes del cierre.
 
 ## 5. Sprint 7 — revisión por historia
 
@@ -828,9 +919,9 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P005-3 | Enfermería/Técnico del área A | Kits temporales inactivo y de otra área | 29/11/2026 | Sprint-08 / migración HU-005 final | Nuevas fichas rechazadas; origen histórico conservado en SOLICITADO; fixtures revertidas | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada en servidor |
 | P014-1 | Almacén reconoce; usuario compara caja | Kalium/Epinefrina, fotos reales agrupadas | 29/11/2026 | Sprint-08 | Segunda clave extrae; error de año en Epinefrina; faltan cámara/cancelación/revisión móvil | RESULTADO_HU014_FOTOS_REALES_2026_11_29.md | Parcial |
 | P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Recuperación de fotos/borrador comprobada; corregir mensaje 429 y pérdida de lote GS1 offline sin foto | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, correcciones pendientes |
-| P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Persistencia, duplicado y stock solo en Almacén aprobados; falta formulario del celular | REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md | Servidor aprobado; móvil pendiente |
+| P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Persistencia, duplicado y stock solo en Almacén aprobados; falta automatizar interacción del formulario (agente) | REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md | Servidor aprobado; formulario automatizable pendiente |
 | P015-2 | Almacén; servidor y repositorio con fallo simulado | Operaciones temporales / transporte simulado | 29/11/2026 | Sprint-08 | RPC y reintento correctos; rama de metadatos existente no es atómica | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, por corregir |
-| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado y limpieza de preferencias aprobados; Edge real entre sesiones y celular pendientes | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial |
+| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado y limpieza de preferencias aprobados; rutas por rol automatizables; captura real de Almacén pendiente | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial |
 | P006-1 | Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza; Farmacia lee la solicitud del área; Jefatura puede consultarla | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P006-2 | Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas; Cada rol consulta su alcance permitido; Almacén no debe obtener lectura clínica global | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P007-1 | Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha; Los tres comparan datos; Jefatura solo consulta | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -1135,3 +1226,13 @@ el panel no modifica el reconocimiento ni hace atómica la rama de producto
 existente. El consumo real comienza con nuevos usos; cuota restante de Google
 no disponible por llave, sin estimaciones inventadas.
 [Implementación, pruebas y capturas](CONSUMO_Y_ESTADO_CLAVES_IA_2026_11_29.md).
+
+## Reasignación explícita de pruebas — 29/11/2026
+
+Se reescribieron las secciones HU-014/HU-015 y se añadió la guía M1/M2/M3 por rol.
+Automatización pendiente del agente: formulario/revisión/confirmación/guardado y
+consulta desde interfaz; rutas y visibilidad por rol. No se vuelven a presentar
+como pruebas obligatorias del celular. Duplicados, reintento, permisos de RPC,
+cifrado y recuperación lógica ya tienen evidencia. Los defectos confirmados se
+mantienen como «por corregir», no como «sin ejecutar». Pruebas físicas del usuario:
+cámara, galería, cancelación Android, legibilidad/teclado y conexión real.
