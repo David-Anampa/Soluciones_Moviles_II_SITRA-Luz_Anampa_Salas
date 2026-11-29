@@ -71,3 +71,29 @@ el kit anterior. Al duplicar o aplicar el kit se respeta esa separación.
 Revisión manual pendiente: mover un componente, guardar, reabrir y consultar;
 duplicar kit y aplicarlo a nueva ficha. Verificar sección y cantidad en todos
 los casos y que el historial de edición conserve sección anterior/nueva.
+
+
+## Ampliación: preparar varios productos en un solo modal
+
+Kits y Nueva ficha reutilizan SelectorProductosMultiple y devuelven una lista
+completa al formulario. Mantiene selecciones durante búsquedas y cambio de
+pestaña, sin duplicar producto entre secciones ni con el formulario existente.
+Cada pestaña muestra su número de productos en un círculo arriba a la izquierda.
+Los seleccionados de la pestaña permiten escribir cantidad, usar −/+, quitar y
+mover a la otra lista. Los nombres y laboratorio permanecen completos.
+Guardar y Cancelar permanecen accesibles al desplazar el contenido. Guardar
+prepara el formulario, no crea fichas ni guarda kits directamente en Supabase.
+Sin migración adicional. Los controles respetan el módulo abierto; persisten
+los límites de stock individual y los avisos de faltantes para plantillas.
+
+Revisión manual pendiente del usuario, desde Enfermería o Farmacia según permiso:
+- Seleccionar varios productos en ambas pestañas; comprobar ambos contadores.
+- Buscar sin perder elegidos, mover, quitar y editar cantidades en las dos listas.
+- Guardar y comprobar todos los productos y cantidades en el formulario.
+- Abrir otra vez: los productos ya incorporados no deben duplicarse.
+- Cancelar/cerrar: el formulario conserva exactamente su composición anterior.
+- En ficha individual, producto sin stock deshabilitado y cantidad limitada;
+  en kit, cantidad mayor al stock permitida con aviso de faltante.
+- Revisar teclado, nombres largos y desplazamiento en celular.
+
+No se ejecutaron pruebas funcionales; aceptación del usuario pendiente.

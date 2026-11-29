@@ -149,10 +149,10 @@ class _KitFormularioViewState extends State<KitFormularioView> {
     }
   }
 
-  /// Abre la búsqueda del catálogo y agrega el medicamento elegido al borrador.
+  /// Incorpora juntas las dos listas preparadas, sin escribir aún en Supabase.
   Future<void> _abrirSelectorMedicamento() async {
     final idsActuales = _items.map((i) => i.medicamentoId).toSet();
-    final itemSeleccionado = await showDialog<KitItemEntity>(
+    final itemsSeleccionados = await showDialog<List<KitItemEntity>>(
       context: context,
       builder: (ctx) => SelectorMedicamentoDialog(
         tema: _temaActual,
@@ -161,12 +161,18 @@ class _KitFormularioViewState extends State<KitFormularioView> {
       ),
     );
 
-    if (itemSeleccionado != null && mounted) {
+    if (itemsSeleccionados != null &&
+        itemsSeleccionados.isNotEmpty &&
+        mounted) {
       setState(() {
-        final borrador = KitBorrador(
-          items: _items,
-        ).agregarOActualizarItem(itemSeleccionado);
-        _items = borrador.items;
+        _items = [
+          ..._items,
+          ...itemsSeleccionados.where(
+            (nuevo) => !_items.any(
+              (actual) => actual.medicamentoId == nuevo.medicamentoId,
+            ),
+          ),
+        ];
         _errorMensaje = null;
       });
     }

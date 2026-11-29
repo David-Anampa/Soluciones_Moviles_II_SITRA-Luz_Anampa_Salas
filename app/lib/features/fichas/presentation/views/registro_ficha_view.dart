@@ -333,7 +333,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     } catch (_) {}
     if (!mounted) return;
 
-    final nuevoItem = await showDialog<FichaItemBorrador>(
+    final nuevosItems = await showDialog<List<FichaItemBorrador>>(
       context: context,
       builder: (_) => SelectorItemFichaDialog(
         catalogo: _catalogoStock,
@@ -342,14 +342,23 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         tema: _temaActual,
       ),
     );
-    if (nuevoItem == null || !mounted) return;
+    if (nuevosItems == null || nuevosItems.isEmpty || !mounted) return;
     setState(() {
       _solicitudIdPendiente = null;
-      _borrador = _borrador.agregarOActualizarItem(nuevoItem);
+      _borrador = _borrador.copyWith(
+        items: [
+          ..._borrador.items,
+          ...nuevosItems.where(
+            (nuevo) => !_borrador.items.any(
+              (actual) => actual.medicamentoId == nuevo.medicamentoId,
+            ),
+          ),
+        ],
+      );
     });
     MensajesApp.mostrar(
       context,
-      '"${nuevoItem.nombreComercial}" agregado a la ficha.',
+      '${nuevosItems.length} producto(s) incorporados a la ficha.',
       tipo: TipoMensaje.exito,
     );
   }

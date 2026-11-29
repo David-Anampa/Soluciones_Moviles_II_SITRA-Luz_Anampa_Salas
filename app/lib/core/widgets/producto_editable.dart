@@ -206,6 +206,7 @@ class PestanasProductos extends StatelessWidget {
   final String tituloIzquierda, tituloDerecha;
   final IconData iconoIzquierda, iconoDerecha;
   final bool habilitarIzquierda;
+  final int? contadorIzquierda, contadorDerecha;
   const PestanasProductos({
     super.key,
     required this.izquierda,
@@ -216,6 +217,8 @@ class PestanasProductos extends StatelessWidget {
     this.iconoIzquierda = Icons.medication_outlined,
     this.iconoDerecha = Icons.healing_outlined,
     this.habilitarIzquierda = true,
+    this.contadorIzquierda,
+    this.contadorDerecha,
   });
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -223,7 +226,8 @@ class PestanasProductos extends StatelessWidget {
       Widget opcion(bool lado, String texto, IconData icono) {
         final activa = !lado || habilitarIzquierda;
         final marcada = izquierda == lado;
-        return Semantics(
+        final contador = lado ? contadorIzquierda : contadorDerecha;
+        final boton = Semantics(
           selected: marcada,
           child: OutlinedButton.icon(
             onPressed: activa ? () => onChanged(lado) : null,
@@ -250,6 +254,42 @@ class PestanasProductos extends StatelessWidget {
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
           ),
+        );
+        if (contador == null) return boton;
+        return Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 10, left: 6),
+              child: SizedBox(width: double.infinity, child: boton),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              child: Semantics(
+                label: '$contador productos en $texto',
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '$contador',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       }
 

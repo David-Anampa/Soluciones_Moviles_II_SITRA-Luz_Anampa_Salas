@@ -815,3 +815,19 @@ y la auditoría existente conserva composición anterior/nueva. No cambia stock.
 
 flutter analyze --no-pub sin observaciones. Pruebas funcionales pendientes del
 usuario; no se marca aceptación ni cierre de historias por esta implementación.
+
+
+### Selección múltiple en Kits y Nueva ficha — 29/11/2026
+
+Implementada preparación de ambas secciones en un modal compartido, con
+contadores circulares, cantidades, mover, quitar y Guardar. No requiere nueva
+migración. Guardar incorpora al formulario; el envío definitivo no cambia.
+
+- [ ] Enfermería/Técnico con permiso de kits: seleccionar varios productos,
+  cambiar sección, buscar, mover/quitar y guardar ambas listas en el formulario.
+- [ ] Enfermería/Técnico o Farmacia con permiso de registro: repetir en Nueva
+  ficha y comprobar cantidades limitadas al stock individual de Farmacia.
+- [ ] Ambos flujos: cancelar no cambia la composición previa; reabrir no permite
+  duplicar productos ya incluidos. Revisar contadores, teclado y colores del rol.
+
+Pruebas funcionales del usuario pendientes; sin aceptación automática de HU.

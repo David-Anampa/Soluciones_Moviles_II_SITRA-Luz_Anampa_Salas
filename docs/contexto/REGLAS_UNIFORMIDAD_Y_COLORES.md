@@ -442,3 +442,18 @@ conservar la elección al seleccionar un producto. La sección la decide el usua
 No reasignarla automáticamente usando medicamentos.categoria. En kits, la separación se guarda por ítem en kit_items.seccion;
 los históricos aparecen en Medicamentos. Opciones permite mover entre secciones
 y Guardar conserva la elección y su auditoría. No cambia el catálogo maestro.
+
+
+## Selección múltiple de productos — 29/11/2026
+
+Sustituye la selección de un producto por apertura en Kits y Nueva ficha:
+modal compartido con ambas listas preparadas, cantidades editables, quitar y
+mover entre Medicamentos / Insumos. Cada pestaña lleva contador circular del
+color del módulo en su esquina superior izquierda; cuenta productos distintos,
+no suma unidades. Ambas muestran el mismo catálogo, sin filtros por tipo maestro.
+Búsqueda y cambio de pestaña conservan las dos listas. Productos ya incluidos
+en el formulario se señalan y no se duplican. Guardar incorpora ambas listas
+al formulario; Cancelar/cerrar descarta solo lo preparado en el modal.
+El guardado definitivo y auditoría siguen en la ficha/kit. Ficha individual
+limita cantidad al stock de Farmacia; kits permiten faltantes con aviso, sin
+reservar existencias. Se reutiliza la persistencia por ítem ya migrada.
