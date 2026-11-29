@@ -317,8 +317,18 @@ fotografías con Gemini y llenado de campos; catálogo y borrador local ante fal
   el 22/11/2026. Solo Administrador y Almacén activos pueden invocarla; utiliza
   Vault sin devolver la credencial al móvil. Se mantiene el prompt multimodal
   y la normalización existentes. Retirado el respaldo sin implementación.
-- [ ] Comprobar mensajes de clave inválida, cuota agotada, tiempo de espera y
-  sin red; no mezclar éxito de catálogo/GS1 con extracción IA exitosa.
+- [x] Ejecutadas por consola las comprobaciones del flujo de clave inválida,
+  cuota, timeout, sin red y catálogo tras fallo: fotos y borrador recuperables;
+  éxito de catálogo no se declara extracción IA. Ver informe del 29/11.
+- [ ] Corregir el prefijo de cuota (hoy dice clave rechazada) y diferenciar timeout.
+- [ ] Conservar lote/vencimiento GS1 al continuar offline sin fotografías:
+  el código actual reanaliza solo GTIN y pierde los otros campos; defecto reproducido.
+- [ ] Distinguir valores predeterminados de datos reconocidos y rechazar fechas
+  imposibles sin normalizarlas a otra fecha. No requiere campos nuevos al prompt.
+- [ ] La comprobación de Claves de IA consulta modelos; no debe prometer OCR
+  operativo únicamente por el éxito de esa consulta.
+
+[Verificación detallada y límites](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
 
 **Por probar:**
 
@@ -345,8 +355,10 @@ predeterminados ante datos ausentes y normalización de fecha imposible.
 [Informe, límites y lista del celular](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
 
 
-**Existe:** formulario editable, categoría, revisión antes del guardado e ingreso
-mediante el flujo atómico de HU-024. La IA no debe registrar directamente sin revisión.
+**Existe:** formulario editable, categoría, revisión antes del guardado y RPC
+atómica de lote/stock HU-024. La rama completa para un medicamento existente
+actualiza metadatos por separado y aún necesita unificación. La IA no registra
+directamente sin revisión.
 [Guardado](../../app/lib/features/almacen/presentation/views/registro_medicamento_view.dart#L884).
 
 **Confirmado / por corregir, compartido con HU-014:**
@@ -360,8 +372,17 @@ mediante el flujo atómico de HU-024. La IA no debe registrar directamente sin r
   refresco separado del resultado de persistencia.
 - [x] Migración aplicada: no había eventos de claves que importar. Se conserva
   la auditoría y se retira solo el campo secreto si existiera en otra instalación.
-  Administrador debe añadir la primera clave. No se ha probado Gemini con una
-  clave real en este avance.
+  La gestión no revela claves. El primer avance no probó Gemini; posteriormente,
+  el 29/11, sí hubo extracción real con la segunda clave y las fotos del usuario.
+
+- [x] RPC de ingreso comprobada: correcciones persistidas, stock solo en Almacén,
+  duplicado bloqueado, idempotencia, permisos y cifrado; fixtures revertidas.
+- [x] Repositorio Flutter conserva la clave de operación tras corte y reintento,
+  probado con transporte simulado; limpieza de preferencias antiguas verificada.
+- [ ] Unificar metadatos del medicamento existente, categoría e ingreso: hoy hay
+  llamadas separadas y pueden quedar cambios parciales si el lote falla.
+- [ ] Completar en celular: cámara/cancelación, revisión/corrección, guardado y
+  consulta posterior; uso por Almacén sin leer clave y denegación a otros roles.
 
 Ver [guía del módulo y despliegue](CLAVES_IA_Y_MENU_ADMIN_2026-11-22.md).
 
@@ -803,11 +824,11 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P005-1 | Enfermería/Técnico registra; Farmacia y Jefatura consultan | Perfiles/ficha temporales; área clínica autorizada | 29/11/2026 | Sprint-08 / migración HU-005 final | Composición y nombre conservados al editar plantilla; dominio real comprobado; guardado manual previo confirmado | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada |
 | P005-2 | Enfermería/Técnico confirma; Farmacia y Jefatura consultan fotografía e historial | Stock temporal 5→1; pedido 3; Almacén 100 sin acreditar | 29/11/2026 | Sprint-08 / migración HU-005 final | Confirmación obligatoria, desglose persistido, actor/fecha, exclusiones y rechazo de cambios; cuatro widgets aprobados | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada por consola y widgets |
 | P005-3 | Enfermería/Técnico del área A | Kits temporales inactivo y de otra área | 29/11/2026 | Sprint-08 / migración HU-005 final | Nuevas fichas rechazadas; origen histórico conservado en SOLICITADO; fixtures revertidas | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada en servidor |
-| P014-1 | Almacén realiza el reconocimiento; Almacén revisa el resultado; no hay pedido a Farmacia en esta operación | Por registrar | — | — | Usuario confirma reconocimiento y llenado; faltan comprobaciones restantes | Conversación | Parcial |
-| P014-2 | Almacén intenta reconocer; Administración prepara configuración de error solo si procede; Almacén recibe el aviso de error | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P015-1 | Almacén revisa, corrige y guarda el reconocimiento; Almacén vuelve a consultar el ingreso; Farmacia/Jefatura pueden consultar existencias | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P015-2 | Almacén guarda el borrador de reconocimiento; Almacén comprueba el registro; Jefatura consulta ingreso e historial | Por registrar | — | — | Pendiente | — | Sin ejecutar |
-| P015-3 | Administración configura claves; Almacén usa IA desde otro dispositivo; Farmacia/Enfermería/Jefatura prueban denegación; Almacén ve el reconocimiento; los roles no autorizados reciben denegación | Por registrar | — | — | Pendiente | — | Sin ejecutar |
+| P014-1 | Almacén reconoce; usuario compara caja | Kalium/Epinefrina, fotos reales agrupadas | 29/11/2026 | Sprint-08 | Segunda clave extrae; error de año en Epinefrina; faltan cámara/cancelación/revisión móvil | RESULTADO_HU014_FOTOS_REALES_2026_11_29.md | Parcial |
+| P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Recuperación de fotos/borrador comprobada; corregir mensaje 429 y pérdida de lote GS1 offline sin foto | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, correcciones pendientes |
+| P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Persistencia, duplicado y stock solo en Almacén aprobados; falta formulario del celular | REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md | Servidor aprobado; móvil pendiente |
+| P015-2 | Almacén; servidor y repositorio con fallo simulado | Operaciones temporales / transporte simulado | 29/11/2026 | Sprint-08 | RPC y reintento correctos; rama de metadatos existente no es atómica | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, por corregir |
+| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado y limpieza de preferencias aprobados; Edge real entre sesiones y celular pendientes | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial |
 | P006-1 | Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza; Farmacia lee la solicitud del área; Jefatura puede consultarla | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P006-2 | Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas; Cada rol consulta su alcance permitido; Almacén no debe obtener lectura clínica global | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P007-1 | Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha; Los tres comparan datos; Jefatura solo consulta | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -1084,3 +1105,15 @@ EN-07381, lote 2070516; fotografía 07-2028, IA devolvió incorrectamente 2029.
 No se guardó stock ni se activaron claves automáticamente. P014-1 sigue parcial;
 no confundir extracción exitosa con todos los datos correctos.
 [Tabla de campos y pasos del celular](../supabase/RESULTADO_HU014_FOTOS_REALES_2026_11_29.md).
+
+## Verificación adicional de pendientes HU-014/HU-015 — 29/11/2026
+
+Siete pruebas de flujo por consola completadas. Confirman recuperación de fotos,
+avisos, diferenciación catálogo/IA, limpieza de claves locales y clave de reintento.
+También reproducen un defecto: GS1 offline sin fotos pierde lote/vencimiento.
+No cerrar las historias: siguen la revisión de fecha de Epinefrina, valores por
+defecto, mensajes y guardado parcial de medicamento existente, más el celular.
+La última clave facilitada no consiguió extraer las fotos (404/503/timeout).
+La propuesta de panel de consumo queda documentada; cuotas de Google por proyecto,
+no saldo por llave, y sin inventar porcentajes restantes.
+[Informe actualizado](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
