@@ -566,3 +566,42 @@ integrado como marca de fondo blanca, nombre y cantidad blancos; separador fino
 antes de la cantidad, sin círculo ni recuadro del número. Alto flexible mínimo
 108, espacios generosos. Esta variante sustituye el icono dentro de círculo y
 no modifica el diseño de las tarjetas por áreas del menú de Farmacia.
+
+Detalle decorativo: tres líneas curvas blancas finas al 13% de opacidad sobre
+el degradado de la tarjeta única de Farmacia en Almacén, detrás del contenido
+y sin interacción. Mantenerlas discretas para no interferir con la lectura.
+
+Inversión posterior solicitada: tarjeta única de Farmacia en Almacén con fondo
+blanco; nombre, cantidad, icono, separador y líneas decorativas en verde de
+Farmacia (opacidades suaves para decoración). Sustituye el fondo verde y
+elementos blancos, conservando composición, tamaños y navegación.
+
+Tarjeta única de Almacén: icono medication_liquid_rounded (frasco y pastilla)
+como fondo verde al 16%, ocupando el 55% izquierdo de la tarjeta y recortado
+decorativamente; sustituye la cruz de farmacia pequeña. Mantener legibles
+el nombre y cantidad, sin cambiar navegación ni conteos.
+
+Tarjeta única de Almacén: título Farmacia a 16 px en esquina superior
+izquierda y cantidad a 32 px abajo a la derecha, margen interior de 16 px,
+sin separador vertical. Conservar fondo blanco, icono grande y líneas verdes.
+
+
+## HU-005: kit seleccionado y pedido personalizado — acuerdo del 29/11
+
+Nueva ficha debe hablar de Kit seleccionado por su nombre, sin presentar al
+usuario la operación técnica de copiar una plantilla. Seleccionar kit permite
+pedir su contenido de golpe; Personalizar este pedido habilita agregar/quitar
+productos o cambiar cantidades. Solo si cambia el contenido se identifica como
+Pedido personalizado, conservando el kit de referencia y la composición histórica.
+Personalizar afecta exclusivamente a la ficha actual: no cambia ni crea plantillas.
+Crear, duplicar, renombrar o guardar otro kit pertenece a Gestión de kits, nunca
+al registro de una nueva ficha. Se retira cualquier propuesta de Guardar como
+nuevo kit desde Nueva ficha. La copia interna/snapshot sigue siendo necesaria
+para conservar pedidos anteriores cuando se modifica la plantilla.
+Interfaz aplicada a Flutter el 29/11: tarjeta con nombre, área, Cambiar y estado;
+productos en lectura hasta Personalizar este pedido. El estado compara cantidades,
+productos y sección con el contenido seleccionado, sin depender del stock que
+se refresca. Conserva origen por producto y referencia del kit al retirar ítems.
+No se agregan acciones para guardar, duplicar ni crear kits desde Nueva ficha.
+El indicador de personalización describe el borrador actual; su presentación
+histórica en Farmacia y el desglose final continúan en el alcance pendiente HU-005.

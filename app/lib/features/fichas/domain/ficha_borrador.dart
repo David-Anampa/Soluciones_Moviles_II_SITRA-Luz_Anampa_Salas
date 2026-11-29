@@ -285,11 +285,9 @@ class FichaBorrador {
     final restantes = items
         .where((i) => i.medicamentoId != medicamentoId)
         .toList(growable: false);
-    final aunTieneItemsDeKit = restantes.any((i) => i.origenKit);
-    return copyWith(
-      items: restantes,
-      limpiarKit: !aunTieneItemsDeKit && kitId != null,
-    );
+    // Personalizar conserva la referencia aunque se retiren sus productos.
+    // Cambiar de área o limpiar el formulario desvinculan el kit.
+    return copyWith(items: restantes);
   }
 
   FichaBorrador copyWith({

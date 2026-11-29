@@ -20,12 +20,12 @@ class SeleccionKitResultado {
   });
 }
 
-/// Diálogo adaptable para elegir una plantilla de kit activa del área y copiar
-/// sus ítems a la ficha de forma editable (HU-005 / RF-005).
+/// Selección de kit para el pedido actual (HU-005 / RF-005).
 class SelectorKitFichaDialog extends StatefulWidget {
   final List<KitDisponibleFicha> kitsDisponibles;
   final String areaNombre;
   final bool fichaYaTieneItems;
+  final String? kitSeleccionadoId;
   final TemaArea tema;
 
   const SelectorKitFichaDialog({
@@ -33,6 +33,7 @@ class SelectorKitFichaDialog extends StatefulWidget {
     required this.kitsDisponibles,
     required this.areaNombre,
     required this.fichaYaTieneItems,
+    this.kitSeleccionadoId,
     required this.tema,
   });
 
@@ -49,7 +50,11 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
   void initState() {
     super.initState();
     if (widget.kitsDisponibles.isNotEmpty) {
-      _seleccionado = widget.kitsDisponibles.first;
+      _seleccionado =
+          widget.kitsDisponibles
+              .where((kit) => kit.id == widget.kitSeleccionadoId)
+              .firstOrNull ??
+          widget.kitsDisponibles.first;
     }
   }
 
@@ -59,7 +64,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
     if (!kit.tieneStockCompleto && !_confirmarFaltante) {
       MensajesApp.mostrar(
         context,
-        'Este kit tiene ítems con stock insuficiente en Farmacia. Marca la casilla de confirmación para copiarlo y ajustar cantidades en la ficha.',
+        'Este kit tiene ítems con stock insuficiente en Farmacia. Marca la casilla de confirmación para seleccionarlo. Después podrás personalizar este pedido.',
         tipo: TipoMensaje.advertencia,
       );
       return;
@@ -97,8 +102,8 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MensajesApp.nota(
-              'Al aplicar un kit se copia su composición actual a esta ficha. '
-              'Podrás editar cantidades, retirar o agregar ítems sin alterar la plantilla original del kit ni fichas anteriores.',
+              'Selecciona un kit para pedir sus productos juntos. '
+              'Si necesitas cambios, podrás personalizar solo este pedido. El kit original se conserva.',
               tipo: TipoMensaje.informacion,
             ),
             const SizedBox(height: 12),
@@ -111,7 +116,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
               SelectorCatalogo(
                 value: kit?.id,
                 decoration: const InputDecoration(
-                  labelText: 'Plantilla de kit activa del área',
+                  labelText: 'Kit activo del área',
                   prefixIcon: Icon(Icons.medical_services_rounded),
                 ),
                 items: widget.kitsDisponibles
@@ -225,7 +230,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
                     onChanged: (v) =>
                         setState(() => _confirmarFaltante = v ?? false),
                     tituloWidget: const Text(
-                      'Confirmar copia del kit aun con stock parcial en Farmacia',
+                      'Seleccionar kit aun con stock parcial en Farmacia',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -241,7 +246,7 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
                     onChanged: (v) =>
                         setState(() => _conservarExistentes = v ?? true),
                     tituloWidget: const Text(
-                      'Conservar los ítems que ya había agregado a la ficha',
+                      'Mantener los productos del pedido actual',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -261,8 +266,8 @@ class _SelectorKitFichaDialogState extends State<SelectorKitFichaDialog> {
           ),
           FilledButton.icon(
             onPressed: kit == null ? null : _aplicar,
-            icon: const Icon(Icons.copy_all_rounded),
-            label: const Text('Copiar ítems del kit a la ficha'),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Seleccionar kit'),
           ),
         ],
       ),

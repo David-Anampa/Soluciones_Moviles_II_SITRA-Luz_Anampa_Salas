@@ -16,7 +16,7 @@ import '../widgets/selector_kit_ficha_dialog.dart';
 import 'fichas_listado_view.dart';
 
 /// Vista dinámica única para registrar y editar fichas de pedido (General y Neonatología),
-/// seleccionar productos con stock real en Farmacia y aplicar kits como copia editable
+/// seleccionar productos con stock real en Farmacia y personalizar pedidos desde kits
 /// (HU-003, HU-004 y HU-005).
 class RegistroFichaView extends StatefulWidget {
   final String? areaInicial;
@@ -52,6 +52,25 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   bool _cargando = true;
   bool _guardando = false;
   bool _desdeKit = false;
+  bool _personalizandoPedido = false;
+  List<FichaItemBorrador> _contenidoKitSeleccionado = const [];
+
+  bool get _pedidoPersonalizado {
+    if (_borrador.kitId == null) return false;
+    if (_borrador.items.length != _contenidoKitSeleccionado.length) return true;
+    final actuales = {
+      for (final item in _borrador.items) item.medicamentoId: item,
+    };
+    return _contenidoKitSeleccionado.any((original) {
+      final actual = actuales[original.medicamentoId];
+      return actual == null ||
+          actual.cantidad != original.cantidad ||
+          actual.categoriaItem != original.categoriaItem;
+    });
+  }
+
+  bool get _puedeEditarProductos =>
+      _borrador.kitId == null || _personalizandoPedido;
   bool _guardandoProcedencia = false;
   List<ProcedenciaFicha> _procedencias = List.of(ProcedenciaFicha.iniciales);
   String? _errorCarga;
@@ -273,6 +292,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
     setState(() {
       _solicitudIdPendiente = null;
+      _personalizandoPedido = false;
+      _contenidoKitSeleccionado = const [];
+      _desdeKit = false;
       _borrador = _borrador.copyWith(
         doctorId:
             ctx
@@ -361,6 +383,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         kitsDisponibles: kitsArea,
         areaNombre: areaNombre,
         fichaYaTieneItems: _borrador.items.isNotEmpty,
+        kitSeleccionadoId: _borrador.kitId,
         tema: _temaActual,
       ),
     );
@@ -372,10 +395,15 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         conservarExistentes: resultado.conservarExistentes,
         confirmarFaltante: resultado.confirmarFaltante,
       );
+      _contenidoKitSeleccionado = FichaBorrador()
+          .aplicarKit(resultado.kit)
+          .items;
+      _desdeKit = true;
+      _personalizandoPedido = _pedidoPersonalizado;
     });
     MensajesApp.mostrar(
       context,
-      'Se copiaron los ítems del kit "${resultado.kit.nombre}" a la ficha. Puedes editar cantidades o agregar más productos.',
+      'Kit «${resultado.kit.nombre}» seleccionado para este pedido.',
       tipo: TipoMensaje.exito,
     );
   }
@@ -402,6 +430,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
     setState(() {
       _solicitudIdPendiente = null;
+      _personalizandoPedido = false;
+      _contenidoKitSeleccionado = const [];
+      _desdeKit = false;
       _borrador = FichaBorrador(
         tipoFicha: areaObj != null && areaObj.esNeonatologia
             ? 'NEONATOLOGIA'
@@ -1324,57 +1355,31 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
             iconoIzquierda: Icons.medical_services_outlined,
             iconoDerecha: Icons.playlist_add_rounded,
             habilitarIzquierda: kitsArea.isNotEmpty,
-            onChanged: (v) => setState(() => _desdeKit = v),
+            onChanged: (v) => setState(() {
+              _desdeKit = v;
+              if (!v && _borrador.kitId != null) {
+                _personalizandoPedido = true;
+              }
+            }),
           ),
           const SizedBox(height: 14),
-          if (_desdeKit && kitsArea.isNotEmpty)
+          if (_borrador.kitId != null)
+            _buildKitSeleccionado(tema)
+          else if (_desdeKit && kitsArea.isNotEmpty)
             FilledButton.icon(
-              onPressed: _abrirSelectorKit,
+              onPressed: _guardando ? null : _abrirSelectorKit,
               icon: const Icon(Icons.medical_services_outlined),
               label: Text('Seleccionar kit del área (${kitsArea.length})'),
-            )
-          else
+            ),
+          if (_puedeEditarProductos &&
+              (!_desdeKit || _borrador.kitId != null)) ...[
+            if (_borrador.kitId != null) const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: () => _abrirSelectorItem('MEDICAMENTO'),
+              onPressed: _guardando
+                  ? null
+                  : () => _abrirSelectorItem('MEDICAMENTO'),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Agregar productos'),
-            ),
-          if (_borrador.kitId != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: tema.suave,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: tema.principal.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.copy_all_rounded, color: tema.principal, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kit aplicado como copia editable: "${_borrador.kitNombre ?? "Kit del área"}". '
-                      'Cualquier ajuste que realices aquí pertenece solo a esta ficha.',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _solicitudIdPendiente = null;
-                        _borrador = _borrador.copyWith(limpiarKit: true);
-                      });
-                    },
-                    child: const Text('Desvincular etiqueta'),
-                  ),
-                ],
-              ),
             ),
           ],
           const SizedBox(height: 16),
@@ -1394,6 +1399,90 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
             items: dispositivos,
             tema: tema,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKitSeleccionado(TemaArea tema) {
+    final personalizado = _pedidoPersonalizado;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tema.suave,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tema.principal.withValues(alpha: .25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.medical_services_rounded, color: tema.principal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Kit seleccionado',
+                  style: TextStyle(
+                    color: tema.principal,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _guardando ? null : _abrirSelectorKit,
+                child: const Text('Cambiar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _borrador.kitNombre ?? 'Kit del área',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _areaSeleccionada?.nombre ?? _borrador.areaOrigen,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                personalizado ? Icons.tune_rounded : Icons.verified_outlined,
+                size: 18,
+                color: tema.principal,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  personalizado
+                      ? 'Pedido personalizado'
+                      : 'Contenido original del kit',
+                  style: TextStyle(
+                    color: tema.principal,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_personalizandoPedido)
+            OutlinedButton.icon(
+              onPressed: _guardando
+                  ? null
+                  : () => setState(() => _personalizandoPedido = true),
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text('Personalizar este pedido'),
+            )
+          else
+            const Text(
+              'Puedes agregar, retirar o ajustar productos. '
+              'Los cambios se aplican solo a este pedido.',
+              style: TextStyle(fontSize: 12.5, height: 1.4),
+            ),
         ],
       ),
     );
@@ -1454,44 +1543,67 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                   presentacion: item.presentacion,
                   laboratorio: item.laboratorio,
                   color: tema.principal,
-                  opciones: PopupMenuButton<String>(
-                    enabled: !_guardando,
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    tooltip: 'Opciones del producto',
-                    icon: Icon(Icons.more_vert_rounded, color: tema.principal),
-                    onSelected: (opcion) {
-                      setState(() {
-                        _solicitudIdPendiente = null;
-                        if (opcion == 'RETIRAR') {
-                          _borrador = _borrador.quitarItem(item.medicamentoId);
-                        } else {
-                          _borrador = _borrador.cambiarCategoriaItem(
-                            item.medicamentoId,
-                            item.esDispositivoMedico
-                                ? 'MEDICAMENTO'
-                                : 'DISPOSITIVO_MEDICO',
-                          );
-                        }
-                      });
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'SECCION',
-                        child: Text(
-                          item.esDispositivoMedico
-                              ? 'Mover a medicamentos'
-                              : 'Mover a insumos',
+                  opciones: !_puedeEditarProductos
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tema.suave,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${item.cantidad} und.',
+                            style: TextStyle(
+                              color: tema.principal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      : PopupMenuButton<String>(
+                          enabled: !_guardando,
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          tooltip: 'Opciones del producto',
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            color: tema.principal,
+                          ),
+                          onSelected: (opcion) {
+                            setState(() {
+                              _solicitudIdPendiente = null;
+                              if (opcion == 'RETIRAR') {
+                                _borrador = _borrador.quitarItem(
+                                  item.medicamentoId,
+                                );
+                              } else {
+                                _borrador = _borrador.cambiarCategoriaItem(
+                                  item.medicamentoId,
+                                  item.esDispositivoMedico
+                                      ? 'MEDICAMENTO'
+                                      : 'DISPOSITIVO_MEDICO',
+                                );
+                              }
+                            });
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'SECCION',
+                              child: Text(
+                                item.esDispositivoMedico
+                                    ? 'Mover a medicamentos'
+                                    : 'Mover a insumos',
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'RETIRAR',
+                              child: Text('Retirar producto'),
+                            ),
+                          ],
                         ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'RETIRAR',
-                        child: Text('Retirar producto'),
-                      ),
-                    ],
-                  ),
                   informacion: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1519,7 +1631,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                         ),
                       if (item.origenKit)
                         const Text(
-                          'Copia de kit · editable',
+                          'Producto del kit',
                           style: TextStyle(
                             fontSize: 12,
                             color: Color(0xFF626675),
@@ -1527,22 +1639,24 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                         ),
                     ],
                   ),
-                  control: CantidadProducto(
-                    key: ValueKey('cantidad-ficha-${item.medicamentoId}'),
-                    cantidad: item.cantidad,
-                    color: tema.principal,
-                    habilitada: !_guardando,
-                    maximo: item.origenKit
-                        ? 999999999
-                        : item.farmaciaDisponible,
-                    onChanged: (cantidad) => setState(() {
-                      _solicitudIdPendiente = null;
-                      _borrador = _borrador.cambiarCantidadItem(
-                        item.medicamentoId,
-                        cantidad,
-                      );
-                    }),
-                  ),
+                  control: !_puedeEditarProductos
+                      ? null
+                      : CantidadProducto(
+                          key: ValueKey('cantidad-ficha-${item.medicamentoId}'),
+                          cantidad: item.cantidad,
+                          color: tema.principal,
+                          habilitada: !_guardando,
+                          maximo: item.origenKit
+                              ? 999999999
+                              : item.farmaciaDisponible,
+                          onChanged: (cantidad) => setState(() {
+                            _solicitudIdPendiente = null;
+                            _borrador = _borrador.cambiarCantidadItem(
+                              item.medicamentoId,
+                              cantidad,
+                            );
+                          }),
+                        ),
                 );
               },
             ),

@@ -991,3 +991,24 @@ conservan el borrador; error de consulta también impide el envío. Esta evidenc
 complementa la comprobación real de Supabase y sustituye la comprobación visual
 manual pendiente por la alternativa solicitada. No equivale a una prueba de dos
 dispositivos reales concurrentes. Siguiente historia a revisar: **HU-005**.
+
+
+### HU-005: precisión de interfaz acordada — 29/11/2026
+
+Seleccionar por nombre y mostrar Kit seleccionado; personalización opcional
+solo del pedido, con estado Pedido personalizado al modificar productos o
+cantidades. No ofrecer crear/duplicar/guardar una plantilla desde Nueva ficha:
+esas acciones corresponden exclusivamente a Gestión de kits. Conservar fuente
+por producto y snapshot interno, sin hablar de copiar al solicitante.
+Interfaz implementada en Flutter el 29/11: tarjeta Kit seleccionado con nombre,
+área y Cambiar; cantidades de lectura hasta Personalizar este pedido. Al cambiar
+productos, cantidades o sección aparece Pedido personalizado; volver al contenido
+original devuelve su indicador original. Agregar/quitar conserva la referencia y
+el origen por producto. Selección y personalización no modifican el catálogo de kits.
+Validación: flutter analyze --no-pub, sin observaciones. Pruebas visuales y de uso
+pendientes del usuario: seleccionar, personalizar, revertir cantidades, cambiar kit
+y conservar productos, retirar componentes y enviar el pedido.
+Este ajuste de interfaz no acredita P005 ni resuelve los tres pendientes de
+confirmación final, desglose histórico e información de componentes inactivos.
+La etiqueta de personalización se calcula en el borrador; no se añadió todavía
+un estado persistente de personalización para la vista histórica de Farmacia.

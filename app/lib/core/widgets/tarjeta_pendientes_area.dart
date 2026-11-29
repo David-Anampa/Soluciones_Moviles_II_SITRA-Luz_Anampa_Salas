@@ -149,68 +149,79 @@ class TarjetaPendientesArea extends StatelessWidget {
       button: onAbrir != null,
       label: '$nombre. $cantidadUnica solicitudes pendientes.',
       child: Material(
-        color: color,
+        color: Colors.white,
         borderRadius: radio,
         clipBehavior: Clip.antiAlias,
         child: Ink(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [color, Color.lerp(color, Colors.black, .22)!],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: Colors.white,
+            borderRadius: radio,
+            border: Border.all(color: color.withValues(alpha: .18)),
           ),
           child: InkWell(
             onTap: onAbrir,
-            splashColor: Colors.white.withValues(alpha: .14),
-            highlightColor: Colors.white.withValues(alpha: .06),
+            splashColor: color.withValues(alpha: .14),
+            highlightColor: color.withValues(alpha: .06),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 108),
               child: Stack(
                 children: [
-                  Positioned(
-                    left: 10,
-                    top: 0,
-                    bottom: 0,
-                    child: ExcludeSemantics(
-                      child: Center(
-                        child: Icon(
-                          _icono,
-                          size: 64,
-                          color: Colors.white.withValues(alpha: .26),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: CustomPaint(
+                          painter: _LineasTarjetaFarmacia(color),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: .55,
+                            heightFactor: 1,
+                            child: ClipRect(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: Icon(
+                                  Icons.medication_liquid_rounded,
+                                  size: 128,
+                                  color: color.withValues(alpha: .16),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(88, 24, 22, 24),
-                    child: Row(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: Text(
-                            nombre,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              height: 1.4,
-                              color: Colors.white,
-                            ),
+                        Text(
+                          nombre,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            height: 1.4,
+                            color: color,
                           ),
                         ),
-                        const SizedBox(width: 16),
-                        Container(
-                          width: 1,
-                          height: 32,
-                          color: Colors.white.withValues(alpha: .22),
-                        ),
-                        const SizedBox(width: 16),
+                        const SizedBox(height: 16),
                         Text(
                           '$cantidadUnica',
-                          style: const TextStyle(
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
                             fontSize: 32,
                             fontWeight: FontWeight.w700,
                             height: 1.2,
-                            color: Colors.white,
+                            color: color,
                           ),
                         ),
                       ],
@@ -247,4 +258,35 @@ class TarjetaPendientesArea extends StatelessWidget {
           ),
         ],
       );
+}
+
+class _LineasTarjetaFarmacia extends CustomPainter {
+  final Color color;
+  const _LineasTarjetaFarmacia(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linea = Paint()
+      ..color = color.withValues(alpha: .13)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+    for (var i = 0; i < 3; i++) {
+      final separacion = i * 14.0;
+      final curva = Path()
+        ..moveTo(size.width * .28 + separacion, size.height + 6)
+        ..cubicTo(
+          size.width * .52 + separacion,
+          size.height * .38,
+          size.width * .75 + separacion,
+          size.height * .05,
+          size.width + 12,
+          size.height * .26 + separacion,
+        );
+      canvas.drawPath(curva, linea);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LineasTarjetaFarmacia oldDelegate) =>
+      oldDelegate.color != color;
 }
