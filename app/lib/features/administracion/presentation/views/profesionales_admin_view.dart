@@ -557,6 +557,7 @@ class _EditorProfesionalState extends State<_EditorProfesional> {
                       : (v) => setState(() => _colegio = v),
                   validator: (v) => v == null ? 'Selecciona el colegio.' : null,
                 ),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -565,6 +566,7 @@ class _EditorProfesionalState extends State<_EditorProfesional> {
                     label: const Text('Añadir otro colegio'),
                   ),
                 ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _numero,
                   enabled: !_guardando,

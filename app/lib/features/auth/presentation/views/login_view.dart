@@ -13,6 +13,8 @@ class LoginView extends StatefulWidget {
 }
 
 class _LoginViewState extends State<LoginView> {
+  // Rojo dominante del logo_login.png; identidad de acceso independiente del rol.
+  static const _rojoLogo = Color(0xFFBD0204);
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -36,6 +38,34 @@ class _LoginViewState extends State<LoginView> {
 
   @override
   Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    return Theme(
+      data: base.copyWith(
+        colorScheme: base.colorScheme.copyWith(
+          primary: _rojoLogo,
+          secondary: _rojoLogo,
+          onPrimary: Colors.white,
+        ),
+        textSelectionTheme: TextSelectionThemeData(
+          cursorColor: _rojoLogo,
+          selectionColor: _rojoLogo.withValues(alpha: .15),
+          selectionHandleColor: _rojoLogo,
+        ),
+        inputDecorationTheme: base.inputDecorationTheme.copyWith(
+          prefixIconColor: WidgetStateColor.resolveWith(
+            (s) => s.contains(WidgetState.disabled)
+                ? const Color(0xFF9999A3)
+                : _rojoLogo,
+          ),
+          suffixIconColor: _rojoLogo,
+          floatingLabelStyle: const TextStyle(color: _rojoLogo, fontSize: 14),
+        ),
+      ),
+      child: Builder(builder: _contenido),
+    );
+  }
+
+  Widget _contenido(BuildContext context) {
     final authViewModel = context.watch<AuthViewModel>();
     final state = authViewModel.state;
     final isLoading = state is AuthStateLoading;
@@ -73,7 +103,7 @@ class _LoginViewState extends State<LoginView> {
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.08),
+                            color: _rojoLogo.withOpacity(0.08),
                             blurRadius: 20,
                             offset: const Offset(0, 8),
                           ),
@@ -157,9 +187,7 @@ class _LoginViewState extends State<LoginView> {
                                 hintText: 'ejemplo@sitraluz.pe',
                                 prefixIcon: const Icon(Icons.email_outlined),
                                 filled: true,
-                                fillColor: AppColors.surfaceVariant.withOpacity(
-                                  0.5,
-                                ),
+                                fillColor: _rojoLogo.withValues(alpha: .035),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: BorderSide.none,
@@ -174,7 +202,7 @@ class _LoginViewState extends State<LoginView> {
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: const BorderSide(
-                                    color: AppColors.primary,
+                                    color: _rojoLogo,
                                     width: 2,
                                   ),
                                 ),
@@ -211,7 +239,7 @@ class _LoginViewState extends State<LoginView> {
                                     _obscurePassword
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
-                                    color: AppColors.textSecondary,
+                                    color: _rojoLogo,
                                   ),
                                   onPressed: () {
                                     setState(() {
@@ -220,9 +248,7 @@ class _LoginViewState extends State<LoginView> {
                                   },
                                 ),
                                 filled: true,
-                                fillColor: AppColors.surfaceVariant.withOpacity(
-                                  0.5,
-                                ),
+                                fillColor: _rojoLogo.withValues(alpha: .035),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: BorderSide.none,
@@ -237,7 +263,7 @@ class _LoginViewState extends State<LoginView> {
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: const BorderSide(
-                                    color: AppColors.primary,
+                                    color: _rojoLogo,
                                     width: 2,
                                   ),
                                 ),
@@ -258,7 +284,8 @@ class _LoginViewState extends State<LoginView> {
                                 width: double.infinity,
                                 child: FilledButton(
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: _rojoLogo,
+                                    foregroundColor: Colors.white,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
