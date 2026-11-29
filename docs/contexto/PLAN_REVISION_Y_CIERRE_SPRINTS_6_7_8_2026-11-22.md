@@ -203,20 +203,23 @@ No se atribuyen al agente las pruebas manuales ni se cierran otras historias.
 
 ### HU-004 — Seleccionar medicamentos e insumos con stock
 
-**Existe:** selector, cantidades positivas, productos activos, separación de
-categorías y bloqueo de selección individual sin stock.
+**Existe:** selector múltiple con listas manuales Medicamentos/Insumos,
+cantidades positivas, productos activos y selección individual con stock.
 
-**Confirmado / por corregir:**
+**Confirmado / corregido — 29/11/2026:**
 
-- [ ] La excepción de faltantes confía en `origen_kit` y `confirmar_faltante_kit`
-  enviados por el cliente, sin acreditar que el ítem procede de la plantilla.
-  Validar procedencia en servidor, considerando que la copia puede editarse sin
-  cambiar el kit original. [SQL](../supabase/migracion_hu003_hu004_hu005_fichas_2026_11_06.sql#L726).
-- [ ] El formulario carga hasta 300 productos y el selector filtra esa lista
-  local; SQL busca stock en las primeras 500 filas de una consulta general.
-  Consultar por producto/paginar: un producto fuera de esa ventana puede tratarse
-  como sin stock. [Selector](../../app/lib/features/fichas/presentation/widgets/selector_item_ficha_dialog.dart#L53),
-  [SQL](../supabase/migracion_hu003_hu004_hu005_fichas_2026_11_06.sql#L774).
+- [x] Excepción de faltantes validada en servidor: kit_origen_id por componente,
+  pertenencia a plantilla válida del área, compatibilidad histórica controlada y
+  normalización del payload auditado. Mezclar kits conservando componentes y
+  cambiar cantidades/sección conserva el origen por producto. Los añadidos
+  individuales requieren stock. Migración aplicada sin reescribir fichas antiguas.
+- [x] Búsqueda remota paginada de todo el catálogo activo, incluyendo laboratorio,
+  con Cargar más y selección conservada. Stock validado por ID concreto en lugar
+  de buscar dentro de las primeras 500 filas; consulta de IDs al actualizar o
+  enviar el borrador y revalidación dentro de la RPC transaccional.
+
+[Alcance, migraciones y límites de la verificación](../supabase/GUIA_HU004_STOCK_Y_ORIGEN_KIT_2026_11_29.md).
+flutter analyze --no-pub sin observaciones. No se aprobaron P004 por corregir código.
 
 **Por probar:**
 
@@ -233,8 +236,11 @@ categorías y bloqueo de selección individual sin stock.
   **Partida:** Producto fuera de las primeras páginas y borrador aún no enviado. Registrar qué operación legítima cambió su disponibilidad; no editar stock directamente para simularlo.
   **Comprobar:** producto fuera de las primeras páginas y stock cambiado desde otro dispositivo: consultar y validar la disponibilidad real, sin falsos ceros.
 
-**Definir al implementar:** cómo acreditar la procedencia del ítem copiado cuando
-se conservan productos previos o se cambia la plantilla; no prohibir variantes.
+**Decisión confirmada e implementada el 29/11:** origen por producto, conservado
+al mezclar A/B o mover entre secciones. Las cantidades son editables; los productos
+manuales requieren stock en Farmacia. No se prohíben variantes ni se modifica el
+kit original. La excepción de faltantes de kits acreditados sigue requiriendo
+confirmación; la confirmación final detallada y su fotografía siguen en HU-005.
 
 ### HU-005 — Aplicar kit a la ficha
 
@@ -938,3 +944,12 @@ cierre; la evidencia disponible es la confirmación del usuario. La prueba de
 consola cubre lógica PostgreSQL con claims locales, no login/HTTP. Las notas
 anteriores de pendientes de P003 quedan sustituidas por este registro; las
 pruebas de otras historias conservan su estado. Siguiente revisión: **HU-004**.
+
+
+## Avance HU-004 — correcciones de código, 29/11/2026
+
+Los dos puntos de Confirmado / por corregir están implementados y marcados.
+Migraciones de stock por ID y origen por componente aplicadas en Supabase;
+conservados colores y selección múltiple. flutter analyze --no-pub sin observaciones.
+P004-1, P004-2 y P004-3 permanecen pendientes: no se ejecutaron pedidos de prueba
+ni se atribuye aceptación funcional al resultado del análisis estático.

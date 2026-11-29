@@ -46,6 +46,8 @@ class ProductoPreparado {
 class SelectorProductosMultiple extends StatefulWidget {
   final TemaArea tema;
   final Future<List<ProductoParaSeleccion>> Function(String) buscar;
+  final Future<List<ProductoParaSeleccion>> Function(String, int)? buscarPagina;
+  final int tamanoPagina;
   final ValueChanged<List<ProductoPreparado>> onGuardar;
   final Set<String> idsYaSeleccionados;
   final bool limitarPorStock, iniciarEnInsumos;
@@ -54,6 +56,8 @@ class SelectorProductosMultiple extends StatefulWidget {
     super.key,
     required this.tema,
     required this.buscar,
+    this.buscarPagina,
+    this.tamanoPagina = 100,
     required this.onGuardar,
     this.idsYaSeleccionados = const {},
     this.limitarPorStock = false,
@@ -72,6 +76,8 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
   int _revision = 0;
   List<ProductoParaSeleccion> _catalogo = [];
   bool _cargando = true, _soloStock = false;
+  bool _hayMas = false, _cargandoMas = false;
+  String? _errorPagina;
   late bool _insumos;
   String? _error;
 
@@ -106,10 +112,16 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
       _error = null;
     });
     try {
-      final datos = await widget.buscar(_busqueda.text);
+      final datos = widget.buscarPagina == null
+          ? await widget.buscar(_busqueda.text)
+          : await widget.buscarPagina!(_busqueda.text, 0);
       if (!mounted || revision != _revision) return;
       setState(() {
         _catalogo = datos;
+        _hayMas =
+            widget.buscarPagina != null && datos.length == widget.tamanoPagina;
+        _cargandoMas = false;
+        _errorPagina = null;
         _cargando = false;
       });
     } catch (_) {
@@ -117,6 +129,36 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
       setState(() {
         _error = 'No se pudo cargar el catálogo. Reintenta la búsqueda.';
         _cargando = false;
+      });
+    }
+  }
+
+  Future<void> _cargarMas() async {
+    if (_cargando || _cargandoMas || !_hayMas || widget.buscarPagina == null) {
+      return;
+    }
+    final revision = _revision;
+    setState(() {
+      _cargandoMas = true;
+      _errorPagina = null;
+    });
+    try {
+      final datos = await widget.buscarPagina!(
+        _busqueda.text,
+        _catalogo.length,
+      );
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _catalogo = [..._catalogo, ...datos];
+        _hayMas = datos.length == widget.tamanoPagina;
+        _cargandoMas = false;
+      });
+    } catch (_) {
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _cargandoMas = false;
+        _errorPagina =
+            'No se pudo cargar la siguiente página. Puedes reintentar.';
       });
     }
   }
@@ -464,6 +506,27 @@ class _SelectorProductosMultipleState extends State<SelectorProductosMultiple> {
                       SliverList.builder(
                         itemCount: visibles.length,
                         itemBuilder: (_, i) => _opcion(visibles[i]),
+                      ),
+                    if (!_cargando && _error == null && _hayMas)
+                      SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            if (_errorPagina != null) Text(_errorPagina!),
+                            OutlinedButton.icon(
+                              onPressed: _cargandoMas ? null : _cargarMas,
+                              icon: _cargandoMas
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.expand_more_rounded),
+                              label: const Text('Cargar más productos'),
+                            ),
+                          ],
+                        ),
                       ),
                   ],
                 ),

@@ -631,6 +631,7 @@ class FichaRegistradaItem {
   final String? observacionItem;
   final String categoriaItem;
   final bool origenKit;
+  final String? kitOrigenId;
   final double? precioKairosAplicado;
   final double? porcentajeDescuentoAplicado;
   final double? precioUnitarioAplicado;
@@ -652,6 +653,7 @@ class FichaRegistradaItem {
     this.observacionItem,
     required this.categoriaItem,
     required this.origenKit,
+    this.kitOrigenId,
     this.precioKairosAplicado,
     this.porcentajeDescuentoAplicado,
     this.precioUnitarioAplicado,
@@ -698,6 +700,7 @@ class FichaRegistradaItem {
       categoriaItem: (map['categoria_item'] as String? ?? 'MEDICAMENTO')
           .toUpperCase(),
       origenKit: map['origen_kit'] as bool? ?? false,
+      kitOrigenId: map['kit_origen_id'] as String?,
       precioKairosAplicado: (map['precio_kairos_aplicado'] as num?)?.toDouble(),
       porcentajeDescuentoAplicado:
           (map['porcentaje_descuento_aplicado'] as num?)?.toDouble(),

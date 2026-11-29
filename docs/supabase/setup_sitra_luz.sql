@@ -7758,3 +7758,220 @@ $migration$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
+
+
+-- migracion_hu004_stock_por_producto_2026_11_29.sql
+-- HU-004: consulta por identidad y paginación del catálogo antes de consultar stock.
+-- Misma definición vigente de stock utilizable: excluye vencidos, inactivos y tránsito.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.stock_ficha_productos_hu004(p_ids uuid[])
+RETURNS TABLE(id uuid,nombre text,principio_activo text,presentacion text,laboratorio text,
+  unidad text,categoria text,precio_kairos numeric,activo boolean,
+  farmacia_disponible bigint,almacen_disponible bigint,en_transito bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $func$
+BEGIN
+  IF public.sitra_rol_actual() IS NULL THEN
+    RAISE EXCEPTION 'Inicia sesión con un perfil activo.' USING ERRCODE='42501';
+  END IF;
+  IF p_ids IS NULL OR cardinality(p_ids)>500 THEN
+    RAISE EXCEPTION 'Consulta entre cero y 500 productos por identidad.' USING ERRCODE='22023';
+  END IF;
+  RETURN QUERY
+  WITH mov AS (
+    SELECT d.lote_id,
+      COALESCE(sum(CASE WHEN p.despacho_en_transito
+        THEN d.cantidad-d.cantidad_recibida-d.cantidad_devuelta ELSE 0 END),0)::BIGINT nuevo,
+      COALESCE(sum(CASE WHEN NOT p.despacho_en_transito
+        THEN d.cantidad-d.cantidad_devuelta ELSE 0 END),0)::BIGINT legado
+    FROM public.pedido_abastecimiento_despachos d
+    JOIN public.pedidos_abastecimiento_items i ON i.id=d.item_id
+    JOIN public.pedidos_abastecimiento p ON p.id=i.pedido_id
+    WHERE p.estado='LISTO' AND NOT p.confirmado_farmacia GROUP BY d.lote_id
+  ), saldos AS (
+    SELECT s.lote_id,
+      COALESCE(sum(s.cantidad) FILTER(WHERE s.area_codigo='ALMACEN'),0)::BIGINT almacen,
+      COALESCE(sum(s.cantidad) FILTER(WHERE s.area_codigo='FARMACIA'),0)::BIGINT farmacia
+    FROM public.inventario_stock s WHERE s.area_codigo IN ('ALMACEN','FARMACIA') GROUP BY s.lote_id
+  ), por_producto AS (
+    SELECT l.medicamento_id,
+      COALESCE(sum(CASE WHEN l.activo AND l.fecha_vencimiento>CURRENT_DATE THEN COALESCE(s.almacen,0) ELSE 0 END),0)::BIGINT ad,
+      COALESCE(sum(CASE WHEN l.activo AND l.fecha_vencimiento>CURRENT_DATE
+        THEN GREATEST(COALESCE(s.farmacia,0)-COALESCE(mv.legado,0),0) ELSE 0 END),0)::BIGINT fd,
+      COALESCE(sum(COALESCE(mv.nuevo,0)+COALESCE(mv.legado,0)),0)::BIGINT tr,
+      COALESCE(sum(COALESCE(s.almacen,0)),0)::BIGINT af,
+      COALESCE(sum(GREATEST(COALESCE(s.farmacia,0)-COALESCE(mv.legado,0),0)),0)::BIGINT ff,
+      COALESCE(bool_or(COALESCE(mv.legado,0)>COALESCE(s.farmacia,0)),false) conciliar
+    FROM public.lotes l LEFT JOIN saldos s ON s.lote_id=l.id LEFT JOIN mov mv ON mv.lote_id=l.id
+    WHERE l.medicamento_id = ANY(p_ids)
+    GROUP BY l.medicamento_id
+  )
+  SELECT m.id,m.nombre_comercial,m.principio_activo,m.presentacion,m.laboratorio,
+    m.unidad_presentacion,m.categoria,m.precio_kairos,m.activo,
+    CASE WHEN m.activo THEN COALESCE(pp.fd,0) ELSE 0 END,
+    CASE WHEN m.activo THEN COALESCE(pp.ad,0) ELSE 0 END,COALESCE(pp.tr,0)
+  FROM public.medicamentos m LEFT JOIN por_producto pp ON pp.medicamento_id=m.id
+  WHERE m.id=ANY(p_ids) ORDER BY lower(m.nombre_comercial),m.id;
+END;
+$func$;
+REVOKE ALL ON FUNCTION public.stock_ficha_productos_hu004(uuid[]) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.stock_ficha_productos_hu004(uuid[]) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.catalogo_stock_ficha_hu004(
+  p_busqueda text DEFAULT '',p_desde integer DEFAULT 0,p_limite integer DEFAULT 100)
+RETURNS TABLE(id uuid,nombre text,principio_activo text,presentacion text,laboratorio text,
+  unidad text,categoria text,precio_kairos numeric,activo boolean,
+  farmacia_disponible bigint,almacen_disponible bigint,en_transito bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $func$
+DECLARE v_ids uuid[];
+BEGIN
+  IF public.sitra_rol_actual() IS NULL THEN
+    RAISE EXCEPTION 'Inicia sesión con un perfil activo.' USING ERRCODE='42501';
+  END IF;
+  IF p_desde IS NULL OR p_desde<0 OR p_limite IS NULL OR p_limite<1 OR p_limite>500 THEN
+    RAISE EXCEPTION 'Paginación inválida.' USING ERRCODE='22023';
+  END IF;
+  SELECT COALESCE(array_agg(p.id),'{}'::uuid[]) INTO v_ids FROM (
+    SELECT m.id FROM public.medicamentos m
+    WHERE m.activo AND (COALESCE(btrim(p_busqueda),'')=''
+      OR m.nombre_comercial ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.principio_activo ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.presentacion ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.laboratorio ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.gtin ILIKE '%'||btrim(p_busqueda)||'%')
+    ORDER BY lower(m.nombre_comercial),m.id OFFSET p_desde LIMIT p_limite
+  ) p;
+  RETURN QUERY SELECT s.* FROM public.stock_ficha_productos_hu004(v_ids) s
+    ORDER BY lower(s.nombre),s.id;
+END;
+$func$;
+
+DO $patch$
+DECLARE
+  v_firma regprocedure:='public.registrar_ficha_hu003(uuid,uuid,jsonb)'::regprocedure;
+  v_def text;
+  v_antes text := $old$    FROM public.consultar_stock_ubicaciones('', 0, 500) s
+    WHERE s.medicamento_id = v_med_id;$old$;
+  v_despues text := $new$    FROM public.stock_ficha_productos_hu004(ARRAY[v_med_id]) s
+    WHERE s.id = v_med_id;$new$;
+BEGIN
+  SELECT replace(pg_get_functiondef(v_firma),E'\r','') INTO v_def;
+  v_antes:=replace(v_antes,chr(13),'');
+  v_despues:=replace(v_despues,chr(13),'');
+  IF position(v_antes in v_def)>0 THEN EXECUTE replace(v_def,v_antes,v_despues);
+  ELSIF position(v_despues in v_def)=0 THEN
+    RAISE EXCEPTION 'Registro HU-003 no reconocido: revisar el bloque de stock antes de migrar.';
+  END IF;
+END;
+$patch$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- migracion_hu004_origen_kit_por_item_2026_11_29.sql
+-- HU-004: procedencia por componente autorizada en servidor; no mueve stock.
+BEGIN;
+ALTER TABLE public.dispensacion_items ADD COLUMN IF NOT EXISTS kit_origen_id uuid
+  REFERENCES public.kits(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS dispensacion_items_kit_origen_idx
+  ON public.dispensacion_items(kit_origen_id) WHERE kit_origen_id IS NOT NULL;
+COMMENT ON COLUMN public.dispensacion_items.kit_origen_id IS
+  'Plantilla origen validada del componente; independiente de su sección y cantidad editable.';
+
+CREATE OR REPLACE FUNCTION public.validar_origen_item_ficha_hu004(
+  p_item jsonb,p_medicamento uuid,p_area text,p_ficha uuid,p_kit_cabecera uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $func$
+DECLARE v_origen uuid; v_kit public.kits%ROWTYPE;
+BEGIN
+  IF NOT public.puede_registrar_ficha_area(p_area) THEN
+    RAISE EXCEPTION 'No tienes permiso para registrar productos en esta área.' USING ERRCODE='42501';
+  END IF;
+  v_origen:=NULLIF(p_item->>'kit_origen_id','')::uuid;
+  IF NOT COALESCE((p_item->>'origen_kit')::boolean,false) THEN
+    IF v_origen IS NOT NULL THEN
+      RAISE EXCEPTION 'Un producto individual no puede declarar un kit de origen.' USING ERRCODE='22023';
+    END IF;
+    RETURN NULL;
+  END IF;
+  v_origen:=COALESCE(v_origen,p_kit_cabecera);
+  IF v_origen IS NULL THEN
+    RAISE EXCEPTION 'El producto marcado como kit no identifica una plantilla válida.' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_kit FROM public.kits WHERE id=v_origen FOR SHARE;
+  IF NOT FOUND OR v_kit.area_destino<>p_area THEN
+    RAISE EXCEPTION 'El kit de origen no pertenece al área solicitante.' USING ERRCODE='22023';
+  END IF;
+  -- Una copia ya acreditada conserva su origen al cambiar/inactivar la plantilla.
+  IF p_ficha IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.dispensacion_items i JOIN public.dispensaciones d ON d.id=i.dispensacion_id
+    WHERE d.id=p_ficha AND d.area_origen=p_area AND d.estado='SOLICITADO'
+      AND i.medicamento_id=p_medicamento AND i.origen_kit
+      AND (i.kit_origen_id=v_origen OR (i.kit_origen_id IS NULL AND d.kit_id=v_origen
+        AND EXISTS(SELECT 1 FROM public.kit_items ki WHERE ki.kit_id=v_origen AND ki.medicamento_id=p_medicamento)))
+  ) THEN RETURN v_origen; END IF;
+  IF NOT v_kit.activo THEN
+    RAISE EXCEPTION 'El kit de origen está inactivo para incorporar nuevos productos.' USING ERRCODE='22023';
+  END IF;
+  PERFORM ki.id FROM public.kit_items ki
+    WHERE ki.kit_id=v_origen AND ki.medicamento_id=p_medicamento FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El producto no pertenece al kit de origen declarado.' USING ERRCODE='22023';
+  END IF;
+  RETURN v_origen;
+END;
+$func$;
+REVOKE ALL ON FUNCTION public.validar_origen_item_ficha_hu004(jsonb,uuid,text,uuid,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.validar_origen_item_ficha_hu004(jsonb,uuid,text,uuid,uuid) TO authenticated;
+
+DO $patch$
+DECLARE v_def text; v_firma regprocedure;
+  v_marca text:=$old$    v_origen_kit := COALESCE((v_item->>'origen_kit')::BOOLEAN, false);$old$;
+  v_reemplazo text:=$new$    v_kit_origen_id := public.validar_origen_item_ficha_hu004(v_item,v_med_id,v_area.codigo,p_id,v_kit_id);
+    v_origen_kit := v_kit_origen_id IS NOT NULL;
+    v_items_validados := v_items_validados || jsonb_build_array(v_item ||
+      jsonb_build_object('kit_origen_id',v_kit_origen_id,'origen_kit',v_origen_kit));$new$;
+  v_pos integer;
+BEGIN
+  v_firma:='public.registrar_ficha_hu003(uuid,uuid,jsonb)'::regprocedure;
+  SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+  v_marca:=replace(v_marca,chr(13),''); v_reemplazo:=replace(v_reemplazo,chr(13),'');
+  IF position('v_items_validados JSONB' in v_def)=0 THEN
+    IF position(v_marca in v_def)=0 OR position('  -- Persistencia de cabecera (INSERT o UPDATE)' in v_def)=0 THEN
+      RAISE EXCEPTION 'Registro HU-003 no reconocido: revisar contrato antes de migrar.';
+    END IF;
+    v_def:=replace(v_def,'  v_origen_kit BOOLEAN;',E'  v_origen_kit BOOLEAN;\n  v_kit_origen_id UUID;\n  v_items_validados JSONB := ''[]''::jsonb;');
+    v_pos:=position(v_marca in v_def);
+    v_def:=overlay(v_def placing v_reemplazo from v_pos for length(v_marca));
+    v_def:=replace(v_def,v_marca,E'    v_kit_origen_id := NULLIF(v_item->>''kit_origen_id'','''')::uuid;\n    v_origen_kit := v_kit_origen_id IS NOT NULL;');
+    v_def:=replace(v_def,'  -- Persistencia de cabecera (INSERT o UPDATE)',E'  v_items := v_items_validados;\n  p_datos := jsonb_set(p_datos,''{items}'',v_items);\n\n  -- Persistencia de cabecera (INSERT o UPDATE)');
+    v_def:=replace(v_def,E'      origen_kit,\n      precio_kairos_aplicado,',E'      origen_kit,\n      kit_origen_id,\n      precio_kairos_aplicado,');
+    v_def:=replace(v_def,E'      v_origen_kit,\n      v_med.precio_kairos,',E'      v_origen_kit,\n      v_kit_origen_id,\n      v_med.precio_kairos,');
+    IF position(E'      kit_origen_id,\n' in v_def)=0 THEN RAISE EXCEPTION 'No se pudo ampliar la persistencia por ítem.'; END IF;
+    EXECUTE v_def;
+  END IF;
+  FOR v_firma IN SELECT oid::regprocedure FROM pg_proc
+    WHERE pronamespace='public'::regnamespace AND proname IN
+      ('obtener_detalle_ficha_hu007','listar_fichas_hu006','listar_fichas_recientes_hu003') LOOP
+    SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+    IF position('''kit_origen_id''' in v_def)=0 THEN
+      IF position('''origen_kit'', di.origen_kit,' in v_def)>0 THEN
+        EXECUTE replace(v_def,'''origen_kit'', di.origen_kit,',E'''origen_kit'', di.origen_kit,\n          ''kit_origen_id'', di.kit_origen_id,');
+      ELSIF position('to_jsonb(i)' in v_def)=0 THEN
+        RAISE EXCEPTION 'Revisar respuesta de % para conservar procedencia por producto.',v_firma;
+      END IF;
+    END IF;
+  END LOOP;
+  v_firma:='public.administrar_kit_hu018(text,uuid,jsonb)'::regprocedure;
+  SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+  IF position('kit_origen_id=p_id' in v_def)=0 THEN
+    v_def:=replace(v_def,
+      'IF EXISTS(SELECT 1 FROM public.dispensaciones WHERE kit_id=p_id) THEN',
+      'IF EXISTS(SELECT 1 FROM public.dispensaciones WHERE kit_id=p_id) OR EXISTS(SELECT 1 FROM public.dispensacion_items WHERE kit_origen_id=p_id) THEN');
+    IF position('kit_origen_id=p_id' in v_def)=0 THEN
+      RAISE EXCEPTION 'Revisar protección de borrado del kit antes de migrar.';
+    END IF;
+    EXECUTE v_def;
+  END IF;
+END;
+$patch$;
+NOTIFY pgrst,'reload schema';
+COMMIT;

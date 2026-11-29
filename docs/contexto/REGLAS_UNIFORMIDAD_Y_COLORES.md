@@ -526,3 +526,12 @@ quedan con icono Material grande como fondo tenue del color de la tarjeta
 Esta corrección sustituye el icono junto al título. Se conserva el tamaño de letra y
 adaptación al ancho, sin emojis. Esta preferencia sustituye la decisión previa
 de omitir el chip de Farmacia para evitar repetición. No cambia inventario.
+
+
+HU-004, 29/11: en Nueva ficha, el modal busca por servidor en todo el catálogo,
+con páginas de 100 y Cargar más, conservando selección de ambas pestañas.
+Mover solo cambia sección; no modifica identidad, cantidad ni kit de origen.
+Cada componente de ficha conserva su fuente validada por el servidor; los
+individuales requieren stock de Farmacia. Aplicar otra plantilla conservando
+productos mantiene sus orígenes; cambiar el área elimina la acreditación de
+kits del área anterior, conservando productos como individuales.

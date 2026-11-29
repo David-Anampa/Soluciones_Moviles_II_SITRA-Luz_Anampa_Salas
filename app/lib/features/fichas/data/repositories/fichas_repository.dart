@@ -82,6 +82,32 @@ class FichasRepository {
         .toList(growable: false);
   }
 
+  /// Consulta por identidad sin depender de la página visible del catálogo.
+  Future<List<MedicamentoStockFicha>> consultarStockProductos(
+    Iterable<String> ids,
+  ) async {
+    final productos = ids.toSet().toList();
+    final resultado = <MedicamentoStockFicha>[];
+    for (var desde = 0; desde < productos.length; desde += 200) {
+      final fin = (desde + 200).clamp(0, productos.length);
+      final datos = await _supabase.rpc(
+        'stock_ficha_productos_hu004',
+        params: {'p_ids': productos.sublist(desde, fin)},
+      );
+      if (datos is! List) {
+        throw Exception(
+          'No se pudo consultar el stock de los productos seleccionados.',
+        );
+      }
+      resultado.addAll(
+        datos.whereType<Map>().map(
+          (m) => MedicamentoStockFicha.fromMap(Map<String, dynamic>.from(m)),
+        ),
+      );
+    }
+    return resultado;
+  }
+
   /// Lista las fichas recientes del área para seguimiento y edición en estado SOLICITADO (RF-003).
   Future<List<FichaRegistrada>> listarFichasRecientes({
     String? area,

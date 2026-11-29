@@ -12,6 +12,7 @@ class FichaItemBorrador {
   final int farmaciaDisponible;
   final double? precioKairos;
   final bool origenKit;
+  final String? kitOrigenId;
   final bool activo;
 
   const FichaItemBorrador({
@@ -25,6 +26,7 @@ class FichaItemBorrador {
     required this.farmaciaDisponible,
     this.precioKairos,
     this.origenKit = false,
+    this.kitOrigenId,
     this.activo = true,
   });
 
@@ -37,6 +39,9 @@ class FichaItemBorrador {
     String? categoriaItem,
     int? farmaciaDisponible,
     bool? origenKit,
+    bool? activo,
+    String? kitOrigenId,
+    bool limpiarOrigenKit = false,
   }) {
     return FichaItemBorrador(
       medicamentoId: medicamentoId,
@@ -49,7 +54,8 @@ class FichaItemBorrador {
       farmaciaDisponible: farmaciaDisponible ?? this.farmaciaDisponible,
       precioKairos: precioKairos,
       origenKit: origenKit ?? this.origenKit,
-      activo: activo,
+      kitOrigenId: limpiarOrigenKit ? null : (kitOrigenId ?? this.kitOrigenId),
+      activo: activo ?? this.activo,
     );
   }
 
@@ -58,6 +64,7 @@ class FichaItemBorrador {
         'cantidad': cantidad,
         'categoria_item': categoriaItem,
         'origen_kit': origenKit,
+        if (kitOrigenId != null) 'kit_origen_id': kitOrigenId,
       };
 }
 
@@ -180,6 +187,7 @@ class FichaBorrador {
                   stockFarmaciaPorMed[i.medicamentoId] ?? i.cantidadSolicitada,
               precioKairos: i.precioKairosAplicado,
               origenKit: i.origenKit,
+              kitOrigenId: i.kitOrigenId,
             ),
           )
           .toList(growable: false),
@@ -211,6 +219,7 @@ class FichaBorrador {
         farmaciaDisponible: kItem.farmaciaDisponible,
         precioKairos: kItem.precioKairos,
         origenKit: true,
+        kitOrigenId: kit.id,
         activo: kItem.activo,
       );
     }

@@ -181,6 +181,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       final resultados = await Future.wait([
         _repository.obtenerContexto(),
         _repository.buscarCatalogoConStock(limite: 300),
+        _repository.consultarStockProductos(
+          _borrador.items.map((i) => i.medicamentoId),
+        ),
       ]);
       final ctx = resultados[0] as ContextoRegistroFicha;
       final stock = resultados[1] as List<MedicamentoStockFicha>;
@@ -221,6 +224,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         _contexto = ctx;
         _procedencias = List.of(ctx.procedencias);
         _catalogoStock = stock;
+        _actualizarStockBorrador(resultados[2] as List<MedicamentoStockFicha>);
         if (_borrador.id == null && _borrador.items.isEmpty) {
           _borrador = FichaBorrador(
             tipoFicha: tipoFichaInicial,
@@ -293,6 +297,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         limpiarReceptorId: nuevoReceptor == null,
         recibidoPor: nuevoReceptor?.nombre ?? '',
         limpiarKit: _borrador.kitId != null,
+        items: _borrador.items
+            .map((i) => i.copyWith(origenKit: false, limpiarOrigenKit: true))
+            .toList(),
       );
     });
   }
@@ -312,18 +319,10 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   }
 
   Future<void> _abrirSelectorItem(String categoriaInicial) async {
-    try {
-      final fresco = await _repository.buscarCatalogoConStock(limite: 300);
-      if (mounted) {
-        setState(() => _catalogoStock = fresco);
-      }
-    } catch (_) {}
-    if (!mounted) return;
-
     final nuevosItems = await showDialog<List<FichaItemBorrador>>(
       context: context,
       builder: (_) => SelectorItemFichaDialog(
-        catalogo: _catalogoStock,
+        repository: _repository,
         categoriaInicial: categoriaInicial,
         idsYaSeleccionados: _borrador.items.map((i) => i.medicamentoId).toSet(),
         tema: _temaActual,
@@ -420,9 +419,50 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     });
   }
 
+  void _actualizarStockBorrador(List<MedicamentoStockFicha> actuales) {
+    final porId = {for (final m in actuales) m.id: m};
+    _catalogoStock = {
+      for (final m in _catalogoStock) m.id: m,
+      ...porId,
+    }.values.toList();
+    _borrador = _borrador.copyWith(
+      items: _borrador.items
+          .map(
+            (i) => i.copyWith(
+              farmaciaDisponible:
+                  porId[i.medicamentoId]?.farmaciaDisponible ?? 0,
+              activo: porId[i.medicamentoId]?.activo ?? false,
+            ),
+          )
+          .toList(),
+    );
+  }
+
   Future<void> _guardarFicha() async {
     if (_guardando || _guardandoProcedencia) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    if (_borrador.items.isNotEmpty) {
+      setState(() => _guardando = true);
+      try {
+        final actuales = await _repository.consultarStockProductos(
+          _borrador.items.map((i) => i.medicamentoId),
+        );
+        if (!mounted) return;
+        setState(() {
+          _actualizarStockBorrador(actuales);
+          _guardando = false;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _guardando = false);
+        MensajesApp.mostrar(
+          context,
+          'No se pudo actualizar el stock. El pedido no se envió. ${FichasRepository.mensajeError(e)}',
+          tipo: TipoMensaje.error,
+        );
+        return;
+      }
+    }
     final sincronizado = _borrador.copyWith(
       pacienteNombre: _pacienteCtrl.text,
       procedenciaDetalle: _procedenciaDetalleCtrl.text,
