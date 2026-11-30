@@ -6,6 +6,7 @@ class OpcionMultiple extends StatelessWidget {
   final String? titulo;
   final Widget? tituloWidget, subtitulo;
   final bool compacta;
+  final Color? color;
   final bool seleccionada;
   final ValueChanged<bool?>? onChanged;
   const OpcionMultiple({
@@ -14,13 +15,18 @@ class OpcionMultiple extends StatelessWidget {
     this.tituloWidget,
     this.subtitulo,
     this.compacta = false,
+    this.color,
     required this.seleccionada,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: TemaPedidos.aplicar(context, TemaPedidos.rolActual(context)),
+    data: TemaPedidos.aplicar(
+      context,
+      TemaPedidos.rolActual(context),
+      colorPrincipal: color,
+    ),
     child: Builder(builder: _contenido),
   );
 

@@ -1001,8 +1001,7 @@ class _TarjetaFichaItem extends StatelessWidget {
     final etiquetaAccion = switch ((rolUsuario, ficha.estado)) {
       ('FARMACIA' || 'ADMINISTRADOR', 'SOLICITADO') => 'Revisar pedido',
       ('FARMACIA' || 'ADMINISTRADOR', 'EN_PREPARACION') => 'Continuar despacho',
-      ('FARMACIA' || 'ADMINISTRADOR' || 'ENFERMERIA', 'LISTO_PARA_RECOJO') =>
-        'Confirmar entrega',
+      ('ENFERMERIA', 'LISTO_PARA_RECOJO') => 'Confirmar recepción',
       _ => 'Ver detalle e historial',
     };
 

@@ -511,6 +511,8 @@ class EventoHistorialFicha {
         return 'Cantidades de despacho actualizadas';
       case 'FICHA_LISTA_PARA_RECOJO':
         return 'Lista para recojo';
+      case 'SALIDA_FARMACIA_PREPARACION':
+        return 'Unidades separadas en Farmacia (FEFO)';
       case 'CONSUMO_FICHA_AREA':
         return 'Descuento por lote (FEFO)';
       case 'FICHA_ENTREGADA':
@@ -862,43 +864,34 @@ class FichaRegistrada {
   bool puedeIniciarPreparacion(String rol) =>
       estado == 'SOLICITADO' && (rol == 'FARMACIA' || rol == 'ADMINISTRADOR');
 
+  bool get tieneStockPreparado =>
+      items.any((i) => i.lotesDespachados.isNotEmpty);
+
   bool puedeEditarDespacho(String rol) =>
-      (estado == 'SOLICITADO' ||
-          estado == 'EN_PREPARACION' ||
-          estado == 'LISTO_PARA_RECOJO') &&
+      (estado == 'EN_PREPARACION' ||
+          (estado == 'LISTO_PARA_RECOJO' && !tieneStockPreparado)) &&
       (rol == 'FARMACIA' || rol == 'ADMINISTRADOR');
 
-  bool puedeMarcarListoRecojo(String rol) =>
-      (estado == 'SOLICITADO' || estado == 'EN_PREPARACION') &&
-      (rol == 'FARMACIA' || rol == 'ADMINISTRADOR');
+  bool puedeMarcarListoRecojo(String rol) => puedeEditarDespacho(rol);
 
   bool puedeConfirmarEntrega({
     required String rol,
     List<String> areasUsuario = const [],
-  }) {
-    if (estado == 'LISTO_PARA_RECOJO') {
-      if (rol == 'FARMACIA' || rol == 'ADMINISTRADOR') return true;
-      if (rol == 'ENFERMERIA') {
-        return areasUsuario.isEmpty || areasUsuario.contains(areaOrigen);
-      }
-    }
-    if (estado == 'EN_PREPARACION' &&
-        (rol == 'FARMACIA' || rol == 'ADMINISTRADOR')) {
-      return true;
-    }
-    return false;
-  }
+  }) =>
+      estado == 'LISTO_PARA_RECOJO' &&
+      tieneStockPreparado &&
+      rol == 'ENFERMERIA' &&
+      areasUsuario.contains(areaOrigen);
 
   bool puedeAnular({
     required String rol,
     List<String> areasUsuario = const [],
   }) {
-    if (estado == 'CANCELADO') return false;
+    if (estado == 'ENTREGADO' || estado == 'CANCELADO') return false;
     if (rol == 'FARMACIA' || rol == 'ADMINISTRADOR') return true;
-    if (rol == 'ENFERMERIA' && estado == 'SOLICITADO') {
-      return areasUsuario.isEmpty || areasUsuario.contains(areaOrigen);
-    }
-    return false;
+    return rol == 'ENFERMERIA' &&
+        estado == 'SOLICITADO' &&
+        areasUsuario.contains(areaOrigen);
   }
 
   factory FichaRegistrada.fromMap(Map<String, dynamic> map) {

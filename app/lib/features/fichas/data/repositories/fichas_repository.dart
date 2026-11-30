@@ -197,7 +197,7 @@ class FichasRepository {
   }
 
   /// Ejecuta de manera transaccional e idempotente una acción de atención sobre la ficha
-  /// (`INICIAR_PREPARACION`, `GUARDAR_PREPARACION`, `MARCAR_LISTO_RECOJO`, `CONFIRMAR_ENTREGA`, `ANULAR_FICHA`)
+  /// (`INICIAR_PREPARACION`, `MARCAR_LISTO_RECOJO`, `CONFIRMAR_ENTREGA`, `ANULAR_FICHA`)
   /// para HU-008, HU-009, HU-010 y HU-011.
   Future<FichaRegistrada> procesarFicha({
     required String operacionId,
@@ -208,13 +208,15 @@ class FichasRepository {
     String? motivo,
     String? receptorId,
     String? recibidoPor,
+    bool confirmarExistencia = false,
   }) async {
     final respuesta = await _supabase.rpc(
-      'procesar_ficha_dispensacion_hu008_hu011',
+      'procesar_atencion_ficha_hu008',
       params: {
         'p_operacion_id': operacionId,
         'p_ficha_id': fichaId,
         'p_accion': accion,
+        'p_confirmar_existencia': confirmarExistencia,
         'p_items': items.map((i) => i.toMap()).toList(growable: false),
         'p_notas': (notas != null && notas.trim().isNotEmpty)
             ? notas.trim()

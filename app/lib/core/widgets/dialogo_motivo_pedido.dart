@@ -1,3 +1,4 @@
+import 'opcion_multiple.dart';
 import 'package:flutter/material.dart';
 import 'diseno_adaptable.dart';
 import 'menu_modulos.dart';
@@ -5,6 +6,7 @@ import 'menu_modulos.dart';
 /// El diálogo posee el controlador hasta desmontarse, incluida su animación de salida.
 class DialogoMotivoPedido extends StatefulWidget {
   final String titulo, mensaje, accion;
+  final String? confirmacionObligatoria;
   final Color color;
   final List<String> opciones;
   final String? Function(String) validar;
@@ -19,6 +21,7 @@ class DialogoMotivoPedido extends StatefulWidget {
     required this.color,
     required this.validar,
     this.opciones = const [],
+    this.confirmacionObligatoria,
     this.ejecutar,
   });
   @override
@@ -30,6 +33,7 @@ class _DialogoMotivoPedidoState extends State<DialogoMotivoPedido> {
   late String _motivo;
   String? _error;
   bool _guardando = false;
+  bool _confirmado = false;
   @override
   void initState() {
     super.initState();
@@ -47,6 +51,13 @@ class _DialogoMotivoPedidoState extends State<DialogoMotivoPedido> {
     final motivo = widget.opciones.isEmpty || _motivo == 'Otro motivo'
         ? _detalle.text.trim()
         : _motivo;
+    if (widget.confirmacionObligatoria != null && !_confirmado) {
+      setState(
+        () => _error =
+            'Confirma primero la existencia física de todos los productos.',
+      );
+      return;
+    }
     final error = widget.validar(motivo);
     if (error != null) {
       setState(() => _error = error);
@@ -159,6 +170,21 @@ class _DialogoMotivoPedidoState extends State<DialogoMotivoPedido> {
                     ),
                   ),
                 ),
+              if (widget.confirmacionObligatoria != null) ...[
+                const SizedBox(height: 12),
+                OpcionMultiple(
+                  titulo: widget.confirmacionObligatoria,
+                  color: widget.color,
+                  compacta: true,
+                  seleccionada: _confirmado,
+                  onChanged: _guardando
+                      ? null
+                      : (v) => setState(() {
+                          _confirmado = v ?? false;
+                          _error = null;
+                        }),
+                ),
+              ],
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
