@@ -3,8 +3,10 @@
 Fecha base: **22/11/2026**. Actualización: **30/11/2026**.
 Estado vigente: **HU-003/HU-004/HU-005 cerradas; HU-014/HU-015 aprobadas por
 el usuario en celular el 30/11/2026, además de la evidencia de consola**.
-**HU-006/HU-007: correcciones implementadas y verificadas por consola el
-30/11/2026; migración aplicada. Falta aceptación manual del usuario.**
+**HU-006: aprobada manualmente por el usuario el 30/11/2026.
+HU-007: el usuario confirma que el flujo pasó, con observación visual de color
+en Enfermería. Corregida en código; falta revisar ese ajuste y la nueva
+ampliación de filtros de fecha en el emulador.**
 Ver [resultados HU-006/HU-007](VALIDACION_HU006_HU007_2026_11_30.md).
 
 **Cómo leer las casillas:** en «Pruebas de consola ejecutadas», [x] significa que
@@ -142,8 +144,8 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
 | 6 | 005 | Aprobada, 29/11/2026 | Sin pendiente de cierre en esta revisión |
 | 6 | 014 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
 | 6 | 015 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
-| 7 | 006 | Corregida; consola aprobada, 30/11/2026 | Aceptación manual del listado/entrada desde aviso (P006-1) |
-| 7 | 007 | Corregida; consola aprobada, 30/11/2026 | Aceptación manual de lectura desde los roles (P007-1); dependencias HU-008/010 |
+| 7 | 006 | Aprobada manualmente, 30/11/2026 | Ampliación posterior: comprobar calendario/rango de fechas |
+| 7 | 007 | Flujo aprobado por usuario; observación visual corregida | Comprobar color del área en detalle de Enfermería; dependencias HU-008/010 |
 | 7 | 008 | Parcial | Estado real/auditoría, notificación y dos confirmaciones distintas |
 | 7 | 009 | Implementada con corrección compartida pendiente | Cantidades reales y coherencia de auditoría de preparación |
 | 7 | 010 | Parcial | Receptor válido y cierre conforme a recepción del área |
@@ -624,7 +626,7 @@ Implementación: [consulta paginada y permisos](../supabase/migracion_hu006_hu00
 
 **Por probar:**
 
-- [ ] P006-1: **Ejecuta:** Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza.
+- [x] P006-1: **Aprobada manualmente por el usuario, 30/11/2026. Ejecuta:** Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza.
   **Recibe / consulta:** Farmacia lee la solicitud del área; Jefatura puede consultarla.
   **Partida:** Ficha SOLICITADO identificada por número y área; no preparar ni entregar para probar solo la consulta. Verificar entrada desde aviso, filtros y restablecimiento.
   **Comprobar:** ficha creada en área aparece en Farmacia después de actualizar; buscar por su número y probar cada filtro/restablecimiento.
@@ -671,7 +673,7 @@ Implementación: [consulta paginada y permisos](../supabase/migracion_hu006_hu00
 
 **Por probar:**
 
-- [ ] P007-1: **Ejecuta:** Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha.
+- [x] P007-1: **Flujo aprobado por el usuario, 30/11/2026; observación visual de color registrada debajo. Ejecuta:** Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha.
   **Recibe / consulta:** Los tres comparan datos; Jefatura solo consulta.
   **Partida:** Ficha de prueba ya guardada, con número/área conocidos. Verificar campos e historial sin cambiar estado durante la comparación.
   **Comprobar:** misma ficha desde área, Farmacia y Jefatura: encabezado, médico, seguro, solicitante, fechas y cantidades coinciden; Jefatura no opera estados.
@@ -680,8 +682,22 @@ Implementación: [consulta paginada y permisos](../supabase/migracion_hu006_hu00
   **Partida:** Una ficha reciente y otra antigua con eventos conocidos. Fallo de RPC solo en entorno controlado; no borrar funciones del servidor compartido para provocar el error.
   **Comprobar:** recorrer su historial y comparar cada estado/evento con la cabecera, incluyendo una ficha antigua; fallo de RPC no aparece como historial vacío normal.
 
-**Aceptación manual pendiente:** P006-1 y P007-1 conservan su casilla abierta.
-No hace falta repetir en el celular las pruebas masivas, de RLS o de fallo de RPC.
+**Actualización manual del 30/11:** el usuario aprobó HU-006 y confirmó que todo
+lo demás de HU-007 pasó. Señaló el detalle celeste en Enfermería; se retira esa
+excepción para respetar el color del área solicitante. Jefatura conserva nombre
+de bienvenida a 20 px y ahora dispone de todo el ancho.
+
+**Ampliación solicitada posteriormente:** Fecha de inicio/fin por calendario
+estilizado en Buscar pedidos, compartido por Farmacia, Enfermería y Jefatura.
+Filtro automático por creación, días completos de Perú, rango conservado al
+paginar; permite un solo extremo y se limpia con Limpiar filtros. Migración
+incremental `migracion_hu006_filtro_fechas_2026_11_30.sql`, sin campos ni datos
+nuevos en las tablas. No reabre las pruebas de lectura ya aprobadas.
+
+- [ ] Revisión breve del usuario: detalle del área roja desde Enfermería,
+  bienvenida de Jefatura y calendario/rango de fechas en Buscar pedidos.
+
+No hace falta repetir las pruebas masivas, de permisos o de fallo de RPC.
 Ver [evidencia y pasos restantes](VALIDACION_HU006_HU007_2026_11_30.md).
 
 **Dependencias:** corregir auditoría HU-008/009 y definir las acciones HU-010/011.

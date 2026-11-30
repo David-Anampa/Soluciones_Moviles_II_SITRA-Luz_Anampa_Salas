@@ -629,3 +629,25 @@ inventados: métricas de SITRA-Luz desde el despliegue y enlace al panel de Goog
 Guardar fotos en galería hereda el color del tema del módulo abierto, incluida
 su iconografía. Apagado por defecto; antes de las acciones dentro del mismo box
 blanco. Su forma reutiliza el interruptor compartido, sin colores propios fijos.
+
+
+## Detalle de pedido y filtros de fecha — 30/11/2026
+
+Corrección explícita del usuario tras probar HU-007: el detalle del pedido
+usa el color persistido del área que solicita, incluso al entrar como
+Enfermería/Técnico (Neonatología roja, por ejemplo). Sustituye la excepción
+anterior que forzaba celeste dentro del detalle. Fondo suave, encabezados,
+iconos y acciones siguen esa área; no cambia permisos. Los menús, listados,
+Nueva ficha y kits siguen tomando la paleta del módulo/rol abierto.
+
+El nombre de bienvenida de Jefatura mantiene 20 px, como Farmacia y Enfermería,
+con el icono junto al subtítulo y el nombre debajo a todo el ancho, sin encoger
+la letra. Mantener azul de Jefatura.
+
+Buscar pedidos comparte Fecha de inicio y Fecha de fin con calendario en
+español y tonos del módulo, selección automática y limpieza individual o
+Limpiar filtros. Corresponden a creación del pedido; ambos días inclusivos en
+America/Lima. Permitir un solo extremo. Impedir rangos invertidos en el calendario
+y validarlos también en servidor. Conservar el rango al paginar y al cambiar
+otros filtros. Los contadores de estado siguen resumiendo el área autorizada,
+independientemente de filtros/página.

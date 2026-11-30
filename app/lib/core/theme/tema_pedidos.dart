@@ -51,12 +51,14 @@ class TemaPedidos {
     BuildContext context,
     String rol, {
     ThemeData? base,
+    Color? colorPrincipal,
   }) {
     final theme = base ?? Theme.of(context);
-    final administrativo = rol.toUpperCase() == 'ADMINISTRADOR';
-    final color = administrativo
-        ? PaletaAdministracion.principal
-        : colorRol(rol);
+    final administrativo =
+        rol.toUpperCase() == 'ADMINISTRADOR' && colorPrincipal == null;
+    final color =
+        colorPrincipal ??
+        (administrativo ? PaletaAdministracion.principal : colorRol(rol));
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );

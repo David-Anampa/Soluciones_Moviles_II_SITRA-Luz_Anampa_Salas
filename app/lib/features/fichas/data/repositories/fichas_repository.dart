@@ -136,13 +136,17 @@ class FichasRepository {
         .toList(growable: false);
   }
 
+  static String? _fechaCalendario(DateTime? fecha) => fecha == null
+      ? null
+      : '${fecha.year.toString().padLeft(4, '0')}-${fecha.month.toString().padLeft(2, '0')}-${fecha.day.toString().padLeft(2, '0')}';
+
   Future<PaginaFichas> consultarPaginaFichas({
     FiltrosListadoFichas filtros = const FiltrosListadoFichas(),
     int desde = 0,
     int limite = 40,
   }) async {
     final respuesta = await _supabase.rpc(
-      'consultar_fichas_hu006',
+      'consultar_fichas_por_fecha_hu006',
       params: {
         'p_area': filtros.area == 'TODAS' ? null : filtros.area,
         'p_estado': filtros.estado == 'TODOS' ? null : filtros.estado,
@@ -154,6 +158,8 @@ class FichasRepository {
             : filtros.busqueda.trim(),
         'p_desde': desde,
         'p_limite': limite,
+        'p_fecha_inicio': _fechaCalendario(filtros.fechaInicio),
+        'p_fecha_fin': _fechaCalendario(filtros.fechaFin),
       },
     );
     if (respuesta is! Map ||

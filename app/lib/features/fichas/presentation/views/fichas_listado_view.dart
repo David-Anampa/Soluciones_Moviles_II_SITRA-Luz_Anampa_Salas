@@ -1,3 +1,4 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
@@ -198,6 +199,99 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         ? _contexto!.areas.first.codigo
         : 'TODAS';
     _aplicarFiltros(FiltrosListadoFichas(area: areaInicial));
+  }
+
+  String _fechaFiltro(DateTime? fecha) => fecha == null
+      ? 'Seleccionar fecha'
+      : '${fecha.day.toString().padLeft(2, '0')}/${fecha.month.toString().padLeft(2, '0')}/${fecha.year}';
+
+  Future<void> _seleccionarFecha({required bool inicio}) async {
+    final actual = inicio ? _filtros.fechaInicio : _filtros.fechaFin;
+    final primera = inicio
+        ? DateTime(1900)
+        : (_filtros.fechaInicio ?? DateTime(1900));
+    final ultima = inicio
+        ? (_filtros.fechaFin ?? DateTime(2100, 12, 31))
+        : DateTime(2100, 12, 31);
+    final hoy = DateUtils.dateOnly(DateTime.now());
+    final inicial =
+        actual ??
+        (hoy.isBefore(primera)
+            ? primera
+            : hoy.isAfter(ultima)
+            ? ultima
+            : hoy);
+    final fecha = await showDatePicker(
+      context: context,
+      initialDate: inicial,
+      firstDate: primera,
+      lastDate: ultima,
+      helpText: inicio
+          ? 'Fecha de inicio del pedido'
+          : 'Fecha de fin del pedido',
+      cancelText: 'Cancelar',
+      confirmText: 'Seleccionar',
+      builder: (ctx, child) => Localizations.override(
+        context: ctx,
+        locale: const Locale('es'),
+        delegates: GlobalMaterialLocalizations.delegates,
+        child: Theme(
+          data: TemaPedidos.aplicar(context, TemaPedidos.rolActual(context)),
+          child: child!,
+        ),
+      ),
+    );
+    if (fecha == null || !mounted) return;
+    await _aplicarFiltros(
+      inicio
+          ? _filtros.copyWith(fechaInicio: fecha)
+          : _filtros.copyWith(fechaFin: fecha),
+    );
+  }
+
+  Widget _campoFecha({required bool inicio}) {
+    final fecha = inicio ? _filtros.fechaInicio : _filtros.fechaFin;
+    final color = TemaPedidos.colorRol(TemaPedidos.rolActual(context));
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: ValueKey(inicio ? 'filtro-fecha-inicio' : 'filtro-fecha-fin'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: _contexto == null
+            ? null
+            : () => _seleccionarFecha(inicio: inicio),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: inicio ? 'Fecha de inicio' : 'Fecha de fin',
+            prefixIcon: const Icon(Icons.calendar_month_outlined),
+            filled: true,
+            fillColor: color.withValues(alpha: .07),
+            enabled: _contexto != null,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: color.withValues(alpha: .22)),
+            ),
+            suffixIcon: fecha == null
+                ? const Icon(Icons.expand_more_rounded)
+                : IconButton(
+                    tooltip: inicio
+                        ? 'Quitar fecha de inicio'
+                        : 'Quitar fecha de fin',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => _aplicarFiltros(
+                      inicio
+                          ? _filtros.copyWith(limpiarFechaInicio: true)
+                          : _filtros.copyWith(limpiarFechaFin: true),
+                    ),
+                  ),
+          ),
+          child: Text(
+            _fechaFiltro(fecha),
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _actualizarListado() =>
@@ -754,6 +848,14 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                       ),
                     ),
                   ),
+                  for (final inicio in [true, false])
+                    SizedBox(
+                      width: ancho,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 82),
+                        child: _campoFecha(inicio: inicio),
+                      ),
+                    ),
                 ],
               );
             },

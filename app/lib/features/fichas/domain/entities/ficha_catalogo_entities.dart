@@ -1040,6 +1040,7 @@ class FiltrosListadoFichas {
   final String prioridad; // TODAS | NORMAL | URGENTE
   final String turno; // TODOS | DIA | TARDE | NOCHE
   final String busqueda;
+  final DateTime? fechaInicio, fechaFin;
 
   const FiltrosListadoFichas({
     this.area = 'TODAS',
@@ -1048,6 +1049,8 @@ class FiltrosListadoFichas {
     this.prioridad = 'TODAS',
     this.turno = 'TODOS',
     this.busqueda = '',
+    this.fechaInicio,
+    this.fechaFin,
   });
 
   bool get tieneFiltrosActivos =>
@@ -1056,7 +1059,9 @@ class FiltrosListadoFichas {
       tipoFicha != 'TODOS' ||
       prioridad != 'TODAS' ||
       turno != 'TODOS' ||
-      busqueda.trim().isNotEmpty;
+      busqueda.trim().isNotEmpty ||
+      fechaInicio != null ||
+      fechaFin != null;
 
   FiltrosListadoFichas copyWith({
     String? area,
@@ -1065,6 +1070,10 @@ class FiltrosListadoFichas {
     String? prioridad,
     String? turno,
     String? busqueda,
+    DateTime? fechaInicio,
+    DateTime? fechaFin,
+    bool limpiarFechaInicio = false,
+    bool limpiarFechaFin = false,
   }) {
     return FiltrosListadoFichas(
       area: area ?? this.area,
@@ -1073,6 +1082,8 @@ class FiltrosListadoFichas {
       prioridad: prioridad ?? this.prioridad,
       turno: turno ?? this.turno,
       busqueda: busqueda ?? this.busqueda,
+      fechaInicio: limpiarFechaInicio ? null : fechaInicio ?? this.fechaInicio,
+      fechaFin: limpiarFechaFin ? null : fechaFin ?? this.fechaFin,
     );
   }
 }

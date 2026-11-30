@@ -31,6 +31,9 @@ formularios, filtros, modales y vistas compartidas.
 - Enfermería/Técnico usa celeste (`AppColors.enfermeriaColor`, #0277BD), no
   rojo ni lavanda; aplicar también a fichas y kits compartidos, conservando
   colores semánticos y permisos. Ver `TemaArea.enfermeria`.
+- Excepción acordada para el detalle de un pedido: usar el color del área
+  solicitante en todos los roles, incluidos Enfermería y Jefatura. Los menús,
+  listados, filtros y el formulario Nueva ficha conservan el color de su módulo.
 - Cerrar sesión y eliminar: modales/acción principal del color del módulo
   abierto, Cancelar en pastel; conservar advertencias, confirmaciones y permisos.
 - Mantener espacio suficiente, texto legible y desplazamiento en celulares.

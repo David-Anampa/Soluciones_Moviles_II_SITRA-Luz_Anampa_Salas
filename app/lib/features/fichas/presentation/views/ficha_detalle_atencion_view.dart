@@ -75,12 +75,15 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
       .toList(growable: false);
 
   TemaArea get _temaFicha {
-    if (TemaPedidos.rolActual(context) == 'ENFERMERIA') {
-      return TemaArea.enfermeria;
-    }
     final color = _ficha?.areaTemaColor ?? 'AZUL';
     return TemaArea.desde(color);
   }
+
+  ThemeData get _temaDetalle => TemaPedidos.aplicar(
+    context,
+    _rolUsuario,
+    colorPrincipal: _temaFicha.principal,
+  );
 
   void _aplicarFichaCargada(FichaRegistrada ficha) {
     _ficha = ficha;
@@ -327,123 +330,124 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     final resultado = await showDialog<Map<String, String?>>(
       context: context,
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return AlertDialog(
-              title: const Row(
-                children: [
-                  Icon(
-                    Icons.assignment_turned_in_rounded,
-                    color: Color(0xFF1B5E20),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Confirmar entrega y descuento FEFO',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+        return Theme(
+          data: _temaDetalle,
+          child: StatefulBuilder(
+            builder: (ctx, setModalState) {
+              return AlertDialog(
+                title: const Row(
+                  children: [
+                    Icon(
+                      Icons.assignment_turned_in_rounded,
+                      color: Color(0xFF1B5E20),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Confirmar entrega y descuento FEFO',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
+                    ),
+                  ],
+                ),
+                content: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MensajesApp.nota(
+                          'Al confirmar la entrega de ${ficha.numeroFicha}, se descontarán de forma única y atómica $totalADescontar unidad(es) del stock de FARMACIA empezando por los lotes con vencimiento más próximo (FEFO).',
+                          tipo: TipoMensaje.informacion,
+                        ),
+                        const SizedBox(height: 14),
+                        SelectorCatalogo(
+                          value: receptorIdSel,
+                          decoration: const InputDecoration(
+                            labelText: 'Personal receptor del área *',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: receptoresArea
+                              .map(
+                                (r) => DropdownMenuItem(
+                                  value: r.id,
+                                  child: Text(
+                                    '${r.nombre} (${r.cargo})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) =>
+                              setModalState(() => receptorIdSel = val),
+                        ),
+                        if (receptoresArea.isEmpty)
+                          MensajesApp.nota(
+                            'No hay personal receptor activo asignado a esta área. Actualiza la ficha después de corregir la asignación.',
+                            tipo: TipoMensaje.advertencia,
+                          ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: obsEntregaCtrl,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Observación de entrega / conformidad',
+                            hintText:
+                                'Opcional: conformidad de recojo en ventanilla o piso',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Cancelar'),
+                  ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _temaFicha.principal,
+                    ),
+                    onPressed: () {
+                      final nombreReceptor = receptoresArea
+                          .where((r) => r.id == receptorIdSel)
+                          .firstOrNull
+                          ?.nombre;
+                      final errRec = FichaValidadores.validarReceptor(
+                        receptorId: receptorIdSel,
+                        recibidoPor: nombreReceptor,
+                      );
+                      if (errRec != null) {
+                        MensajesApp.mostrar(
+                          ctx,
+                          errRec,
+                          tipo: TipoMensaje.advertencia,
+                        );
+                        return;
+                      }
+                      Navigator.of(ctx).pop({
+                        'receptor_id': receptorIdSel,
+                        'recibido_por': nombreReceptor,
+                        'notas': obsEntregaCtrl.text.trim(),
+                      });
+                    },
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    label: Text(
+                      _rolUsuario == 'ENFERMERIA'
+                          ? 'Confirmar recepción'
+                          : 'Confirmar entrega',
                     ),
                   ),
                 ],
-              ),
-              content: SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MensajesApp.nota(
-                        'Al confirmar la entrega de ${ficha.numeroFicha}, se descontarán de forma única y atómica $totalADescontar unidad(es) del stock de FARMACIA empezando por los lotes con vencimiento más próximo (FEFO).',
-                        tipo: TipoMensaje.informacion,
-                      ),
-                      const SizedBox(height: 14),
-                      SelectorCatalogo(
-                        value: receptorIdSel,
-                        decoration: const InputDecoration(
-                          labelText: 'Personal receptor del área *',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: receptoresArea
-                            .map(
-                              (r) => DropdownMenuItem(
-                                value: r.id,
-                                child: Text(
-                                  '${r.nombre} (${r.cargo})',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (val) =>
-                            setModalState(() => receptorIdSel = val),
-                      ),
-                      if (receptoresArea.isEmpty)
-                        MensajesApp.nota(
-                          'No hay personal receptor activo asignado a esta área. Actualiza la ficha después de corregir la asignación.',
-                          tipo: TipoMensaje.advertencia,
-                        ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: obsEntregaCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Observación de entrega / conformidad',
-                          hintText:
-                              'Opcional: conformidad de recojo en ventanilla o piso',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancelar'),
-                ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
-                  ),
-                  onPressed: () {
-                    final nombreReceptor = receptoresArea
-                        .where((r) => r.id == receptorIdSel)
-                        .firstOrNull
-                        ?.nombre;
-                    final errRec = FichaValidadores.validarReceptor(
-                      receptorId: receptorIdSel,
-                      recibidoPor: nombreReceptor,
-                    );
-                    if (errRec != null) {
-                      MensajesApp.mostrar(
-                        ctx,
-                        errRec,
-                        tipo: TipoMensaje.advertencia,
-                      );
-                      return;
-                    }
-                    Navigator.of(ctx).pop({
-                      'receptor_id': receptorIdSel,
-                      'recibido_por': nombreReceptor,
-                      'notas': obsEntregaCtrl.text.trim(),
-                    });
-                  },
-                  icon: const Icon(Icons.check_circle_outline_rounded),
-                  label: Text(
-                    _rolUsuario == 'ENFERMERIA'
-                        ? 'Confirmar recepción'
-                        : 'Confirmar entrega',
-                  ),
-                ),
-              ],
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
@@ -519,12 +523,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     final ficha = _ficha;
 
     return Theme(
-      data: TemaPedidos.aplicar(context, _rolUsuario).copyWith(
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-          primary: tema.principal,
-          onPrimary: Colors.white,
-        ),
-      ),
+      data: _temaDetalle,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -1676,7 +1675,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               onPressed: () => showDialog<void>(
                                 context: context,
                                 builder: (dialogContext) => Theme(
-                                  data: Theme.of(context),
+                                  data: _temaDetalle,
                                   child: AlertaAdaptable(
                                     content: ResumenConfirmacionKit(
                                       confirmacion: ConfirmacionKitFicha(
