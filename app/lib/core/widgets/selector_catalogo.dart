@@ -18,6 +18,7 @@ String normalizarEtiquetaCatalogo(String valor) {
 /// Campo controlado: cuatro opciones o menos abren menú, más de cuatro un buscador.
 class SelectorCatalogo extends StatelessWidget {
   final String? value;
+  final bool mostrarBorde;
   final List<DropdownMenuItem<String>>? items;
   final ValueChanged<String?>? onChanged;
   final InputDecoration decoration;
@@ -25,6 +26,7 @@ class SelectorCatalogo extends StatelessWidget {
   const SelectorCatalogo({
     super.key,
     this.value,
+    this.mostrarBorde = false,
     this.items,
     this.onChanged,
     required this.decoration,
@@ -74,20 +76,26 @@ class SelectorCatalogo extends StatelessWidget {
       decoration: decoration.copyWith(
         enabled: activo,
         filled: true,
-        fillColor: activo && seleccion != null
+        fillColor: activo && (seleccion != null || mostrarBorde)
             ? color.withValues(alpha: .07)
             : Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
+          borderSide: mostrarBorde
+              ? BorderSide(color: color.withValues(alpha: .3))
+              : BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
+          borderSide: mostrarBorde
+              ? BorderSide(color: color.withValues(alpha: .3))
+              : BorderSide.none,
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
+          borderSide: mostrarBorde
+              ? BorderSide(color: color.withValues(alpha: .3))
+              : BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),

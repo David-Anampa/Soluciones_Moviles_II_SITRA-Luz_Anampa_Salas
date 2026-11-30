@@ -50,3 +50,29 @@ que tape las acciones. Fallo de copia no elimina la foto ni impide analizarla.
 Seis pruebas dirigidas reejecutadas: incluyen apagado inicial, activación y elección
 conservada en el formulario, navegación y ancho 320. La copia física a MediaStore
 requiere la comprobación Android; no se certifica con un selector simulado.
+
+## Registro: selectores, confirmación y salida — 30/11
+
+- Registro utiliza el tema de Almacén en campos, iconos, botones y confirmación.
+  El componente de guardado en galería hereda el color del tema del módulo; no
+  fija naranja internamente. Comprobado con naranja, verde y celeste.
+- Acción junto a GTIN: sin fotos muestra búsqueda de catálogo; con fotos brillos
+  para extracción IA. Tooltip correspondiente; el escáner conserva su acceso QR.
+- Los selectores del registro muestran marco y pastel también vacíos. Nueva opción
+  `mostrarBorde` en SelectorCatalogo, apagada por defecto en las demás vistas.
+  Presentación indica selección obligatoria y mantiene búsqueda por catálogo.
+- Panel opcional de fotos ocupa todo el ancho; tarjetas en dos columnas flexibles,
+  descripción continua de frente, lote/vencimiento y laboratorio/RS. El guardado
+  público sigue siendo opcional y no duplica imágenes seleccionadas de Galería.
+- Acción breve Registrar medicamento (producto nuevo) / Registrar lote (existente).
+  Modal explica medicamento/lote/costos/vencimiento/cantidad en Almacén y auditoría;
+  Seguir editando o Registrar medicamento/Registrar lote. Sin escrituras previas
+  a la confirmación y sin cambiar la RPC ni reglas de stock.
+- Flecha y Atrás de Android: confirmar salida con Seguir editando / Cancelar registro.
+  Seguir editando conserva datos; cancelar vuelve sin guardar. No se borran las
+  copias públicas de galería. Salida tras guardado exitoso no pregunta otra vez;
+  salida bloqueada durante guardado/análisis para evitar abandonar la operación.
+
+Tres comprobaciones dirigidas externas aprobadas: formulario/confirmación/envío
+único/recarga, flecha/Atrás con conservación o cancelación sin escritura y herencia
+por colores del toggle. `flutter analyze --no-pub` sin observaciones. Sin migración.

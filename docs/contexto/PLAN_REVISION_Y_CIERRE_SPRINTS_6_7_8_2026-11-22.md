@@ -1354,3 +1354,9 @@ Se mantienen pendientes las comprobaciones físicas M1/M2/M3, sin nueva migraci�
   elección conservada al pasar al formulario. Con el interruptor apagado se conserva
   la foto para analizar. Resultado de copia dentro del recuadro, sin tapar botones.
   Seis pruebas dirigidas reejecutadas y aprobadas. Guía M1 actualizada.
+
+- [x] **Revisión visual de Registrar medicamento (30/11):** tema Almacén, toggle
+  heredado del módulo, selectores con marco, fotos al ancho, botón breve y modal
+  descriptivo. Confirmación al salir por flecha/Atrás; éxito de guardado sale sin
+  otro aviso. Formulario real, cancelación/salida y colores probados por consola.
+  [Detalle actualizado](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).

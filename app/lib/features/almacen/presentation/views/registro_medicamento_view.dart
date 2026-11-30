@@ -8,6 +8,7 @@ import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/mensajes_app.dart';
 import '../../data/services/medicamento_ia_service.dart';
@@ -51,6 +52,8 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   String? _medicamentoExistenteId;
   bool _existeEnCatalogo = false;
   bool _analizandoFotoIa = false;
+  bool _permitirSalida = false;
+  bool _confirmandoSalida = false;
   late bool _guardarEnGaleria = widget.guardarEnGaleria;
   bool? _resultadoGuardadoGaleria;
   bool _actualizandoPreciosInternamente = false;
@@ -476,6 +479,37 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     );
   }
 
+  Future<void> _salirDelFormulario([bool? resultado]) async {
+    if (!mounted) return;
+    setState(() => _permitirSalida = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.of(context).pop(resultado);
+  }
+
+  Future<void> _confirmarSalida() async {
+    if (_confirmandoSalida ||
+        _analizandoFotoIa ||
+        context.read<AlmacenViewModel>().isSaving) {
+      return;
+    }
+    _confirmandoSalida = true;
+    try {
+      final cancelar = await MensajesApp.confirmar(
+        context,
+        titulo: '¿Cancelar el registro?',
+        mensaje:
+            'Se descartarán los datos ingresados y las fotos adjuntas de este formulario. Las copias que hayas guardado en galería se conservarán.',
+        cancelar: 'Seguir editando',
+        accion: 'Cancelar registro',
+        colorModulo: AppColors.almacenColor,
+        iconoAccion: Icons.exit_to_app_rounded,
+      );
+      if (cancelar && mounted) await _salirDelFormulario();
+    } finally {
+      _confirmandoSalida = false;
+    }
+  }
+
   /// Modal general obligatorio de verificación antes de guardar en la Base de Datos
   /// (tanto si se llenó por IA, por código de barras o manualmente).
   Future<bool> _mostrarModalConfirmacionAntesDeGuardar() async {
@@ -485,130 +519,139 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     final resultado = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.almacenColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+      builder: (ctx) => Theme(
+        data: TemaPedidos.aplicar(ctx, 'ALMACEN'),
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.almacenColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.assignment_turned_in_rounded,
+                  color: AppColors.almacenColor,
+                  size: 26,
+                ),
               ),
-              child: const Icon(
-                Icons.assignment_turned_in_rounded,
-                color: AppColors.almacenColor,
-                size: 26,
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Confirmar registro',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _existeEnCatalogo
+                        ? 'Se actualizarán los datos del medicamento y se registrará un nuevo lote con su vencimiento, costo y cantidad recibida en Almacén. La operación quedará en auditoría.'
+                        : 'Se registrarán el medicamento y su lote con el vencimiento, costo y cantidad recibida. El stock ingresará a Almacén y la operación quedará en auditoría.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceVariant.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildFilaResumenModal(
+                          'Nombre Estandarizado:',
+                          _nombreController.text.trim(),
+                          destacar: true,
+                        ),
+                        _buildFilaResumenModal(
+                          'Principio Activo:',
+                          _principioActivoController.text.trim(),
+                        ),
+                        _buildFilaResumenModal(
+                          'Presentación:',
+                          '$_presentacion ($abrev) • X ${_cantidadPresentacionController.text.trim()} unid.',
+                        ),
+                        _buildFilaResumenModal(
+                          'Código GTIN:',
+                          _gtinController.text.trim(),
+                        ),
+                        _buildFilaResumenModal(
+                          'Número de Lote:',
+                          _loteController.text.trim(),
+                          destacar: true,
+                        ),
+                        _buildFilaResumenModal(
+                          'Fecha de Vencimiento:',
+                          _fechaVencimientoController.text.trim(),
+                          destacar: true,
+                        ),
+                        _buildFilaResumenModal(
+                          'Registro Sanitario (RS):',
+                          _registroSanitarioController.text.trim().isEmpty
+                              ? 'No especificado'
+                              : _registroSanitarioController.text.trim(),
+                        ),
+                        _buildFilaResumenModal(
+                          'Laboratorio (Siglas):',
+                          _laboratorioController.text.trim().isEmpty
+                              ? 'No especificado'
+                              : _laboratorioController.text.trim(),
+                        ),
+                        const Divider(height: 16),
+                        _buildFilaResumenModal(
+                          'Costo Unitario (Compra):',
+                          'S/ ${_precioCompraController.text.trim()}',
+                        ),
+                        _buildFilaResumenModal(
+                          'Precio Venta (+6%):',
+                          'S/ ${_precioVentaController.text.trim()}',
+                          destacar: true,
+                        ),
+                        _buildFilaResumenModal(
+                          'Cantidad a Ingresar:',
+                          '${_cantidadController.text.trim()} (${_unidadPresentacion.toUpperCase()})',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Revisión Final Antes de Guardar',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          actions: [
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(ctx, false),
+              icon: const Icon(Icons.edit_rounded, size: 18),
+              label: const Text('Seguir editando'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.almacenColor,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.cloud_upload_rounded, size: 18),
+              label: Text(
+                _existeEnCatalogo ? 'Registrar lote' : 'Registrar medicamento',
               ),
             ),
           ],
         ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Confirma que todos los datos del medicamento y su lote estén correctamente ingresados antes de registrarlos en la base de datos:',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildFilaResumenModal(
-                        'Nombre Estandarizado:',
-                        _nombreController.text.trim(),
-                        destacar: true,
-                      ),
-                      _buildFilaResumenModal(
-                        'Principio Activo:',
-                        _principioActivoController.text.trim(),
-                      ),
-                      _buildFilaResumenModal(
-                        'Presentación:',
-                        '$_presentacion ($abrev) • X ${_cantidadPresentacionController.text.trim()} unid.',
-                      ),
-                      _buildFilaResumenModal(
-                        'Código GTIN:',
-                        _gtinController.text.trim(),
-                      ),
-                      _buildFilaResumenModal(
-                        'Número de Lote:',
-                        _loteController.text.trim(),
-                        destacar: true,
-                      ),
-                      _buildFilaResumenModal(
-                        'Fecha de Vencimiento:',
-                        _fechaVencimientoController.text.trim(),
-                        destacar: true,
-                      ),
-                      _buildFilaResumenModal(
-                        'Registro Sanitario (RS):',
-                        _registroSanitarioController.text.trim().isEmpty
-                            ? 'No especificado'
-                            : _registroSanitarioController.text.trim(),
-                      ),
-                      _buildFilaResumenModal(
-                        'Laboratorio (Siglas):',
-                        _laboratorioController.text.trim().isEmpty
-                            ? 'No especificado'
-                            : _laboratorioController.text.trim(),
-                      ),
-                      const Divider(height: 16),
-                      _buildFilaResumenModal(
-                        'Costo Unitario (Compra):',
-                        'S/ ${_precioCompraController.text.trim()}',
-                      ),
-                      _buildFilaResumenModal(
-                        'Precio Venta (+6%):',
-                        'S/ ${_precioVentaController.text.trim()}',
-                        destacar: true,
-                      ),
-                      _buildFilaResumenModal(
-                        'Cantidad a Ingresar:',
-                        '${_cantidadController.text.trim()} (${_unidadPresentacion.toUpperCase()})',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.pop(ctx, false),
-            icon: const Icon(Icons.edit_rounded, size: 18),
-            label: const Text('Corregir datos'),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.almacenColor,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            icon: const Icon(Icons.cloud_upload_rounded, size: 18),
-            label: const Text('Confirmar y Guardar'),
-          ),
-        ],
       ),
     );
     return resultado == true;
@@ -619,36 +662,36 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     String valor, {
     bool destacar = false,
   }) {
+    final titulo = Text(
+      etiqueta,
+      style: const TextStyle(
+        fontSize: 12,
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final dato = Text(
+      valor,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: destacar ? FontWeight.bold : FontWeight.w500,
+        color: destacar ? AppColors.almacenColor : AppColors.textPrimary,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 148,
-            child: Text(
-              etiqueta,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
+      child: MediaQuery.sizeOf(context).width < 600
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [titulo, const SizedBox(height: 3), dato],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 148, child: titulo),
+                Expanded(child: dato),
+              ],
             ),
-          ),
-          Expanded(
-            child: Text(
-              valor,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: destacar ? FontWeight.bold : FontWeight.w500,
-                color: destacar
-                    ? AppColors.almacenColor
-                    : AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -973,7 +1016,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
             : 'Medicamento nuevo y lote inicial ingresados al Almacén exitosamente.',
         tipo: TipoMensaje.exito,
       );
-      Navigator.of(context).pop(true);
+      await _salirDelFormulario(true);
     } else {
       MensajesApp.mostrar(
         context,
@@ -984,7 +1027,18 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: _permitirSalida,
+    onPopInvokedWithResult: (didPop, resultado) {
+      if (!didPop) _confirmarSalida();
+    },
+    child: Theme(
+      data: TemaPedidos.aplicar(context, 'ALMACEN'),
+      child: Builder(builder: _buildContenido),
+    ),
+  );
+
+  Widget _buildContenido(BuildContext context) {
     final vm = context.watch<AlmacenViewModel>();
     final isSaving = vm.isSaving;
 
@@ -1003,7 +1057,12 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
           context,
           base: kToolbarHeight,
         ),
-        title: const Text('Revisión e Ingreso de Medicamento'),
+        title: const Text('Registrar medicamento'),
+        leading: IconButton(
+          tooltip: 'Volver',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: isSaving || _analizandoFotoIa ? null : _confirmarSalida,
+        ),
         backgroundColor: AppColors.almacenColor,
         foregroundColor: Colors.white,
         titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -1057,6 +1116,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                       children: [
                         // Clasificación MEDICAMENTO vs DISPOSITIVO_MEDICO
                         SelectorCatalogo(
+                          mostrarBorde: true,
                           value: _categoria,
                           decoration: const InputDecoration(
                             labelText: 'Categoría en Catálogo *',
@@ -1122,8 +1182,14 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                             ),
                             const SizedBox(width: 4),
                             IconButton.filledTonal(
-                              tooltip:
-                                  'Validar GTIN en Catálogo / Extraer de Fotos con IA',
+                              style: IconButton.styleFrom(
+                                backgroundColor: AppColors.almacenColor
+                                    .withValues(alpha: .12),
+                                foregroundColor: AppColors.almacenColor,
+                              ),
+                              tooltip: _fotosValidas.isEmpty
+                                  ? 'Buscar GTIN en catálogo'
+                                  : 'Analizar fotos con IA',
                               onPressed: _analizandoFotoIa
                                   ? null
                                   : _ejecutarExtraccionIaEnFormulario,
@@ -1135,7 +1201,11 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Icon(Icons.auto_awesome_rounded),
+                                  : Icon(
+                                      _fotosValidas.isEmpty
+                                          ? Icons.manage_search_rounded
+                                          : Icons.auto_awesome_rounded,
+                                    ),
                             ),
                           ],
                         ),
@@ -1146,6 +1216,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                           anchoMinimo: 160,
                           acciones: [
                             SelectorCatalogo(
+                              mostrarBorde: true,
                               value: _presentacion.isEmpty
                                   ? null
                                   : _presentacion,
@@ -1153,8 +1224,10 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                   ? 'Selecciona la presentación'
                                   : null,
                               decoration: InputDecoration(
-                                labelText:
-                                    'Presentación (${EstandarizadorNombreFarmaceutico.abreviarPresentacion(_presentacion)})',
+                                labelText: 'Presentación *',
+                                prefixIcon: const Icon(
+                                  Icons.medication_outlined,
+                                ),
                               ),
                               items: _formasDisponibles
                                   .map(
@@ -1263,6 +1336,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                   : null,
                             ),
                             SelectorCatalogo(
+                              mostrarBorde: true,
                               value: _unidadPresentacion,
                               decoration: const InputDecoration(
                                 labelText: 'Unidad de Dispensación',
@@ -1674,6 +1748,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                               ),
                             ),
                             SelectorCatalogo(
+                              mostrarBorde: true,
                               value: _justificacion,
                               decoration: const InputDecoration(
                                 labelText: 'Justificación',
@@ -1817,10 +1892,10 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                             : const Icon(Icons.fact_check_rounded),
                         label: Text(
                           isSaving
-                              ? 'REGISTRANDO EN SUPABASE...'
+                              ? 'Registrando…'
                               : (_existeEnCatalogo
-                                    ? 'REVISAR Y REGISTRAR NUEVO LOTE'
-                                    : 'REVISAR Y GUARDAR MEDICAMENTO + STOCK'),
+                                    ? 'Registrar lote'
+                                    : 'Registrar medicamento'),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -1840,6 +1915,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   Widget _buildPanelCuatroFotosFormulario() {
     final totalFotos = _fotosValidas.length;
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1868,90 +1944,107 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: List.generate(4, (i) {
-              final path = _fotosCaras[i];
-              final existe = path != null && !kIsWeb && File(path).existsSync();
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => _capturarFotoEnRanura(i, ImageSource.camera),
-                child: Container(
-                  width: 145,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: existe ? AppColors.success : Colors.grey.shade300,
+          const SizedBox(height: 8),
+          const Text(
+            'Adjunta fotos del frente, lote/vencimiento y laboratorio o registro sanitario de la misma caja. Son opcionales para el llenado manual.',
+            style: TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, limites) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(4, (i) {
+                final path = _fotosCaras[i];
+                final existe =
+                    path != null && !kIsWeb && File(path).existsSync();
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _capturarFotoEnRanura(i, ImageSource.camera),
+                  child: Container(
+                    width: (limites.maxWidth - 8) / 2,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: existe
+                            ? AppColors.success
+                            : Colors.grey.shade300,
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    children: [
-                      if (existe)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.file(
-                            File(path),
+                    child: Column(
+                      children: [
+                        if (existe)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.file(
+                              File(path),
+                              height: 60,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        else
+                          Container(
                             height: 60,
                             width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      else
-                        Container(
-                          height: 60,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Icon(
-                            Icons.add_a_photo_outlined,
-                            color: AppColors.almacenColor,
-                          ),
-                        ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _etiquetasCortasFotos[i],
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'Cámara (Guarda en Galería)',
-                            onPressed: () =>
-                                _capturarFotoEnRanura(i, ImageSource.camera),
-                            icon: const Icon(
-                              Icons.camera_alt_rounded,
-                              size: 16,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(
+                              Icons.add_a_photo_outlined,
                               color: AppColors.almacenColor,
                             ),
                           ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'Galería',
-                            onPressed: () =>
-                                _capturarFotoEnRanura(i, ImageSource.gallery),
-                            icon: const Icon(
-                              Icons.photo_library_outlined,
-                              size: 16,
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            _etiquetasCortasFotos[i],
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Tomar foto',
+                              onPressed: () =>
+                                  _capturarFotoEnRanura(i, ImageSource.camera),
+                              icon: const Icon(
+                                Icons.camera_alt_rounded,
+                                size: 16,
+                                color: AppColors.almacenColor,
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Galería',
+                              onPressed: () =>
+                                  _capturarFotoEnRanura(i, ImageSource.gallery),
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 16,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
           const SizedBox(height: 14),
           OpcionGuardadoGaleria(

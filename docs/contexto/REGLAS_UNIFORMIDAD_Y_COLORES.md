@@ -623,3 +623,9 @@ Verde/ámbar/rojo de estado son semánticos. Botones principales rojos/blancos;
 menú de acciones con iconos rojos. Conservar fuentes del tema también en botones.
 No revelar claves. Sin consumo histórico ficticio, saldo restante ni recarga
 inventados: métricas de SITRA-Luz desde el despliegue y enlace al panel de Google.
+
+## Interruptor de fotografías — 30/11/2026
+
+Guardar fotos en galería hereda el color del tema del módulo abierto, incluida
+su iconografía. Apagado por defecto; antes de las acciones dentro del mismo box
+blanco. Su forma reutiliza el interruptor compartido, sin colores propios fijos.
