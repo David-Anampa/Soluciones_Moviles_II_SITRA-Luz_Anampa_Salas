@@ -23,6 +23,9 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
   SupabaseClient get _db => Supabase.instance.client;
   bool _initialized = false;
+  bool _visible = true;
+  RealtimeChannel? _canal;
+  final Set<String> _avisosMostrados = {};
   bool get isInitialized => _initialized;
   bool registered = false;
   int unread = 0;
@@ -56,26 +59,9 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
       if (message.data['usuario_id'] != _userId) return;
       final id = message.data['notification_id'];
       if (id == null || !_uuidPattern.hasMatch(id)) return;
-      revision++;
-      unawaited(refreshUnread());
-      notifyListeners();
-      messengerKey.currentState?.showSnackBar(
-        SnackBar(
-          content: const Row(
-            children: [
-              Icon(Icons.notifications_active_rounded, color: Colors.white),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text('Tienes una nueva notificación de SITRA-Luz.'),
-              ),
-            ],
-          ),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: 'Abrir',
-            onPressed: () => openNotification?.call(id),
-          ),
-        ),
+      _avisoRecibido(
+        id,
+        message.notification?.title ?? 'Nueva notificación de SITRA-Luz',
       );
     });
     FirebaseMessaging.instance.onTokenRefresh.listen((_) {
@@ -121,9 +107,62 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
     return path;
   }
 
+  void _avisoRecibido(String id, String titulo) {
+    if (!_uuidPattern.hasMatch(id)) return;
+    unawaited(refreshUnread());
+    if (!_visible || !_avisosMostrados.add(id)) return;
+    if (_avisosMostrados.length > 200) {
+      _avisosMostrados.remove(_avisosMostrados.first);
+    }
+    revision++;
+    notifyListeners();
+    messengerKey.currentState?.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.notifications_active_rounded, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(child: Text(titulo)),
+          ],
+        ),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Abrir',
+          onPressed: () => openNotification?.call(id),
+        ),
+      ),
+    );
+  }
+
   void bindUser(String? userId) {
     if (userId == _userId) return;
+    if (_canal != null) unawaited(_db.removeChannel(_canal!));
+    _canal = null;
+    _avisosMostrados.clear();
     _userId = userId;
+    if (userId != null) {
+      _canal = _db
+          .channel('avisos-$userId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notificaciones',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'usuario_id',
+              value: userId,
+            ),
+            callback: (payload) {
+              if (_userId == userId) {
+                _avisoRecibido(
+                  payload.newRecord['id'] as String,
+                  payload.newRecord['titulo'] as String,
+                );
+              }
+            },
+          )
+          .subscribe();
+    }
     unread = 0;
     registered = false;
     _testRequest = null;
@@ -254,6 +293,7 @@ class NotificationService extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed && _userId != null) {
       revision++;
       unawaited(refreshUnread());

@@ -14,8 +14,13 @@ import 'diferencias_abastecimiento_view.dart';
 /// Utilizable tanto por Almacén General (HU-030) como por Farmacia Central.
 class SolicitudesAbastecimientoView extends StatefulWidget {
   final bool esModoFarmacia;
+  final String? solicitudId;
 
-  const SolicitudesAbastecimientoView({super.key, this.esModoFarmacia = false});
+  const SolicitudesAbastecimientoView({
+    super.key,
+    this.esModoFarmacia = false,
+    this.solicitudId,
+  });
 
   @override
   State<SolicitudesAbastecimientoView> createState() =>
@@ -24,6 +29,18 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
 
 class _SolicitudesAbastecimientoViewState
     extends State<SolicitudesAbastecimientoView> {
+  String? _solicitudEnfocada;
+  @override
+  void initState() {
+    super.initState();
+    _solicitudEnfocada = widget.solicitudId;
+    if (_solicitudEnfocada != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.read<AlmacenViewModel>().cargarInventario();
+      });
+    }
+  }
+
   Color get _acento =>
       TemaPedidos.colorRol(widget.esModoFarmacia ? 'FARMACIA' : 'ALMACEN');
   static const _rojo = Color(0xFFC62828);
@@ -270,6 +287,7 @@ class _SolicitudesAbastecimientoViewState
     final solicitudes = loaded.solicitudes;
 
     final filtradas = solicitudes.where((s) {
+      if (_solicitudEnfocada != null) return s.id == _solicitudEnfocada;
       if (_filtroEstado == 'PENDIENTES') return s.esPendiente;
       if (_filtroEstado == 'EN CURSO') {
         return s.esEnPreparacion || (s.esListo && !s.confirmadoFarmacia);
@@ -313,6 +331,14 @@ class _SolicitudesAbastecimientoViewState
 
           const SizedBox(height: 16),
 
+          if (_solicitudEnfocada != null) ...[
+            TextButton.icon(
+              onPressed: () => setState(() => _solicitudEnfocada = null),
+              icon: const Icon(Icons.list_alt_rounded),
+              label: const Text('Mostrar todas las solicitudes'),
+            ),
+            const SizedBox(height: 12),
+          ],
           // 2. Lista de Solicitudes
           if (filtradas.isEmpty)
             Container(
@@ -360,7 +386,7 @@ class _SolicitudesAbastecimientoViewState
   }
 
   Widget _buildFilterChip(String valor, String etiqueta, Color color) {
-    final activo = _filtroEstado == valor;
+    final activo = _solicitudEnfocada == null && _filtroEstado == valor;
     return ChoiceChip(
       key: _filtroKeys[valor],
       label: Text(etiqueta),
@@ -378,7 +404,10 @@ class _SolicitudesAbastecimientoViewState
 
   void _seleccionarFiltro(String estado) {
     if (!mounted) return;
-    setState(() => _filtroEstado = estado);
+    setState(() {
+      _filtroEstado = estado;
+      _solicitudEnfocada = null;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final filtroContext = _filtroKeys[estado]?.currentContext;

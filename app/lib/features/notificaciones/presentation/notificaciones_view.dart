@@ -1,3 +1,5 @@
+import '../../fichas/presentation/views/ficha_detalle_atencion_view.dart';
+import '../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +32,7 @@ class _NotificacionesViewState extends State<NotificacionesView> {
   int _revision = 0;
   int _generation = 0;
   static const _columns =
-      'id,titulo,mensaje,origen,creado_en,leido_en,envio_estado';
+      'id,titulo,mensaje,origen,creado_en,leido_en,envio_estado,tipo,destino_tipo,destino_id';
 
   @override
   void initState() {
@@ -116,6 +118,39 @@ class _NotificacionesViewState extends State<NotificacionesView> {
         setState(() => _loading = false);
       }
     }
+  }
+
+  Future<void> _abrirPedido(Map<String, dynamic> aviso) async {
+    final id = aviso['destino_id'] as String?;
+    if (id == null) return;
+    final rol = context.read<AuthViewModel>().currentUser?.rol.dbValue;
+    Widget? destino;
+    if (aviso['destino_tipo'] == 'FICHA' &&
+        [
+          'ADMINISTRADOR',
+          'FARMACIA',
+          'ENFERMERIA',
+          'JEFATURA_FARMACIA',
+        ].contains(rol)) {
+      destino = FichaDetalleAtencionView(fichaId: id);
+    } else if (aviso['destino_tipo'] == 'ABASTECIMIENTO' &&
+        ['ADMINISTRADOR', 'FARMACIA', 'ALMACEN'].contains(rol)) {
+      destino = SolicitudesAbastecimientoView(
+        esModoFarmacia:
+            rol == 'FARMACIA' ||
+            (rol == 'ADMINISTRADOR' && aviso['tipo'] == 'ABASTECIMIENTO_LISTO'),
+        solicitudId: id,
+      );
+    }
+    if (destino == null) {
+      setState(
+        () => _error = 'Tu perfil actual no permite atender este pedido.',
+      );
+      return;
+    }
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => destino!));
   }
 
   Future<void> _run(bool test) async {
@@ -320,6 +355,20 @@ class _NotificacionesViewState extends State<NotificacionesView> {
                               Text(_selected!['mensaje'] as String),
                               const SizedBox(height: 12),
                               Text(_date(_selected!['creado_en'])),
+                              if (_selected!['destino_id'] != null) ...[
+                                const SizedBox(height: 16),
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: color,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => _abrirPedido(_selected!),
+                                  icon: const Icon(
+                                    Icons.assignment_turned_in_outlined,
+                                  ),
+                                  label: const Text('Abrir pedido'),
+                                ),
+                              ],
                             ],
                           ),
                         ),

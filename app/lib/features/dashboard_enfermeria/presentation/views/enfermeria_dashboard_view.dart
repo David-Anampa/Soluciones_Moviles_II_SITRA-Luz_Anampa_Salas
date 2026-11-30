@@ -1,3 +1,4 @@
+import '../../../../core/services/notification_service.dart';
 import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
@@ -31,22 +32,39 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
   int _fichasEntregadas = 0;
   String? _nombreAreaReal;
 
+  int _revisionPush = 0, _revisionConsulta = 0;
+  void _alNuevoAviso() {
+    final revision = NotificationService.instance.revision;
+    if (!mounted || revision == _revisionPush) return;
+    _revisionPush = revision;
+    _cargarMetricasReales();
+  }
+
+  @override
+  void dispose() {
+    NotificationService.instance.removeListener(_alNuevoAviso);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _revisionPush = NotificationService.instance.revision;
+    NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _cargarMetricasReales();
     });
   }
 
   Future<void> _cargarMetricasReales() async {
+    final revision = ++_revisionConsulta;
     try {
       final resultados = await Future.wait([
         _fichasRepo.obtenerContexto(),
         _fichasRepo.buscarCatalogoConStock(limite: 300),
         _fichasRepo.consultarPaginaFichas(limite: 1),
       ]);
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       final ctx = resultados[0] as dynamic;
       final stock = resultados[1] as List;
       final resumen = (resultados[2] as PaginaFichas).resumen;

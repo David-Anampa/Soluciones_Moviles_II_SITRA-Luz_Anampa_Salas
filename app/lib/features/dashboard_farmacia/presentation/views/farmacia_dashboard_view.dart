@@ -1,3 +1,4 @@
+import '../../../../core/services/notification_service.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -29,9 +30,25 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
   int _fichasPendientes = 0;
   int _fichasUrgentes = 0;
 
+  int _revisionPush = 0, _revisionConsulta = 0;
+  void _alNuevoAviso() {
+    final revision = NotificationService.instance.revision;
+    if (!mounted || revision == _revisionPush) return;
+    _revisionPush = revision;
+    _cargarResumenFichas();
+  }
+
+  @override
+  void dispose() {
+    NotificationService.instance.removeListener(_alNuevoAviso);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _revisionPush = NotificationService.instance.revision;
+    NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AlmacenViewModel>().cargarInventario();
       _cargarResumenFichas();
@@ -39,9 +56,10 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
   }
 
   Future<void> _cargarResumenFichas() async {
+    final revision = ++_revisionConsulta;
     try {
       final pagina = await _fichasRepo.consultarPaginaFichas(limite: 1);
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       final resumen = pagina.resumen;
       setState(() {
         _revisionAvisos++;

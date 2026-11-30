@@ -651,3 +651,20 @@ America/Lima. Permitir un solo extremo. Impedir rangos invertidos en el calendar
 y validarlos también en servidor. Conservar el rango al paginar y al cambiar
 otros filtros. Los contadores de estado siguen resumiendo el área autorizada,
 independientemente de filtros/página.
+
+
+## Preparación y recepción — acuerdo del 30/11/2026
+
+Quitar Guardar avance: acción principal evoluciona Iniciar preparación → Marcar
+listo para recojo; después, solo el área dispone de Confirmar recepción.
+Antes de Listo, modal de resumen con solicitado/preparado y motivo de cada
+diferencia. Botón principal del color del área solicitante, secundario pastel.
+Menor o mayor cantidad requiere observación individual, sin superar stock.
+Listo bloquea controles y muestra Preparado por producto (ya no hay contador
+editable que lo duplique). Volver/Recargar avisan cambios aún sin registrar.
+Recepción usa formulario propio adaptable, identidad de quien recibe en lectura,
+observación opcional y confirmación; no presenta descuento nuevo de stock.
+Cancelar Listo muestra unidades a reincorporar, motivo y checkbox uniforme de
+existencia física obligatorio del mismo color del área. Recibido queda sin acciones.
+Los avisos conservan las paletas de sus módulos; Abrir pedido lleva al objeto
+correcto y no realiza acciones. Ver VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md.

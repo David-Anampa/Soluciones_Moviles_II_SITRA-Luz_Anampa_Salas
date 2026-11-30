@@ -1,3 +1,4 @@
+import '../services/notification_service.dart';
 import '../theme/tema_area.dart';
 import '../theme/app_theme.dart';
 import 'menu_modulos.dart';
@@ -54,16 +55,28 @@ class _AvisosPendientesState extends State<AvisosPendientes>
   List<GrupoPendientes> _grupos = [];
   Map<String, Color> _coloresAreas = {};
   int _total = 0;
+  int _revisionPush = 0;
+  bool _recargaPendiente = false;
+  void _alNuevoAviso() {
+    final revision = NotificationService.instance.revision;
+    if (!mounted || revision == _revisionPush) return;
+    _revisionPush = revision;
+    _cargar();
+  }
+
   bool _cargando = false, _error = false, _abriendo = false;
   @override
   void initState() {
     super.initState();
+    _revisionPush = NotificationService.instance.revision;
+    NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addObserver(this);
     _cargar();
   }
 
   @override
   void dispose() {
+    NotificationService.instance.removeListener(_alNuevoAviso);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -83,7 +96,10 @@ class _AvisosPendientesState extends State<AvisosPendientes>
   }
 
   Future<void> _cargar() async {
-    if (_cargando) return;
+    if (_cargando) {
+      _recargaPendiente = true;
+      return;
+    }
     setState(() => _cargando = true);
     try {
       final farmacia = widget.ambito == 'FARMACIA';
@@ -148,7 +164,13 @@ class _AvisosPendientesState extends State<AvisosPendientes>
     } catch (_) {
       if (mounted) setState(() => _error = true);
     } finally {
-      if (mounted) setState(() => _cargando = false);
+      if (mounted) {
+        setState(() => _cargando = false);
+        if (_recargaPendiente) {
+          _recargaPendiente = false;
+          _cargar();
+        }
+      }
     }
   }
 

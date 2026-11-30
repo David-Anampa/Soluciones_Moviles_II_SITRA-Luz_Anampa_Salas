@@ -68,6 +68,15 @@ y secciones visuales también en kits. Mantiene límites de stock y confirmacion
 Ver [alcance y pasos manuales pendientes](UNIFORMIDAD_PRODUCTOS_FICHAS_KITS_2026_11_29.md).
 No acredita aceptación de HU-003/HU-004/HU-005 ni HU-017/HU-018/HU-019.
 
+**HU-008/HU-009, acuerdo posterior del 30/11:** implementado el flujo sin
+Guardar avance; observación obligatoria por cantidad menor o mayor; salida FEFO
+al marcar listo, recepción sin nuevo descuento y cancelación de listo con
+confirmación física/motivo. Avisos operativos de áreas/Farmacia/Almacén conectados.
+Consola aprobada; aceptación manual del flujo nuevo y Android pendiente.
+Ver [evidencia y pasos](VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md).
+Este acuerdo sustituye el descuento al confirmar recepción descrito en la base
+histórica del plan. No altera aprobaciones anteriores ni cierra Sprint 7 completo.
+
 ## 1. Alcance y forma de interpretar este documento
 
 Revisión estática del código y SQL de `Sprint-08`, commit base `40d65bb`.
@@ -146,10 +155,10 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
 | 6 | 015 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
 | 7 | 006 | Aprobada manualmente, 30/11/2026 | Ampliación posterior: comprobar calendario/rango de fechas |
 | 7 | 007 | Flujo aprobado por usuario; observación visual corregida | Comprobar color del área en detalle de Enfermería; dependencias HU-008/010 |
-| 7 | 008 | Parcial | Estado real/auditoría, notificación y dos confirmaciones distintas |
-| 7 | 009 | Implementada con corrección compartida pendiente | Cantidades reales y coherencia de auditoría de preparación |
-| 7 | 010 | Parcial | Receptor válido y cierre conforme a recepción del área |
-| 7 | 011 | No conforme con el último acuerdo | Separar rechazo/cancelación e impedir anular consumo confirmado |
+| 7 | 008 | Flujo nuevo implementado; consola aprobada | Aceptación manual de preparación/listo y avisos Android |
+| 7 | 009 | Cantidades/observaciones corregidas; consola aprobada | Aceptación manual de parcial/exceso y confirmación de Listo |
+| 7 | 010 | Adaptada al descuento en Listo; consola dirigida aprobada | Revisión propia de recepción/roles/costos y aceptación manual |
+| 7 | 011 | Cancelación física y cierre recibido corregidos | Revisar distinción visible de rechazo/cancelación y aceptación propia |
 | 8 | 025 | Primer avance implementado | Lotes, valores históricos, paginación y conciliación |
 | 8 | 026 | Pendiente de desarrollo | Exportación real y aceptación del formato oficial |
 | 8 | 027 | Pendiente de desarrollo | Autorización/destino Drive, subida, reintentos y duplicados |
@@ -174,8 +183,13 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
   eventos diferenciados.
 - Jefatura consulta y supervisa; Almacén no debe obtener acceso clínico global
   por una diferencia entre pantalla y SQL.
-- La consulta de stock no reserva unidades por sí sola. No imponer una reserva
-  nueva como condición de cierre sin acordar su mecanismo y consecuencias.
+- La consulta de stock no reserva unidades por sí sola. **Acuerdo del 30/11:**
+  marcar listo separa/descuenta unidades de Farmacia por FEFO; recibir no vuelve
+  a descontar. Cancelar antes del recojo requiere confirmación física de Farmacia
+  y motivo para reincorporar exactamente esos lotes. No se anula después de recibido.
+- No hay Guardar avance. Cantidades/notas definitivas se registran al marcar
+  listo. Menos o más que lo solicitado requiere observación por producto;
+  nota general no reemplaza ese motivo. Exceso permitido solo dentro del stock.
 
 ## 4. Sprint 6 — revisión por historia
 
@@ -705,142 +719,134 @@ Estas pruebas de lectura no dan por aprobado ese proceso operativo.
 
 ### HU-008 — Estados de preparación y despacho
 
-**Existe:** SOLICITADO → EN_PREPARACION → LISTO_PARA_RECOJO → ENTREGADO,
-RPC con bloqueo por ficha e identificador de operación.
+**Actualizado al acuerdo del 30/11/2026:** Iniciar preparación registra el estado
+sin stock; Marcar listo guarda cantidades/observaciones y descuenta Farmacia
+por FEFO; el área confirma recepción sin volver a descontar.
 
 **Confirmado / por corregir:**
 
-- [ ] Guardar preparación desde LISTO_PARA_RECOJO conserva ese estado en cabecera,
-  pero auditoría escribe EN_PREPARACION. Unificar usando el estado realmente
-  persistido. [SQL estado](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L881),
-  [SQL auditoría](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L920).
-- [ ] Falta conectar los eventos operativos de solicitud/listo. **Actualización
-  27/11:** FCM ya está habilitado y el usuario confirmó recepción del push PRUEBA;
-  hay registro de dispositivos y bandeja. Eso no acredita envío automático de
-  pedidos ni apertura de la ficha correspondiente. Conectar esos eventos sin
-  duplicar avisos; mantener separada lectura de aviso y atención del pedido.
-  [Servicio](../../app/lib/core/services/notification_service.dart#L26).
-- [ ] La idempotencia compara solo `operacion_atencion_id` de la última operación.
-  Probar reintentos antiguos después de otra transición; es un riesgo de cobertura,
-  no prueba de doble descuento. Reforzar con registro de operaciones si falla.
+- [x] Eliminado Guardar avance en interfaz y rechazado en servidor. Las cantidades
+  de un pedido listo quedan bloqueadas. Volver/Recargar advierten cambios locales
+  sin registrar; no hay guardado automático ni persistencia tras cerrar la app.
+- [x] Auditoría de transición usa el estado realmente persistido; conserva
+  cantidades, observaciones y actor. No existe el guardado posterior a Listo que
+  producía el estado histórico erróneo EN_PREPARACION.
+- [x] Idempotencia duradera por identificador, ficha, actor, acción y datos:
+  reintentos antiguos no retroceden ni repiten efectos. Reutilizar un identificador
+  con otro contenido se rechaza. Bloqueos por ficha y lotes en orden común.
+- [x] Avisos operativos persistentes y push conectados: área → Farmacia,
+  Farmacia → área listo, Farmacia → Almacén y Almacén → Farmacia listo.
+  Cola privada por dispositivo, deduplicación, reintentos y recuperación cada minuto.
+  Abrir pedido desde bandeja vuelve a comprobar permisos; no cambia estados.
 
-**Por probar:**
+**Pruebas:**
 
-- [ ] P008-1: **Ejecuta:** Farmacia prepara, marca listo y guarda nuevamente si la UI lo permite.
-  **Recibe / consulta:** Enfermería del área ve el estado; Jefatura compara cabecera e historial.
-  **Partida:** Ficha SOLICITADO enviada por el área. Recorrer EN_PREPARACION y LISTO_PARA_RECOJO; detenerse antes de confirmar consumo. No marcar conforme si historial y cabecera discrepan.
-  **Comprobar:** preparación/listo y guardar nuevamente; cabecera e historial coinciden y los usuarios solo ven las acciones permitidas.
-- [ ] P008-2: **Ejecuta:** Dos operadores con cuentas Farmacia autorizadas, en dispositivos/sesiones separados.
-  **Recibe / consulta:** Enfermería/Jefatura consultan resultado e historial.
-  **Partida:** Misma ficha e identificadores de operaciones anotados; prueba de concurrencia con datos aislados. Conservar un identificador antiguo para comprobar reintento después de otra transición.
-  **Comprobar:** doble toque, reintento tras corte y dos operadores: una transición lógica, sin auditoría duplicada ni retroceso por un reintento antiguo.
-- [ ] P008-3: **Ejecuta:** Enfermería/Técnico envía solicitud; luego Farmacia marca listo.
-  **Recibe / consulta:** Farmacia recibe aviso de solicitud; Enfermería del área recibe aviso de recojo.
-  **Partida:** Ficha y destinatarios identificados, permisos de notificación concedidos. El push PRUEBA ya recibido no acredita eventos operativos: ejecutar estos casos cuando estén conectados.
-  **Comprobar:** solicitud/listo genera el aviso al destinatario y abre la ficha correcta.
+- [ ] P008-1, **usuario, Farmacia → área/Jefatura:** iniciar, ajustar, confirmar
+  Listo; comprobar estado, cantidades, stock e historial. **Consola e interfaz
+  automatizada aprobadas:** inicio sin descuento, salida FEFO al marcar listo,
+  confirmación previa, bloqueo de edición y ausencia de Guardar avance.
+- [x] P008-2, **agente por consola:** dos operadores/sesiones reales con stock 5
+  y pedidos 4+4; uno listo, otro rechazado, saldo 1, sin asignación/stock parcial.
+  Doble petición y reintento antiguo probados sin duplicación. Datos aislados
+  retirados; concurrencia ejecutada antes de habilitar avisos para no enviar
+  solicitudes ficticias al personal. Para repetir, usar una base aislada.
+- [ ] P008-3, **usuario, destinatario conectado:** llegada real, tono/vibración
+  fuera de la app; aviso interno dentro; apertura de la ficha/solicitud correcta,
+  también tras login. **Consola aprobada:** cuatro tipos/destinatarios, bandeja RLS,
+  dos dispositivos, privacidad de tokens, cola/reintentos, Edge privada HTTP 403
+  y validación OAuth/FCM sin emitir una alerta. No sustituye esta prueba Android.
 
-**Definido posteriormente:** aviso interno con la aplicación visible; notificación
-Android con tono breve y vibración corta en segundo plano. Queda conectar y probar
-los destinatarios por evento y área; refrescar una lista no equivale a notificar.
+**Detalle y evidencia:** [flujo y avisos del 30/11](VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md).
 
 ### HU-009 — Cantidades reales y observaciones
 
-**Existe:** 0 ≤ entregado ≤ solicitado, verificación de stock, motivo de entrega
-parcial y datos por ítem; también hay comprobación de motivo en SQL al entregar.
-
-**Por corregir / comprobar:**
-
-- [ ] Aplicar la corrección de auditoría compartida con HU-008.
-- [ ] Revisar notas globales frente al acuerdo de observaciones por ítem: el
-  código admite una nota global como justificación de varios faltantes.
-- [ ] Mantener diferencias solicitado/preparado/entregado sin convertir toda
-  cantidad solicitada o sugerida en consumo real.
-
-**Por probar:**
-
-- [ ] P009-1: **Ejecuta:** Farmacia edita cantidades de preparación.
-  **Recibe / consulta:** Enfermería puede consultar el pedido; Jefatura verifica resultado.
-  **Partida:** Ficha de prueba en EN_PREPARACION, solicitado y stock inicial conocidos. Probar cantidades inválidas sin confirmar entrega; validación SQL mediante petición controlada si hace falta.
-  **Comprobar:** cantidades 0, negativa, superior a solicitada y superior a stock; rechazo consistente entre interfaz y SQL.
-- [ ] P009-2: **Ejecuta:** Enfermería solicita 5; Farmacia prepara 3 y justifica.
-  **Recibe / consulta:** Enfermería revisa lo preparado; Jefatura compara cantidades y motivo.
-  **Partida:** Ficha SOLICITADO con cinco unidades válidamente solicitadas. Pasar a preparación, registrar tres y motivo. La recepción/consumo se verifica después con HU-010; preparar no equivale a recibir.
-  **Comprobar:** solicitar 5 y entregar 3: exige motivo, conserva solicitado=5, entregado=3 y solo esas 3 unidades se consumen después de recepción final.
-
-**Definir:** si la nota global es suficiente o se exige una justificación separada
-en cada línea parcial; no eliminar sin más una opción que el sistema ya admite.
-
-### HU-010 — Confirmar recepción y descontar stock
-
-**Existe:** bloqueo transaccional, FEFO sobre lotes activos/vigentes, desglose por
-lote, datos económicos y eventos de consumo. Rechaza una segunda entrega y una
-ficha que ya tenga detalle de descuento por lote.
+**Actualizado al acuerdo del 30/11/2026:** Farmacia puede preparar menos o más que
+lo solicitado, sin superar su stock vigente. Cada cantidad distinta requiere su
+observación; la nota general es adicional. Este acuerdo sustituye el límite
+antiguo preparado ≤ solicitado y la propuesta temporal de motivo opcional.
 
 **Confirmado / por corregir:**
 
-- [x] Validación central de receptor activo, rol y área reutilizada al entregar
-  mediante la migración del 22/11, ya documentada en HU-003. Falta su aceptación
-  manual P010-3, incluida desactivación posterior a la preparación.
-  [SQL](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L1004).
-- [ ] Farmacia/Admin pueden confirmar desde EN_PREPARACION, sin paso LISTO ni
-  confirmación del área. Alinear con las dos recepciones acordadas. Una recepción
-  delegada necesitaría regla y auditoría explícitas, no una sustitución silenciosa.
-  [SQL](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L946).
-- [ ] Al finalizar, dejar solo consulta y no modificar/anular desde otras acciones.
+- [x] Validación central y Flutter para cantidad no negativa, stock, motivo por
+  diferencia menor/mayor y al menos una unidad total antes de marcar listo.
+  Cero en un producto se admite con motivo si se prepara otro producto.
+- [x] La nota general no sustituye el motivo individual. Se conservan solicitado,
+  preparado y observación en los datos y auditoría, sin sobrescribir lo solicitado.
+- [x] Marcar listo confirma y guarda todo en una sola transacción. Fallo de un
+  ítem/stock revierte cantidades, asignaciones de lote, movimientos y avisos.
+- [x] Recibir no vuelve a mover stock. Cancelar listo con confirmación física
+  reincorpora los mismos lotes; recibido queda cerrado. Dependencias HU-010/011.
 
-**Por probar:**
+**Pruebas:**
 
-- [ ] P010-1: **Ejecuta:** Farmacia deja listo; Enfermería/Técnico receptor autorizado confirma recepción.
-  **Recibe / consulta:** Jefatura consulta consumo y lotes; Farmacia comprueba existencias.
-  **Partida:** Ficha LISTO_PARA_RECOJO, cantidades preparadas y dos lotes activos/vigentes con fechas distintas. Anotar saldos iniciales. El área receptora confirma físicamente, no Farmacia en su lugar.
-  **Comprobar:** dos lotes vigentes con vencimientos diferentes: descuento FEFO, cantidades exactas y responsable/área/ficha/lotes identificados.
-- [ ] P010-2: **Ejecuta:** Receptores autorizados de Enfermería en sesiones separadas; Farmacia prepara previamente ambas fichas.
-  **Recibe / consulta:** Farmacia/Jefatura concilian existencias y movimientos.
-  **Partida:** Dos fichas LISTO_PARA_RECOJO con productos que comparten stock y una repetición de confirmación. Solo entorno/datos aislados; conservar identificadores para detectar doble consumo.
-  **Comprobar:** doble confirmación y dos fichas compitiendo por el mismo stock: sin stock negativo, doble consumo ni transacción parcialmente persistida.
-- [ ] P010-3: **Ejecuta:** Enfermería de otra área intenta confirmar; Administración prepara la desactivación de un receptor de prueba.
-  **Recibe / consulta:** Receptor válido del área confirma después; Farmacia/Jefatura verifican ausencia de descuentos por intentos rechazados.
-  **Partida:** Ficha LISTO_PARA_RECOJO y receptor inicialmente válido, desactivado después de preparar. No desactivar cuentas reales. Una confirmación hecha solo por Farmacia no acredita el criterio acordado.
-  **Comprobar:** usuario de área ajena o receptor desactivado después de preparar: rechazo sin descontar; confirmación válida cierra definitivamente.
-- [ ] P010-4: **Ejecuta:** Cuenta autorizada de Almacén/Administración cambia un precio de catálogo de prueba; Jefatura compara.
-  **Recibe / consulta:** Farmacia/área consultan la ficha histórica.
-  **Partida:** Consumo de prueba ya confirmado y precio/costo anterior anotados. Cambiar precio actual por el flujo autorizado; no editar el movimiento histórico ni asumir margen sin valores identificados.
-  **Comprobar:** precio de catálogo editado después: consumo previo conserva valores históricos; comparar costo por lote y precio aplicado antes de reportar margen.
+- [x] P009-1, **agente por consola:** negativa, todo cero, parcial/exceso sin motivo
+  aunque haya nota general, y exceso del stock de Farmacia rechazados. Almacén,
+  lote vencido e inactivo no cubren el faltante. Flutter valida la misma regla.
+- [ ] P009-2, **usuario, Farmacia y área:** pedir 5, preparar 3 con motivo,
+  confirmar Listo, consultar historial y recibir; comparar el saldo antes de
+  preparar, después de Listo y después de recibir. **Consola aprobada en casos
+  equivalentes:** parcial 3/2 con otro producto a cero justificado, exceso 5/7
+  justificado, costos/lotes/stock exactos y recepción sin descuento adicional.
+  Interfaz automatizada: cantidad mayor, motivo, resumen previo y bloqueo posterior.
 
-**No exigir como requisito nuevo:** reserva durante preparación. Primero comprobar
-la validación final y atomicidad existentes. Acordar reserva solo si el flujo la necesita.
+**Pendiente manual:** legibilidad, teclado y uso real del flujo nuevo. No volver a
+pedir al usuario las pruebas masivas, negativas, de permisos o de concurrencia.
+
+### HU-010 — Confirmar recepción del área
+
+**Acuerdo vigente del 30/11:** el descuento ocurre en HU-008 al marcar listo;
+HU-010 solo registra la recepción física del personal activo/autorizado del área,
+su identidad, fecha y conformidad, sin otro descuento ni ajustes de cantidades.
+
+- [x] Servidor e interfaz bloquean a Farmacia para recibir por el área.
+- [x] Receptor es el usuario que confirma, validado centralmente por rol/área/estado
+  activo; no se permite elegir ni suplantar otro receptor.
+- [x] Solo se recibe desde Listo con lotes asignados. Tras recibir, solo consulta.
+  Reintento de la misma recepción no duplica eventos ni movimientos.
+- [x] Consola dirigida: dos lotes FEFO válidos, exclusión vencido/inactivo,
+  costo promedio del caso, actor real, área ajena rechazada, saldo invariable
+  al recibir y salida de preparación reconocida en Kardex.
+
+**Aceptación y revisión propia pendientes:**
+
+- [ ] P010-1, **Farmacia → Enfermería:** preparar/dejar listo, comprobar la salida
+  FEFO; luego el área recibe y el saldo permanece igual. Comparar historial/lotes.
+- [ ] P010-2: completar su revisión de recepción duplicada y dos pedidos; la
+  competencia por stock ahora se prueba al marcar listo, ya acreditada por consola.
+- [ ] P010-3: revisión propia del receptor desactivado después de preparar. La
+  validación central se conserva; no desactivar cuentas reales para probar.
+- [ ] P010-4: comprobar modificación posterior de precios contra valores históricos.
+  Los lotes/costos de preparación se conservan; no declarar aceptado todo el margen
+  o reporte económico por la prueba de costo promedio de HU-008.
+
+No registrar recepción, cobro o uso clínico por abrir el aviso de recojo.
 
 ### HU-011 — Cancelación y rechazo con justificación
 
-**Existe:** ANULAR_FICHA, motivo obligatorio y eventos auditados; restricciones por estado.
+**Dependencia implementada con HU-008, acuerdo del 30/11:**
 
-**Incumplimientos confirmados:**
+- [x] Recibido/ENTREGADO queda bloqueado para anulación y edición, en UI y SQL.
+- [x] Farmacia puede cancelar Listo antes del recojo con motivo y confirmación
+  expresa de que conserva físicamente todas las unidades. Retorna a los mismos
+  lotes una sola vez; auditoría conserva actor, motivo, cantidades y confirmación.
+- [x] Cancelar antes de Listo no mueve stock. Solicitante solo cancela su propio
+  pedido antes de preparación; Farmacia/Admin atienden la cancelación posterior.
+- [x] Auditoría clasifica `RECHAZO_FARMACIA` cuando Farmacia cancela una solicitud
+  todavía SOLICITADO; no se añadió estado nuevo ni se borró historial.
 
-- [ ] La anulación de ENTREGADO reintegra stock a Farmacia. Bloquearla según el
-  acuerdo de consumo final; revisar datos históricos ya afectados sin modificarlos
-  a ciegas. [SQL](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L1238).
-- [ ] Cancelación del área y rechazo de Farmacia no están separados: hay una
-  acción ANULAR_FICHA y estado CANCELADO. Diferenciar acción, actor, motivo e
-  historial. No imponer un estado RECHAZADO si basta una clasificación auditada,
-  pero la distinción debe ser visible y persistente.
+**Revisión propia pendiente:**
 
-**Por probar:**
+- [ ] P011-1: revisar distinción visible entre rechazo de Farmacia y cancelación
+  del solicitante. La pantalla aún usa Cancelar pedido; no declarar cerrado ese
+  refinamiento por tener la clasificación en auditoría.
+- [ ] P011-2: aceptar el bloqueo del solicitante después de que Farmacia toma el
+  pedido y revisar motivo/actor desde Jefatura.
+- [ ] P011-3: aceptación manual del cierre recibido y de la cancelación física
+  previa al recojo. **Consola aprobada:** sin confirmación física falla; confirmada
+  retorna cantidades exactas; reintento no duplica; recibido rechaza anulación.
 
-- [ ] P011-1: **Ejecuta:** Enfermería solicitante cancela; Farmacia rechaza una segunda ficha.
-  **Recibe / consulta:** Farmacia y el área consultan el resultado; Jefatura revisa actores y motivos.
-  **Partida:** Dos fichas SOLICITADO separadas. Motivo obligatorio en ambas acciones. Si solo existe anulación indiferenciada, registrar defecto; no aceptar una etiqueta cambiada sin evento distinguible.
-  **Comprobar:** cancelar antes de preparación y rechazar desde Farmacia: ambos exigen motivo, se distinguen y no mueven stock.
-- [ ] P011-2: **Ejecuta:** Farmacia toma el pedido; Enfermería solicitante intenta cancelarlo después.
-  **Recibe / consulta:** Farmacia/Jefatura revisan acciones e historial.
-  **Partida:** Ficha EN_PREPARACION. La cancelación del solicitante debe bloquearse según el acuerdo; comprobar opciones de Farmacia sin forzar una entrega.
-  **Comprobar:** solicitante intenta cancelar después de que Farmacia tomó el pedido: bloqueado según la regla; acciones de Farmacia coherentes con el estado.
-- [ ] P011-3: **Ejecuta:** Enfermería/área, Farmacia y Administración comprueban el cierre; petición negativa controlada por terminal.
-  **Recibe / consulta:** Jefatura verifica conservación de consumo e historial.
-  **Partida:** Ficha de prueba ENTREGADO/recepción final, exclusivamente en entorno aislado para la petición directa. Si se ofrece anular/reintegrar, registrar defecto sin ejecutarlo sobre una entrega real. El reintegro actual es una discrepancia conocida, no un comportamiento aceptado.
-  **Comprobar:** ficha recibida: UI sin opciones y petición directa de anulación rechazada; no reingreso ni edición de consumo ni borrado de historial.
-
-**No reabrir el acuerdo:** el pedido recibido queda cerrado. Una devolución física
-excepcional sería una operación independiente, a definir fuera de la anulación común.
+No se implementó devolución desde un área después de recibir. Sería una operación
+independiente, con reglas propias, fuera de la cancelación autorizada aquí.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 
@@ -864,6 +870,10 @@ búsqueda y filtro tipo/lote, consulta 150 ampliable a 500.
 - [ ] Revisar clasificación de eventos de devolución/corrección: hay un ELSE
   AJUSTE y una lista de eventos conocidos; verificar cada flujo real antes de
   sumar entradas/salidas. Despacho y recepción internos no son dos consumos.
+- [ ] Revisar permisos y minimización de datos de la RPC de Kardex: actualmente
+  comprueba sesión activa sin distinguir alcance por rol/área en cada movimiento.
+  La salida nueva de preparación no incorpora nombres de paciente/receptor en
+  sus metadatos; revisar el historial previo y el contrato de consulta al abordar HU-025.
 
 **Por probar:**
 
