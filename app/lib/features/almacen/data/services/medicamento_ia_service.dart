@@ -269,6 +269,36 @@ class MedicamentoIaService {
     );
   }
 
+  /// Prepara revisión manual sin llamar a Gemini, aunque haya fotografías.
+  Future<MedicamentoExtraccionIA> prepararLlenadoManual({
+    required String codigoBruto,
+    List<String> fotosPaths = const [],
+  }) async {
+    final local = construirBorradorLocal(
+      codigoBruto: codigoBruto,
+      fotosCajaPaths: fotosPaths,
+    );
+    try {
+      if (!await verificarConectividadActiva()) return local;
+      final gs1 = Gs1BarcodeParser.parsear(codigoBruto);
+      final catalogo = await buscarPorGtinEnSupabase(gs1);
+      if (catalogo == null) return local;
+      return MedicamentoExtraccionIA.fromStructuredJson(
+        const {},
+        gtinEscaneado: gs1.gtin,
+        gs1: gs1,
+        fotosPaths: fotosPaths,
+        catalogoExistente: catalogo,
+      ).copyWith(
+        extraidoPorIaReal: false,
+        confianza: 'CATALOGO',
+        origenDatos: 'Catálogo Maestro Supabase',
+      );
+    } catch (_) {
+      return local;
+    }
+  }
+
   /// Consulta la lista de laboratorios ya registrados en `public.medicamentos` y `public.lotes`
   /// para que la IA y el homologador seleccionen el mismo laboratorio si ya existe uno parecido.
   Future<List<String>> listarLaboratoriosRegistradosEnBd() async {

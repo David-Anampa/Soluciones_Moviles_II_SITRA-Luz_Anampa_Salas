@@ -1334,3 +1334,15 @@ calendario: se compara con el empaque y se corrige en revisión antes de guardar
 
 Verificación final del **30/11/2026**: pruebas del panel y de acceso/redirector por
 rol aprobadas; tabla de evidencias actualizada y copia de vista previa sincronizada.
+
+## Captura y acciones HU-014 — 30/11/2026
+
+- [x] Botones de captura, análisis y llenado manual uniformados en naranja Almacén.
+  Mínimo una foto como ayuda; analizar habilitado según imágenes y con contador.
+- [x] Llenado manual realmente sin IA, conservando GS1/fotos y consultando catálogo.
+  Procesamiento manual diferenciado del análisis; bloqueo durante captura/análisis.
+- [x] Seis pruebas externas aprobadas: estados/cancelación/quitar/cuatro fotos,
+  manual sin IA, fallo/reintento, navegación exitosa y ancho 320/texto ampliado.
+
+[Flujo y evidencia](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).
+Se mantienen pendientes las comprobaciones físicas M1/M2/M3, sin nueva migración.
