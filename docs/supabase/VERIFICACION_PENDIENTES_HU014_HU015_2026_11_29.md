@@ -1,5 +1,8 @@
 # HU-014/HU-015 — verificación de pendientes, 29/11/2026
 
+> Informe histórico. Los defectos de código aquí descritos ya fueron corregidos;
+> consultar el [cierre vigente](CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md).
+
 Se revisaron las secciones «Por corregir/completar» y las pruebas P014/P015 del
 plan, además de las comprobaciones anteriores de servidor y fotos reales.
 Esta revisión verifica conductas; no desarrolla correcciones ni añade campos al

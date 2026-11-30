@@ -94,8 +94,17 @@ class MedicamentoIaService {
         jsonEncode(cuerpo['respuesta']),
         (cuerpo['estado'] as num).toInt(),
       );
+    } on TimeoutException {
+      throw const MedicamentoIaException(
+        'Se agotó el tiempo de espera del reconocimiento. Conserva tus fotografías y vuelve a intentar.',
+      );
     } on FunctionException catch (e) {
       final detalle = e.details;
+      if (detalle is TimeoutException) {
+        throw const MedicamentoIaException(
+          'Se agotó el tiempo de espera del reconocimiento. Conserva tus fotografías y vuelve a intentar.',
+        );
+      }
       throw MedicamentoIaException(
         detalle is Map && detalle['error'] is String
             ? detalle['error'] as String
@@ -116,7 +125,7 @@ class MedicamentoIaService {
         final bodyMap = jsonDecode(response.body);
         detalle = bodyMap['error']?['message']?.toString() ?? detalle;
       } catch (_) {}
-      throw MedicamentoIaException('Clave API rechazada por Google: $detalle');
+      throw MedicamentoIaException(detalle);
     }
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
@@ -139,7 +148,7 @@ class MedicamentoIaService {
       final lower = shortName.toLowerCase();
 
       // Filtrar solo modelos Gemini multimodales de texto/visión (excluir TTS, generación de imagen/video/audio, embeddings o gemma)
-      if (!lower.startsWith('gemini-')) continue;
+      if (!lower.startsWith('gemini-') || !lower.contains('flash')) continue;
       if (lower.contains('tts') ||
           lower.contains('image') ||
           lower.contains('imagen') ||
@@ -165,8 +174,6 @@ class MedicamentoIaService {
       'gemini-3-flash-preview',
       'gemini-2.0-flash',
       'gemini-2.0-flash-lite',
-      'gemini-2.5-pro',
-      'gemini-pro-latest',
     ];
 
     final ordenados = <String>[];
@@ -247,8 +254,8 @@ class MedicamentoIaService {
       principioActivo: '',
       presentacion: '',
       categoria: 'MEDICAMENTO',
-      unidadPresentacion: 'tableta',
-      cantidadPorPresentacion: 1,
+      unidadPresentacion: 'unidad',
+      cantidadPorPresentacion: 0,
       numeroLote: gs1.numeroLote ?? '',
       fechaVencimiento: gs1.fechaVencimiento,
       fechaFabricacion: gs1.fechaFabricacion,
@@ -384,7 +391,7 @@ class MedicamentoIaService {
       // permitimos avanzar al formulario directamente sin bloquearlo con error.
       if (fotosValidas.isEmpty) {
         return construirBorradorLocal(
-          codigoBruto: codigoEfectivo,
+          codigoBruto: limpioInput,
           avisoAdicional:
               'Modo sin conexión (RNF-011): código GS1/GTIN procesado localmente. Complete los datos del medicamento en el formulario.',
         );

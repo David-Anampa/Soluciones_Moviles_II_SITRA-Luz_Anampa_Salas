@@ -29,67 +29,7 @@ class AlmacenRemoteDataSource {
     required Map<String, dynamic> medicamento,
     required Map<String, dynamic> ingreso,
   }) async {
-    final gtinLimpio = medicamento['gtin']?.toString().trim() ?? '';
-    String? idExistente;
-    if (gtinLimpio.isNotEmpty) {
-      try {
-        final candidatos = <String>{
-          gtinLimpio,
-          if (gtinLimpio.length == 13) '0$gtinLimpio',
-          if (gtinLimpio.length == 14 && gtinLimpio.startsWith('0'))
-            gtinLimpio.substring(1),
-        };
-        final rows = await _supabase
-            .from('medicamentos')
-            .select('id')
-            .inFilter('gtin', candidatos.toList())
-            .limit(1);
-        if (rows.isNotEmpty) {
-          idExistente = rows.first['id']?.toString();
-        }
-      } catch (_) {}
-    }
-
-    Map<String, dynamic> loteResult;
-    if (idExistente != null && idExistente.isNotEmpty) {
-      final datosUpdate = Map<String, dynamic>.from(medicamento)
-        ..remove('categoria')
-        ..['activo'] = true;
-      try {
-        await _supabase
-            .from('medicamentos')
-            .update(datosUpdate)
-            .eq('id', idExistente);
-      } catch (_) {}
-      loteResult = await _ingresos.registrar({
-        ...ingreso,
-        'medicamento_id': idExistente,
-        'activo': true,
-      });
-    } else {
-      loteResult = await _ingresos.registrar(
-        ingreso,
-        medicamento: medicamento,
-      );
-    }
-
-    final rawCategoria = medicamento['categoria']
-        ?.toString()
-        .trim()
-        .toUpperCase();
-    final medId = idExistente ?? loteResult['medicamento_id']?.toString();
-    if (rawCategoria == 'DISPOSITIVO_MEDICO' &&
-        medId != null &&
-        medId.isNotEmpty) {
-      try {
-        await _supabase
-            .from('medicamentos')
-            .update({'categoria': 'DISPOSITIVO_MEDICO'})
-            .eq('id', medId);
-      } catch (e) {
-        debugPrint('Aviso sincronizando categoría de medicamento: $e');
-      }
-    }
+    await _ingresos.registrar(ingreso, medicamento: medicamento);
   }
 
   /// HU-029: una única transacción guarda solicitud, ítems y auditoría.
@@ -314,7 +254,9 @@ class AlmacenRemoteDataSource {
         if (precioVenta != null) 'precio_venta': precioVenta,
         if (numBoleta != null && numBoleta.isNotEmpty)
           'num_boleta': numBoleta.trim(),
-        'justificacion': justificacion?.trim().isNotEmpty == true ? justificacion!.trim() : 'Compra',
+        'justificacion': justificacion?.trim().isNotEmpty == true
+            ? justificacion!.trim()
+            : 'Compra',
         if (temperaturaRecepcion != null)
           'temperatura_recepcion': temperaturaRecepcion,
         if (observaciones != null && observaciones.isNotEmpty)

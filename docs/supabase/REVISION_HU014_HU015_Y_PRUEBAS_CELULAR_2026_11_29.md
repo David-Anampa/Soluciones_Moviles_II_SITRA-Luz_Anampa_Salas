@@ -1,5 +1,8 @@
 # HU-014 y HU-015 — revisión y pruebas de celular, 29/11/2026
 
+> Informe histórico. Los defectos de código aquí descritos ya fueron corregidos;
+> consultar el [cierre vigente](CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md).
+
 ## Alcance confirmado por el usuario
 
 OCR con Flash: leer varias caras de la caja, extraer los campos necesarios y

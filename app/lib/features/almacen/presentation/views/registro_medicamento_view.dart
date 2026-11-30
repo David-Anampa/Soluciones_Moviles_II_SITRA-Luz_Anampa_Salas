@@ -23,12 +23,14 @@ class RegistroMedicamentoView extends StatefulWidget {
   final MedicamentoExtraccionIA? datosIniciales;
   final MedicamentoExtraccionIA? datosIA;
   final bool mostrarAdvertenciaIaInicial;
+  final MedicamentoIaService? iaService;
 
   const RegistroMedicamentoView({
     super.key,
     this.datosIniciales,
     this.datosIA,
     this.mostrarAdvertenciaIaInicial = false,
+    this.iaService,
   });
 
   @override
@@ -39,7 +41,8 @@ class RegistroMedicamentoView extends StatefulWidget {
 class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   final _formKey = GlobalKey<FormState>();
   final ImagePicker _imagePicker = ImagePicker();
-  final MedicamentoIaService _iaService = MedicamentoIaService();
+  late final MedicamentoIaService _iaService =
+      widget.iaService ?? MedicamentoIaService();
 
   MedicamentoExtraccionIA? _extraccionActiva;
   String? _medicamentoExistenteId;
@@ -56,11 +59,11 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   final _registroSanitarioController = TextEditingController();
   final _laboratorioController = TextEditingController();
   final _laboratorioFocusNode = FocusNode();
-  final _cantidadPresentacionController = TextEditingController(text: '1');
+  final _cantidadPresentacionController = TextEditingController();
 
   String _categoria = 'MEDICAMENTO';
-  String _presentacion = 'Tableta';
-  String _unidadPresentacion = 'tableta';
+  String _presentacion = '';
+  String _unidadPresentacion = 'unidad';
   bool _requiereCadenaFrio = false;
   double _tempMin = 2.0;
   double _tempMax = 8.0;
@@ -82,7 +85,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   final _proveedorController = TextEditingController();
   final _numBoletaController = TextEditingController();
   String _justificacion = 'Compra';
-  final _cantidadController = TextEditingController(text: '50');
+  final _cantidadController = TextEditingController();
   final _tempRecepcionController = TextEditingController(text: '4.0');
   DateTime _fechaVencimiento = DateTime.now().add(const Duration(days: 365));
   late final TextEditingController _fechaVencimientoController;
@@ -129,9 +132,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   @override
   void initState() {
     super.initState();
-    _fechaVencimientoController = TextEditingController(
-      text: _formatearFecha(_fechaVencimiento),
-    );
+    _fechaVencimientoController = TextEditingController(text: '');
 
     final inicial = widget.datosIniciales ?? widget.datosIA;
     if (inicial != null) {
@@ -302,6 +303,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
       if (d.numeroLote.trim().isNotEmpty) {
         _loteController.text = d.numeroLote.trim();
       }
+      if (d.fechaVencimiento == null) _fechaVencimientoController.clear();
       if (d.fechaVencimiento != null) {
         _fechaVencimiento = d.fechaVencimiento!;
         _fechaVencimientoController.text = _formatearFecha(_fechaVencimiento);
@@ -312,6 +314,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
           : 'MEDICAMENTO';
 
       final pres = d.presentacion.trim();
+      if (pres.isEmpty) _presentacion = '';
       if (pres.isNotEmpty) {
         if (!_formasDisponibles.contains(pres)) {
           _formasDisponibles.insert(0, pres);
@@ -324,6 +327,9 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
         _unidadPresentacion = uni;
       }
 
+      if (d.cantidadPorPresentacion <= 0) {
+        _cantidadPresentacionController.clear();
+      }
       if (d.cantidadPorPresentacion > 0) {
         _cantidadPresentacionController.text = d.cantidadPorPresentacion
             .toString();
@@ -1135,7 +1141,12 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                           anchoMinimo: 160,
                           acciones: [
                             SelectorCatalogo(
-                              value: _presentacion,
+                              value: _presentacion.isEmpty
+                                  ? null
+                                  : _presentacion,
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Selecciona la presentación'
+                                  : null,
                               decoration: InputDecoration(
                                 labelText:
                                     'Presentación (${EstandarizadorNombreFarmaceutico.abreviarPresentacion(_presentacion)})',

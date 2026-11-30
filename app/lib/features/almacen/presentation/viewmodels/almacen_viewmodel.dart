@@ -93,6 +93,7 @@ class AlmacenViewModel extends ChangeNotifier {
     String? observaciones,
     required int cantidadInicial,
   }) async {
+    if (_isSaving) return false;
     _isSaving = true;
     _errorMessage = null;
     notifyListeners();
@@ -112,77 +113,46 @@ class AlmacenViewModel extends ChangeNotifier {
         }
       }
 
-      if (idExistente != null && idExistente.isNotEmpty) {
-        await _repository.editarMedicamento(
-          id: idExistente,
-          gtin: gtinLimpio,
-          nombreComercial: nombreComercial,
-          principioActivo: principioActivo,
-          presentacion: presentacion,
-          laboratorio: laboratorio,
-          codArt: codArt,
-          precioKairos: precioKairos,
-          registroSanitario: registroSanitario,
-          unidadPresentacion: unidadPresentacion,
-          cantidadPorPresentacion: cantidadPorPresentacion,
-          requiereCadenaFrio: requiereCadenaFrio,
-          temperaturaMin: temperaturaMin,
-          temperaturaMax: temperaturaMax,
-          categoria: categoria,
-          activo: true,
-        );
-        await _repository.registrarIngresoLote(
-          medicamentoId: idExistente,
-          numeroLote: numeroLote,
-          fechaVencimiento: fechaVencimiento,
-          fechaFabricacion: fechaFabricacion,
-          laboratorio: laboratorio,
-          proveedor: proveedor,
-          precioCompra: precioCompra,
-          precioVenta: precioVenta,
-          numBoleta: numBoleta,
-          justificacion: justificacion,
-          temperaturaRecepcion: temperaturaRecepcion,
-          observaciones: observaciones,
-          cantidadInicial: cantidadInicial,
-        );
-      } else {
-        // Si falla el ingreso tampoco queda un medicamento creado a medias.
-        await _repository.registrarMedicamentoConIngreso(
-          medicamento: {
-            'gtin': gtinLimpio,
-            'nombre_comercial': nombreComercial,
-            'principio_activo': principioActivo,
-            'presentacion': presentacion,
-            'laboratorio': laboratorio,
-            'cod_art': codArt,
-            'precio_kairos': precioKairos,
-            'registro_sanitario': registroSanitario,
-            'unidad_presentacion': unidadPresentacion,
-            'cantidad_por_presentacion': cantidadPorPresentacion,
-            'requiere_cadena_frio': requiereCadenaFrio,
-            'temperatura_min': temperaturaMin,
-            'temperatura_max': temperaturaMax,
-            'categoria': categoria,
-          },
-          ingreso: {
-            'numero_lote': numeroLote,
-            'fecha_vencimiento':
-                fechaVencimiento.toIso8601String().split('T').first,
-            'fecha_fabricacion':
-                fechaFabricacion?.toIso8601String().split('T').first,
-            'laboratorio': laboratorio,
-            'proveedor': proveedor,
-            'precio_compra': precioCompra,
-            'precio_venta': precioVenta,
-            'num_boleta': numBoleta,
-            'justificacion': justificacion ?? 'Compra',
-            'temperatura_recepcion': temperaturaRecepcion,
-            'observaciones': observaciones,
-            'cantidad': cantidadInicial,
-          },
-        );
-      }
+      await _repository.registrarMedicamentoConIngreso(
+        medicamento: {
+          'gtin': gtinLimpio,
+          'nombre_comercial': nombreComercial,
+          'principio_activo': principioActivo,
+          'presentacion': presentacion,
+          'laboratorio': laboratorio,
+          'cod_art': codArt,
+          'precio_kairos': precioKairos,
+          'registro_sanitario': registroSanitario,
+          'unidad_presentacion': unidadPresentacion,
+          'cantidad_por_presentacion': cantidadPorPresentacion,
+          'requiere_cadena_frio': requiereCadenaFrio,
+          'temperatura_min': temperaturaMin,
+          'temperatura_max': temperaturaMax,
+          'categoria': categoria,
+        },
+        ingreso: {
+          if (idExistente != null && idExistente.isNotEmpty)
+            'medicamento_id': idExistente,
+          'numero_lote': numeroLote,
+          'fecha_vencimiento': fechaVencimiento
+              .toIso8601String()
+              .split('T')
+              .first,
+          'fecha_fabricacion': fechaFabricacion
+              ?.toIso8601String()
+              .split('T')
+              .first,
+          'laboratorio': laboratorio,
+          'proveedor': proveedor,
+          'precio_compra': precioCompra,
+          'precio_venta': precioVenta,
+          'num_boleta': numBoleta,
+          'justificacion': justificacion ?? 'Compra',
+          'temperatura_recepcion': temperaturaRecepcion,
+          'observaciones': observaciones,
+          'cantidad': cantidadInicial,
+        },
+      );
 
       // 3. Recargar el inventario
       await cargarInventario();

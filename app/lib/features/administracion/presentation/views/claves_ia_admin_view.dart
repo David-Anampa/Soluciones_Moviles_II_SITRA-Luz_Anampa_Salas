@@ -179,13 +179,14 @@ class _ComprobacionClaveDialogState extends State<_ComprobacionClaveDialog> {
 }
 
 class ClavesIaAdminView extends StatefulWidget {
-  const ClavesIaAdminView({super.key});
+  final ClavesIaRepository? repositorio;
+  const ClavesIaAdminView({super.key, this.repositorio});
   @override
   State<ClavesIaAdminView> createState() => _ClavesIaAdminViewState();
 }
 
 class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
-  final _repo = ClavesIaRepository();
+  late final _repo = widget.repositorio ?? ClavesIaRepository();
   List<ClaveIa> _claves = [];
   bool _cargando = true, _operando = false;
   String? _error;
@@ -233,8 +234,8 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
       context,
       titulo: eliminar ? 'Eliminar clave' : 'Usar esta clave',
       mensaje: eliminar
-          ? '¿Eliminar “${clave.nombre}”?${clave.activa ? ' El reconocimiento por IA quedará sin una clave activa hasta que elijas otra.' : ''} Su registro de auditoría se conserva.'
-          : '“${clave.nombre}” será la clave utilizada en los próximos reconocimientos. Las demás quedarán guardadas sin uso.',
+          ? '¿Eliminar “${clave.nombre}”?${clave.activa ? ' Las otras llaves guardadas seguirán disponibles como alternativas.' : ''} Su registro de auditoría se conserva.'
+          : '“${clave.nombre}” será la llave preferida para los próximos reconocimientos. Si esta falla, se probarán las otras llaves guardadas.',
       accion: eliminar ? 'Eliminar clave' : 'Usar clave',
       destructivo: eliminar,
     );
@@ -401,7 +402,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    clave.activa ? 'En uso' : 'Guardada',
+                    clave.activa ? 'Preferida' : 'Alternativa',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -506,7 +507,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                               Icons.key_rounded,
                             ),
                             _resumen(
-                              'En uso',
+                              'Preferida',
                               _claves.where((c) => c.activa).length,
                               Icons.verified_user_outlined,
                             ),
@@ -523,7 +524,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                             ),
                             OutlinedButton.icon(
                               onPressed:
-                                  _operando || !_claves.any((c) => c.activa)
+                                  _operando || _claves.isEmpty
                                   ? null
                                   : _comprobarConexion,
                               icon: const Icon(Icons.verified_user_rounded),
@@ -538,7 +539,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                           )
                         else if (!_claves.any((c) => c.activa))
                           MensajesApp.nota(
-                            'No hay una clave en uso. Elige una para activar el reconocimiento.',
+                            'No hay una llave preferida. Se probarán las guardadas en orden de registro.',
                             tipo: TipoMensaje.advertencia,
                           ),
                         if (_claves.isNotEmpty) ...[
@@ -672,7 +673,7 @@ class _FormularioClaveState extends State<_FormularioClave> {
           const SizedBox(height: 12),
           Text(
             widget.clave == null
-                ? 'La primera clave se activa automáticamente. Las siguientes quedan guardadas hasta que elijas usarlas.'
+                ? 'La primera clave se activa automáticamente. Las siguientes se usarán como alternativas si falla la preferida.'
                 : 'Deja vacía la nueva clave para conservar la actual. La clave guardada no se puede revelar.',
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),

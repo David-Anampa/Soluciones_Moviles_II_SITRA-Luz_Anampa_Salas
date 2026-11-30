@@ -219,7 +219,8 @@ class Gs1BarcodeParser {
     if (dd == 0) {
       return DateTime(year, mm + 1, 0);
     }
-    return DateTime(year, mm, dd);
+    final fecha = DateTime(year, mm, dd);
+    return fecha.month == mm && fecha.day == dd ? fecha : null;
   }
 
   /// Valida el dígito de control GS1 Modulo-10 para GTIN-8, GTIN-12, EAN-13 o GTIN-14.
@@ -249,8 +250,8 @@ class Gs1BarcodeParser {
 }
 
 /// Estandarizador clínico de nombres farmacéuticos de SITRA-Luz:
-/// Formato: `MEDICAMENTO CANTIDADES (8M/2ML) PRESENTACION_ABREV X UNIDADES_DE_CAJA`
-/// Ejemplo: `DEXAFAR 8M/2ML INY X 1`
+/// Formato: `MEDICAMENTO CANTIDADES (8MG/2ML) PRESENTACION_ABREV X UNIDADES_DE_CAJA`
+/// Ejemplo: `DEXAFAR 8MG/2ML INY X 1`
 /// Tabla oficial de abreviaturas:
 /// - INYECTABLE = INY
 /// - AMPOLLA = AMP
@@ -327,7 +328,7 @@ class EstandarizadorNombreFarmaceutico {
 
   /// Construye o actualiza el nombre estandarizado en mayúsculas:
   /// `[NOMBRE_BASE] [CONCENTRACION] [ABREV_PRESENTACION] X [UNIDADES_CAJA]`
-  /// Ejemplo: `DEXAFAR 8M/2ML INY X 1`
+  /// Ejemplo: `DEXAFAR 8MG/2ML INY X 1`
   static String construirNombreEstandarizado({
     required String nombreBaseOActual,
     String? concentracion,
@@ -337,17 +338,19 @@ class EstandarizadorNombreFarmaceutico {
     var base = nombreBaseOActual.trim().toUpperCase();
     if (base.isEmpty) return '';
 
-    final cant = unidadesCaja > 0 ? unidadesCaja : 1;
+    final cant = unidadesCaja;
     final abrev = abreviarPresentacion(presentacion);
 
     // Remover sufijo previo tipo " INY X 1" o " TAB REC X 100" o " X 10" para no duplicarlo
-    base = base.replaceAll(
-      RegExp(
-        r'\s+(?:TAB\s+REC|FCO\s+AMP|INY|AMP|JAB|TBO|TAB|CAP|INH|UND|SOB|FCO)?\s*X\s*\d+\s*$',
-        caseSensitive: false,
-      ),
-      '',
-    ).trim();
+    base = base
+        .replaceAll(
+          RegExp(
+            r'\s+(?:TAB\s+REC|FCO\s+AMP|INY|AMP|JAB|TBO|TAB|CAP|INH|UND|SOB|FCO)?\s*X\s*\d+\s*$',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
 
     // Si termina con alguna de las abreviaturas sueltas, limpiarla antes de re-agregarla
     for (final ab in abreviaturasConocidas) {
@@ -364,7 +367,9 @@ class EstandarizadorNombreFarmaceutico {
     }
 
     base = base.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return '$base $abrev X $cant';
+    final forma = presentacion.trim().isEmpty ? '' : ' $abrev';
+    final empaque = cant > 0 ? ' X $cant' : '';
+    return '$base$forma$empaque';
   }
 
   static String _quitarTildes(String input) {
@@ -471,7 +476,8 @@ class HomologadorLaboratorio {
     }
 
     // Si tiene 2 palabras cortas o primera es inicial (ej. "AC FARMA", "B BRAUN", "IQ FARMA")
-    if (tokens.length == 2 && (tokens[0].length <= 3 || tokens[1].length <= 5)) {
+    if (tokens.length == 2 &&
+        (tokens[0].length <= 3 || tokens[1].length <= 5)) {
       return '${tokens[0]} ${tokens[1]}';
     }
 
@@ -572,9 +578,9 @@ class HomologadorLaboratorio {
   }
 
   static String _normalizarParaComparacion(String input) {
-    return EstandarizadorNombreFarmaceutico._quitarTildes(input)
-        .toUpperCase()
-        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return EstandarizadorNombreFarmaceutico._quitarTildes(
+      input,
+    ).toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
   }
 
   static double _similitud(String a, String b) {
@@ -799,30 +805,23 @@ class MedicamentoExtraccionIA {
     DateTime? parsearFechaFlexible(dynamic val) {
       final s = limparTexto(val);
       if (s.isEmpty) return null;
-      // Intentar YYYY-MM-DD o YYYY-MM
-      final isoMatch = RegExp(r'^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$')
-          .firstMatch(s);
-      if (isoMatch != null) {
-        final y = int.parse(isoMatch.group(1)!);
-        final m = int.parse(isoMatch.group(2)!);
-        final d = isoMatch.group(3) != null ? int.parse(isoMatch.group(3)!) : 0;
-        if (m >= 1 && m <= 12) {
-          return d == 0 ? DateTime(y, m + 1, 0) : DateTime(y, m, d);
-        }
-      }
-      // Intentar DD/MM/YYYY o MM/YYYY
-      final latamMatch =
-          RegExp(r'^(?:(\d{1,2})[-/])?(\d{1,2})[-/](\d{4})$').firstMatch(s);
-      if (latamMatch != null) {
-        final d =
-            latamMatch.group(1) != null ? int.parse(latamMatch.group(1)!) : 0;
-        final m = int.parse(latamMatch.group(2)!);
-        final y = int.parse(latamMatch.group(3)!);
-        if (m >= 1 && m <= 12) {
-          return d == 0 ? DateTime(y, m + 1, 0) : DateTime(y, m, d);
-        }
-      }
-      return DateTime.tryParse(s);
+      final iso = RegExp(
+        r'^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$',
+      ).firstMatch(s);
+      final latam = RegExp(
+        r'^(?:(\d{1,2})[-/])?(\d{1,2})[-/](\d{4})$',
+      ).firstMatch(s);
+      if (iso == null && latam == null) return null;
+      final y = int.parse(iso?.group(1) ?? latam!.group(3)!);
+      final m = int.parse(iso?.group(2) ?? latam!.group(2)!);
+      final dia = iso != null ? iso.group(3) : latam!.group(1);
+      if (y < 1900 || y > 2200 || m < 1 || m > 12) return null;
+      if (dia == null) return DateTime(y, m + 1, 0);
+      final d = int.parse(dia);
+      final fecha = DateTime(y, m, d);
+      return fecha.year == y && fecha.month == m && fecha.day == d
+          ? fecha
+          : null;
     }
 
     String normalizarUnidad(String raw) {
@@ -833,7 +832,10 @@ class MedicamentoExtraccionIA {
       if (u.contains('capsula') || u.contains('cápsula') || u == 'cap') {
         return 'capsula';
       }
-      if (u.contains('ampolla') || u.contains('inyectable') || u == 'amp' || u == 'iny') {
+      if (u.contains('ampolla') ||
+          u.contains('inyectable') ||
+          u == 'amp' ||
+          u == 'iny') {
         return 'ampolla';
       }
       if (u.contains('vial') || u.contains('frasco ampolla')) return 'vial';
@@ -886,7 +888,7 @@ class MedicamentoExtraccionIA {
 
     final presentacionFinal = presentacionCat.isNotEmpty
         ? presentacionCat
-        : (presentacionIa.isNotEmpty ? presentacionIa : 'Tableta');
+        : presentacionIa;
 
     final unidadRaw = limparTexto(
       json['unidad_presentacion'] ??
@@ -895,19 +897,17 @@ class MedicamentoExtraccionIA {
     );
     final unidad = unidadRaw.isNotEmpty
         ? normalizarUnidad(unidadRaw)
-        : (categoria == 'DISPOSITIVO_MEDICO' ? 'unidad' : 'tableta');
+        : 'unidad';
 
-    final cantIa = int.tryParse(
-      limparTexto(json['cantidad_por_presentacion']),
-    );
+    final cantIa = int.tryParse(limparTexto(json['cantidad_por_presentacion']));
     final cantCat = (catalogoExistente?['cantidad_por_presentacion'] as num?)
         ?.toInt();
     final cantidadPorPresentacion = (cantIa != null && cantIa > 0)
         ? cantIa
-        : ((cantCat != null && cantCat > 0) ? cantCat : 1);
+        : ((cantCat != null && cantCat > 0) ? cantCat : 0);
 
     // Estandarización del nombre comercial:
-    // MEDICAMENTO CANTIDADES (8M/2ML) PRESENTACION_ABREV X UNIDADES_CAJA
+    // MEDICAMENTO CANTIDADES (8MG/2ML) PRESENTACION_ABREV X UNIDADES_CAJA
     String nombreEstandarizado;
     if (nombreCat.isNotEmpty) {
       nombreEstandarizado = nombreCat;
@@ -942,10 +942,10 @@ class MedicamentoExtraccionIA {
 
     final tempMinIa = double.tryParse(limparTexto(json['temperatura_min']));
     final tempMaxIa = double.tryParse(limparTexto(json['temperatura_max']));
-    final tempMinCat =
-        (catalogoExistente?['temperatura_min'] as num?)?.toDouble();
-    final tempMaxCat =
-        (catalogoExistente?['temperatura_max'] as num?)?.toDouble();
+    final tempMinCat = (catalogoExistente?['temperatura_min'] as num?)
+        ?.toDouble();
+    final tempMaxCat = (catalogoExistente?['temperatura_max'] as num?)
+        ?.toDouble();
 
     final loteIa = limparTexto(json['numero_lote']);
     final loteFinal = (gs1?.numeroLote?.isNotEmpty == true)
@@ -959,6 +959,28 @@ class MedicamentoExtraccionIA {
     final fabFinal = gs1?.fechaFabricacion ?? fabIa;
 
     final alertas = <String>[];
+    if (presentacionFinal.isEmpty) {
+      alertas.add('Presentación no reconocida: selecciónala antes de guardar.');
+    }
+    if (cantidadPorPresentacion == 0) {
+      alertas.add(
+        'Unidades por caja no reconocidas: ingresa la cantidad del empaque.',
+      );
+    }
+    if (json['requiere_cadena_frio'] is! bool && frioCat is! bool) {
+      alertas.add(
+        'Cadena de frío no reconocida: verifica esta condición y su temperatura.',
+      );
+    }
+    for (final campo in ['fecha_vencimiento', 'fecha_fabricacion']) {
+      if (limparTexto(json[campo]).isNotEmpty &&
+          parsearFechaFlexible(json[campo]) == null) {
+        alertas.add(
+          'Fecha inválida en $campo: revisa el empaque; no se convirtió a otra fecha.',
+        );
+      }
+    }
+
     if (json['alertas_validacion'] is List) {
       for (final item in (json['alertas_validacion'] as List)) {
         final texto = limparTexto(item);
@@ -979,11 +1001,11 @@ class MedicamentoExtraccionIA {
         nombreIaRaw.isNotEmpty &&
         nombreCat.isNotEmpty &&
         !nombreCat.toLowerCase().contains(
-              nombreIaRaw.split(' ').first.toLowerCase(),
-            ) &&
+          nombreIaRaw.split(' ').first.toLowerCase(),
+        ) &&
         !nombreIaRaw.toLowerCase().contains(
-              nombreCat.split(' ').first.toLowerCase(),
-            )) {
+          nombreCat.split(' ').first.toLowerCase(),
+        )) {
       alertas.add(
         'Aviso de validación cruzada: El empaque fotográfico indica "$nombreIaRaw", mientras que el GTIN en catálogo figura como "$nombreCat". Verifique antes de guardar.',
       );
@@ -998,7 +1020,7 @@ class MedicamentoExtraccionIA {
     final confianzaRaw = limparTexto(json['confianza']).toUpperCase();
     final confianza = const {'ALTA', 'MEDIA', 'BAJA'}.contains(confianzaRaw)
         ? confianzaRaw
-        : 'ALTA';
+        : 'BAJA';
 
     final gtinFinal = gtinEscaneado.trim().isNotEmpty
         ? gtinEscaneado.trim()

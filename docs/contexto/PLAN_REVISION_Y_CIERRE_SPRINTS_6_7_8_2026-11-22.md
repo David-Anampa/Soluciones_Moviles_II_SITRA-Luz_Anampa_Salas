@@ -1,8 +1,8 @@
 # Plan de revisión y cierre — Sprints 6, 7 y 8
 
-Fecha base: **22/11/2026**. Actualización: **29/11/2026**.
+Fecha base: **22/11/2026**. Actualización: **30/11/2026**.
 Estado vigente: **HU-003/HU-004/HU-005 con sus pruebas cerradas; HU-014/HU-015
-parciales, con las comprobaciones de consola ejecutadas y desglosadas abajo**.
+con correcciones y pruebas automatizables completadas; pendientes pruebas físicas del celular y revisión OCR**.
 
 **Cómo leer las casillas:** en «Pruebas de consola ejecutadas», [x] significa que
 se ejecutó esa comprobación y se documentó su resultado. Un diagnóstico que
@@ -334,18 +334,20 @@ fotografías con Gemini y llenado de campos; catálogo y borrador local ante fal
 - [x] **C014-03 — JSON:** respuesta estructurada válida interpretada y texto
   inválido rechazado, sin guardar un medicamento automáticamente.
 - [x] **C014-04 — Credencial/cuota:** 401/429 simulados en el flujo real; fotos y
-  borrador conservados, `extraidoPorIaReal=false`. **Defecto reproducido:** prefijo
-  de cuota mostrado como clave rechazada.
+  borrador conservados, `extraidoPorIaReal=false`. Prefijo de cuota corregido;
+  ya no se presenta como credencial rechazada.
 - [x] **C014-05 — Timeout:** fallo de transporte simulado, sin inventar nombre ni
-  declarar éxito OCR; conserva foto y código. El aviso es genérico.
+  declarar éxito OCR; conserva foto y código. Ahora informa tiempo de espera,
+  separado del rechazo de credenciales y de la cuota.
 - [x] **C014-06 — Sin red con fotos:** la excepción recuperable conserva fotos,
   GTIN, lote y vencimiento; no hace peticiones.
-- [x] **C014-07 — Sin red sin fotos:** **defecto reproducido**, se pierde lote y
-  vencimiento GS1 al construir el borrador desde el GTIN normalizado.
+- [x] **C014-07 — Sin red sin fotos:** corregido y regresión aprobada; se conserva
+  el código GS1 completo, su lote y vencimiento al construir el borrador.
 - [x] **C014-08 — Catálogo tras fallo IA:** origen identificado como Catálogo
   Maestro Supabase; no se declara una extracción IA exitosa.
-- [x] **C014-09 — Normalización:** **defectos reproducidos**, datos ausentes pueden
-  tomar Tableta/X 1/ALTA y 31/02 puede normalizarse a marzo.
+- [x] **C014-09 — Normalización:** corregida y probada. Datos ausentes quedan
+  pendientes, sin Tableta/X 1/confianza alta inventadas. Fechas imposibles
+  rechazadas tanto en IA como GS1; mes/año conserva la regla de fin de mes.
 
 **Evidencia:** [fotos reales](../supabase/RESULTADO_HU014_FOTOS_REALES_2026_11_29.md),
 [flujo de errores](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
@@ -360,11 +362,14 @@ C014 son subcomprobaciones, no historias nuevas ni ampliación del prompt.
 - [x] Ejecutadas por consola las comprobaciones del flujo de clave inválida,
   cuota, timeout, sin red y catálogo tras fallo: fotos y borrador recuperables;
   éxito de catálogo no se declara extracción IA. Ver informe del 29/11.
-- [ ] Corregir el prefijo de cuota (hoy dice clave rechazada) y diferenciar timeout.
-- [ ] Conservar lote/vencimiento GS1 al continuar offline sin fotografías:
-  el código actual reanaliza solo GTIN y pierde los otros campos; defecto reproducido.
-- [ ] Distinguir valores predeterminados de datos reconocidos y rechazar fechas
-  imposibles sin normalizarlas a otra fecha. No requiere campos nuevos al prompt.
+- [x] Prefijo de cuota corregido y timeout diferenciado; probado en el flujo real
+  con transporte simulado, sin perder código ni fotografías.
+- [x] Conservados lote/vencimiento GS1 offline sin fotografías; regresión aprobada.
+- [x] Valores ausentes distinguidos mediante campos pendientes/avisos; fechas
+  imposibles rechazadas. Sin campos nuevos al prompt ni stock recibido prellenado.
+- [x] Rotación automática de llaves guardadas ante rechazo, cuota, timeout o fallo
+  temporal; preferida primero, una vez por llave y con espera total limitada.
+  Comprobar una llave seleccionada no rota. Solo modelos Flash para OCR.
 - [x] La comprobación de Claves de IA informa conexión aceptada, sin prometer OCR
   exacto por listar modelos. Cada llave abre estado y consumo, con último OCR
   separado. Desplegado el registro de métricas y comprobación por llave el 29/11.
@@ -376,16 +381,14 @@ C014 son subcomprobaciones, no historias nuevas ni ampliación del prompt.
 
 - [ ] P014-1 — **Parcial.** Consola: fotos reales de Kalium/Epinefrina y
   transformación al formulario comprobadas; año incorrecto de Epinefrina registrado.
-  **Agente:** puede automatizar la aplicación de datos al formulario y su revisión;
-  no transferir estas comprobaciones al usuario por ser una pantalla.
+  **Agente: completado** el llenado y corrección del formulario real, modal,
+  vuelta a corregir, confirmación, envío único y lectura del inventario con transporte simulado.
   **Usuario, rol Almacén, en celular:** cámara real, permiso Android, enfoque del
   código/empaque, galería y retorno al cancelar una captura conservando las otras.
-- [ ] P014-2 — **Parcial con defectos comprobados.** Consola: 401, 429, timeout,
-  sin red y diferenciación catálogo/IA ejecutados, con recuperación de fotos.
-  **Por corregir, no por repetir:** prefijo de cuota, pérdida de lote/vencimiento
-  GS1 offline sin fotos, datos predeterminados y fechas imposibles.
-  **Agente:** correcciones y sus regresiones por consola; también puede simular
-  datos ilegibles/incompletos y verificar que no se guarden sin revisión.
+- [ ] P014-2 — **Consola y correcciones aprobadas; falta comprobación física.**
+  401, 429, timeout, rotación, sin red, recuperación GS1/fotos y catálogo/IA
+  comprobados. Datos incompletos quedan pendientes; fecha inválida no se normaliza.
+  Las regresiones de los defectos anteriores ya están aprobadas.
   **Usuario, rol Almacén, en celular:** modo avión real y recuperación en la misma
   pantalla, permisos/cámara/galería y lectura de una foto físicamente borrosa.
 
@@ -394,12 +397,12 @@ si se solicita; conservarlos durante el flujo ya es requisito.
 
 ### HU-015 — Revisar, corregir y guardar extracción
 
-**Actualización 29/11:** RPC real aprobada para persistencia, lote duplicado,
-reintento, stock solo en Almacén y auditoría; permisos/cifrado de claves comprobados
-con dato sintético revertido. No cerrar P015-2: el flujo Flutter de producto
-existente actualiza metadatos antes de registrar lote, y puede quedar una
-actualización parcial si falla el segundo paso. También se reprodujeron valores
-predeterminados ante datos ausentes y normalización de fecha imposible.
+**Actualización final 29/11:** ingreso completo atómico para medicamento nuevo
+**y existente**, categoría, lote, stock y auditoría. Si falla el lote, se revierten
+los cambios del medicamento. Se mantienen múltiples lotes por producto, cada uno
+con su cantidad/vencimiento/documento/costo; lote repetido bloqueado, stock inicial
+solo en Almacén. Formulario, cancelación/confirmación, reintento y doble toque
+comprobados por consola. Persisten solo pruebas físicas/revisión humana OCR.
 [Informe, límites y lista del celular](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md).
 
 
@@ -424,12 +427,13 @@ directamente sin revisión.
   metadatos; solo Administrador configura; los clientes no obtienen la clave.
 - [x] **C015-07 — Limpieza local:** se eliminan las preferencias antiguas de clave
   y visibilidad, probado con almacenamiento simulado.
-- [x] **C015-08 — Atomicidad de la rama existente:** **defecto reproducido** con
-  repositorio simulado: metadatos actualizados y posterior fallo del lote. La
-  prueba se ejecutó; esa rama continúa por corregir.
-- [x] **C015-09 — Función de IA:** seis pruebas Deno del código con adaptadores:
+- [x] **C015-08 — Atomicidad de la rama existente:** corregida. Flutter envía una
+  RPC; SQL revierte metadatos/categoría si falla el lote. Se comprobaron dos lotes
+  independientes, cantidades/vencimientos, auditoría antes/después y doble toque.
+- [x] **C015-09 — Función de IA:** nueve pruebas Deno del código con adaptadores:
   rol/sesión, selección de llave solo Admin, métricas sin secreto/contenido,
-  cuota/timeout y preservación del resultado si falla la telemetría.
+  cuota/timeout, rotación por rechazo/cuota/timeout, fin de alternativas,
+  comprobación seleccionada sin sustitución y preservación ante fallo de métricas.
 - [x] **C015-10 — Panel por llave:** cuatro pruebas de interfaz real: estado,
   consumo/vacío, actualización de metadatos y ancho 320 con texto ampliado.
   SQL comprueba permisos, siete días/agregados y reinicio de comprobación al editar.
@@ -457,12 +461,12 @@ C015 son subcomprobaciones, no nuevos requisitos.
   duplicado bloqueado, idempotencia, permisos y cifrado; fixtures revertidas.
 - [x] Repositorio Flutter conserva la clave de operación tras corte y reintento,
   probado con transporte simulado; limpieza de preferencias antiguas verificada.
-- [ ] Unificar metadatos del medicamento existente, categoría e ingreso: hoy hay
-  llamadas separadas y pueden quedar cambios parciales si el lote falla.
-- [ ] **Agente, automatizable pendiente:** interacción de revisión/corrección del
-  formulario, confirmación/cancelación del guardado y consulta posterior desde
-  la vista. La persistencia de servidor ya está comprobada; falta automatizar
-  este tramo de interfaz, no asignarlo al celular por defecto.
+- [x] Unificados metadatos del medicamento existente/nuevo, categoría e ingreso
+  en una transacción; migración aplicada y setup actualizado.
+- [x] **Agente, completado:** formulario real con corrección de nombre/lote/fecha/
+  cantidad; volver a corregir sin escritura, confirmar una RPC y recargar el
+  inventario. Permisos de vista y redirección real por rol, error/reintento de
+  gestión de llaves y doble toque aprobados. Transporte simulado más SQL real aislado.
 - [ ] **Usuario, celular:** permisos, cámara/galería, cancelación nativa,
   legibilidad/teclado y modo avión físico. Almacén utiliza IA con la llave que
   Administración preparó, sin introducirla ni verla.
@@ -471,26 +475,27 @@ Ver [guía del módulo y despliegue](CLAVES_IA_Y_MENU_ADMIN_2026-11-22.md).
 
 **Estado y responsable de las pruebas:**
 
-- [ ] P015-1 — **Servidor aprobado; interacción de formulario automatizable
-  pendiente del agente.** Ejecuta Almacén; Farmacia/Jefatura consultan stock.
-  Correcciones persistidas, lote duplicado bloqueado y stock solo en Almacén ya
-  comprobados por RPC. El agente debe verificar la edición de campos, la decisión
-  en el modal, guardado desde la vista y lectura posterior usando datos aislados.
-  La percepción del teclado/legibilidad en el teléfono la revisa el usuario.
-- [ ] P015-2 — **No cerrar: defecto de atomicidad confirmado.** Ejecuta Almacén;
-  Jefatura consulta auditoría. RPC e identificador de reintento aprobados en consola.
-  La actualización separada del medicamento existente puede persistir aunque
-  falle el lote. **Agente:** corregir el conjunto atómico y probar fallo, reintento
-  y doble toque con datos aislados; no pedir al usuario reproducirlo con stock real.
+- [x] P015-1 — **Aprobada por la alternativa de consola autorizada.** Almacén
+  revisa/corrige, cancela confirmación sin escribir y confirma el ingreso.
+  Formulario/VM/repositorio/datasource reales con transporte simulado verifican
+  payload y lectura posterior; SQL autenticado verifica persistencia real.
+  Legibilidad/teclado físicos se mantienen separados en M1/M2.
+- [x] P015-2 — **Corregida y aprobada.** Transacción completa nuevo/existente,
+  categoría, varios lotes y stock exclusivo en Almacén. Fallo sin cambios parciales,
+  reintento idempotente y doble toque comprobados. Auditoría con administrador/
+  usuario actor y metadatos anteriores/nuevos. Fixtures revertidas.
 - [ ] P015-3 — **Permisos/cifrado aprobados en servidor y función con adaptadores;
   recorrido real de Almacén en celular pendiente.** Administración configura;
   Almacén reconoce con la llave del servidor sin verla. Farmacia/Enfermería/Jefatura
   tienen denegación comprobada por consola; no repetir esas peticiones a mano.
-  **Agente:** puede automatizar visibilidad/navegación de las rutas por rol y
-  errores de gestión de llaves; la captura física se prueba con Almacén.
+  **Agente: completado** bloqueo visual por rol/inactividad, redirección real
+  del router y error/reintento en gestión. La captura física se prueba con Almacén.
 
-**Definido:** una clave en uso y varias guardadas; Administrador puede reemplazar,
-activar o eliminar con confirmación y auditoría. No hay rotación automática por cuota.
+**Definido vigente:** una llave preferida y varias alternativas cifradas. Si falla
+una se prueba la siguiente (incluida cuota), sin cambiar la preferida guardada.
+Si no queda preferida, orden de registro. Administrador reemplaza, elige o elimina
+con confirmación y auditoría. La comprobación individual nunca oculta un fallo
+probando otra llave. Cuota compartida de Google no se convierte en saldo por llave.
 **Por definir si se requiere:** límites adicionales por usuario. Actualmente se
 comprueba rol/sesión y se informa el límite del proveedor.
 
@@ -988,10 +993,10 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P005-2 | Enfermería/Técnico confirma; Farmacia y Jefatura consultan fotografía e historial | Stock temporal 5→1; pedido 3; Almacén 100 sin acreditar | 29/11/2026 | Sprint-08 / migración HU-005 final | Confirmación obligatoria, desglose persistido, actor/fecha, exclusiones y rechazo de cambios; cuatro widgets aprobados | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada por consola y widgets |
 | P005-3 | Enfermería/Técnico del área A | Kits temporales inactivo y de otra área | 29/11/2026 | Sprint-08 / migración HU-005 final | Nuevas fichas rechazadas; origen histórico conservado en SOLICITADO; fixtures revertidas | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada en servidor |
 | P014-1 | Almacén reconoce; usuario compara caja | Kalium/Epinefrina, fotos reales agrupadas | 29/11/2026 | Sprint-08 | Segunda clave extrae; error de año en Epinefrina; faltan cámara/cancelación/revisión móvil | RESULTADO_HU014_FOTOS_REALES_2026_11_29.md | Parcial |
-| P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Recuperación de fotos/borrador comprobada; corregir mensaje 429 y pérdida de lote GS1 offline sin foto | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, correcciones pendientes |
-| P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Persistencia, duplicado y stock solo en Almacén aprobados; falta automatizar interacción del formulario (agente) | REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md | Servidor aprobado; formulario automatizable pendiente |
-| P015-2 | Almacén; servidor y repositorio con fallo simulado | Operaciones temporales / transporte simulado | 29/11/2026 | Sprint-08 | RPC y reintento correctos; rama de metadatos existente no es atómica | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial, por corregir |
-| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado y limpieza de preferencias aprobados; rutas por rol automatizables; captura real de Almacén pendiente | VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md | Parcial |
+| P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Mensajes/GS1/fechas corregidos y rotación probada; falta modo avión físico | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Consola aprobada; celular pendiente |
+| P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Formulario real: corregir, cancelar sin escribir, confirmar una RPC y leer inventario; SQL real aprobado | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Aprobada por consola |
+| P015-2 | Almacén; servidor y repositorio con fallo simulado | Operaciones temporales / transporte simulado | 29/11/2026 | Sprint-08 | Nuevo/existente, categoría, lote y stock atómicos; rollback, reintento y doble toque aprobados | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Corregida y aprobada |
+| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado, limpieza local, vista/redirección por rol y error/reintento aprobados; captura física pendiente | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Parcial: celular |
 | P006-1 | Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza; Farmacia lee la solicitud del área; Jefatura puede consultarla | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P006-2 | Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas; Cada rol consulta su alcance permitido; Almacén no debe obtener lectura clínica global | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P007-1 | Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha; Los tres comparan datos; Jefatura solo consulta | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -1314,3 +1319,18 @@ marcando lo ejecutado por consola y su resultado. No se afirma que sean 19 tests
 nuevos: son categorías de evidencia de los casos ya ejecutados. P014/P015 completas
 siguen parciales cuando tienen defectos o interacción pendiente. Proyecto y
 copia de vista previa sincronizados; la copia histórica de work no se sobrescribe.
+
+## Cierre de correcciones HU-014/HU-015 — 29/11/2026
+
+Este registro sustituye los diagnósticos anteriores que indicaban defectos aún
+abiertos: mensajes, GS1 offline, fechas/datos predeterminados y atomicidad ya están
+corregidos y probados. Añadida rotación de llaves solicitada por el usuario;
+función desplegada y migración aplicada. P015-1/P015-2 aprobadas por consola.
+P014 y P015-3 siguen parciales solo por pruebas físicas/revisión de lectura OCR.
+
+[Implementación, pruebas y límites vigentes](../supabase/CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md).
+La fecha válida pero mal leída de Epinefrina no se declara corregida por validar
+calendario: se compara con el empaque y se corrige en revisión antes de guardar.
+
+Verificación final del **30/11/2026**: pruebas del panel y de acceso/redirector por
+rol aprobadas; tabla de evidencias actualizada y copia de vista previa sincronizada.

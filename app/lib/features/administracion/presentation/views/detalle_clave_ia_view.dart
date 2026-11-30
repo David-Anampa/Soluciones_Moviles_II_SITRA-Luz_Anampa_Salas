@@ -239,8 +239,8 @@ class _DetalleClaveIaViewState extends State<DetalleClaveIaView> {
                     ),
                     child: Text(
                       _clave.activa
-                          ? 'En uso en SITRA-Luz'
-                          : 'Guardada · sin uso actual',
+                          ? 'Preferida para reconocimiento'
+                          : 'Alternativa en rotación',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,

@@ -8,7 +8,6 @@ function json(status: number, body: unknown) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Método no permitido." });
-  let registrar: ((status: number, data?: Record<string, unknown>, retry?: string | null) => Promise<void>) | undefined;
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -33,10 +32,9 @@ Deno.serve(async (req) => {
     }
     const { data: credentials, error } = input.clave_id
       ? await server.rpc("credencial_ia_por_id_servidor", { p_id: input.clave_id })
-      : await server.rpc("credencial_gemini_servidor");
+      : await server.rpc("credenciales_gemini_rotacion_servidor");
     if (error) return json(503, { error: "La configuración segura de IA no está disponible." });
-    const key = credentials?.[0]?.clave;
-    if (!key) return json(409, { error: "Administrador debe añadir o activar una clave de IA." });
+    if (!credentials?.length) return json(409, { error: "Administrador debe añadir o activar una clave de IA." });
     let path = "models";
     let body: string | undefined;
     if (input.accion === "generar") {
@@ -49,43 +47,58 @@ Deno.serve(async (req) => {
       path = `models/${input.modelo}:generateContent`;
       body = JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: "application/json" } });
     }
-    const inicio = Date.now();
-    const claveId = credentials[0].id;
-    let registrado = false;
-    registrar = async (status, data, retry) => {
-      if (registrado) return;
-      registrado = true;
-      const uso = (data?.usageMetadata ?? {}) as Record<string, unknown>;
-      const numero = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
-      const segundos = retry && /^\d+$/.test(retry) ? Math.min(Number(retry), 86400) : null;
+    const limite = Date.now() + 45000;
+    let ultimoEstado = 503;
+    // Comprobar una llave elegida debe informar su estado real, sin sustituciones.
+    const alternativas = input.clave_id ? credentials.slice(0, 1) : credentials;
+    for (const credencial of alternativas) {
+      const restante = limite - Date.now();
+      if (restante <= 0) break;
+      const inicio = Date.now();
+      let respuesta: Record<string, unknown> | undefined;
+      let retry: string | null = null;
       try {
-        // Solo métricas. Nunca almacenar fotografías, prompts, respuestas o secretos.
+        // El secreto solo vive en memoria del servidor. Un intento por llave.
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${path}`, {
+          method: body ? "POST" : "GET",
+          headers: { "x-goog-api-key": credencial.clave, "Content-Type": "application/json" }, body,
+          signal: AbortSignal.timeout(Math.max(1, Math.min(18000, restante))),
+        });
+        ultimoEstado = response.status;
+        retry = response.headers.get("retry-after");
+        if (response.ok) {
+          respuesta = await response.json();
+          // Respuestas malformadas se tratan como fallo del proveedor.
+          if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+            respuesta = undefined;
+            ultimoEstado = 502;
+          }
+        }
+      } catch (error) {
+        ultimoEstado = error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name) ? 408 : 503;
+      }
+      const uso = (respuesta?.usageMetadata ?? {}) as Record<string, unknown>;
+      const numero = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      try {
         await server.rpc("registrar_uso_clave_ia", {
-          p_clave: claveId, p_usuario: actorId, p_accion: input.accion,
-          p_modelo: input.accion === "generar" ? input.modelo : null, p_estado: status,
+          p_clave: credencial.id, p_usuario: actorId, p_accion: input.accion,
+          p_modelo: input.accion === "generar" ? input.modelo : null, p_estado: ultimoEstado,
           p_entrada: numero(uso.promptTokenCount), p_salida: numero(uso.candidatesTokenCount),
-          p_total: numero(uso.totalTokenCount), p_duracion: Date.now() - inicio, p_reintento: segundos,
-        }).abortSignal(AbortSignal.timeout(3000));
-      } catch { /* Un fallo de métricas no debe perder un reconocimiento válido. */ }
-    };
-    // La clave se usa solo en memoria del servidor y nunca viaja al móvil o a logs.
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${path}`, {
-      method: body ? "POST" : "GET", headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body,
-      signal: AbortSignal.timeout(45000),
-    });
-    if (!response.ok) {
-      await registrar(response.status, undefined, response.headers.get("retry-after"));
-      const message = response.status === 429 ? "Cuota o límite temporal de Gemini alcanzado. Intenta más tarde."
-        : [400, 401, 403].includes(response.status) ? "Gemini rechazó la credencial o sus permisos. Administrador debe revisarla."
-        : response.status === 404 ? "Modelo no disponible." : "Gemini no pudo completar la solicitud.";
-      return json(200, { estado: response.status, respuesta: { error: { message } } });
+          p_total: numero(uso.totalTokenCount), p_duracion: Date.now() - inicio,
+          p_reintento: retry && /^\d+$/.test(retry) ? Math.min(Number(retry), 86400) : null,
+        }).abortSignal(AbortSignal.timeout(1000));
+      } catch { /* Las métricas no deben perder un reconocimiento válido. */ }
+      if (ultimoEstado === 200 && respuesta) return json(200, { estado: ultimoEstado, respuesta });
+      // Un modelo inexistente se cambia en Flutter; rotar llaves no lo corrige.
+      // Otros errores de contenido tampoco deben repetirse con todas las llaves.
+      if (![400, 401, 403, 408, 429, 500, 502, 503, 504].includes(ultimoEstado)) break;
     }
-    const respuesta = await response.json();
-    await registrar(response.status, respuesta);
-    return json(200, { estado: response.status, respuesta });
-  } catch (error) {
-    const timeout = error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name);
-    if (registrar) await registrar(timeout ? 408 : 503);
+    const message = ultimoEstado === 429 ? "Cuota o límite temporal de las llaves disponibles alcanzado. Intenta más tarde."
+      : [400, 401, 403].includes(ultimoEstado) ? "Gemini rechazó las credenciales o sus permisos. Administrador debe revisarlas."
+      : ultimoEstado === 408 ? "Se agotó el tiempo de espera de Gemini. Conserva tus fotografías y vuelve a intentar."
+      : ultimoEstado === 404 ? "Modelo no disponible." : "Gemini no pudo completar la solicitud. Conserva tus fotografías y vuelve a intentar.";
+    return json(200, { estado: ultimoEstado, respuesta: { error: { message } } });
+  } catch {
     return json(503, { error: "No se pudo contactar al reconocimiento. Conserva tus fotografías e intenta nuevamente." });
   }
 });
