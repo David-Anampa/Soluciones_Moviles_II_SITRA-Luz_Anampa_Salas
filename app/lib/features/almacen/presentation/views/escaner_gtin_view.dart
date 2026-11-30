@@ -16,13 +16,20 @@ import '../../domain/entities/medicamento_extraccion_ia.dart';
 import '../states/almacen_state.dart';
 import '../viewmodels/almacen_viewmodel.dart';
 import 'registro_medicamento_view.dart';
+import '../widgets/opcion_guardado_galeria.dart';
 
 /// Vista de escaneo de código de barras GS1/GTIN y captura multi-ángulo (3 a 4 fotos)
 /// del empaque con guardado en Galería y Validación Cruzada por IA (HU-014 / HU-015 / RNF-011).
 class EscanerGtinView extends StatefulWidget {
   final MedicamentoIaService? iaService;
   final ImagePicker? imagePicker;
-  const EscanerGtinView({super.key, this.iaService, this.imagePicker});
+  final bool guardarEnGaleria;
+  const EscanerGtinView({
+    super.key,
+    this.iaService,
+    this.imagePicker,
+    this.guardarEnGaleria = false,
+  });
 
   @override
   State<EscanerGtinView> createState() => _EscanerGtinViewState();
@@ -66,6 +73,8 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   bool _isProcessingIA = false;
   bool _analizandoFotos = false;
   bool _capturandoFoto = false;
+  late bool _guardarEnGaleria = widget.guardarEnGaleria;
+  bool? _resultadoGuardadoGaleria;
   bool get _ocupado => _isProcessingIA || _capturandoFoto;
   bool _torchOn = false;
   String? _errorSinRedMensaje;
@@ -155,10 +164,11 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   }
 
   /// Captura una fotografía para una de las 4 ranuras y, si proviene de cámara,
-  /// la guarda automáticamente en la Galería del celular (`Pictures/SITRA_Luz`).
+  /// copia al álbum público solo si el usuario activó Guardar fotos en galería.
   Future<void> _capturarFotoEnRanura(int index, ImageSource source) async {
     if (_ocupado) return;
     setState(() => _capturandoFoto = true);
+    _resultadoGuardadoGaleria = null;
     try {
       final XFile? photo = await _imagePicker.pickImage(
         source: source,
@@ -168,19 +178,13 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
       if (photo == null) return;
 
-      if (source == ImageSource.camera) {
+      if (source == ImageSource.camera && _guardarEnGaleria) {
         final guardada =
             await MedicamentoIaService.guardarFotoEnGaleriaDispositivo(
               photo.path,
               etiqueta: 'CARA_${index + 1}',
             );
-        if (mounted && guardada) {
-          MensajesApp.mostrar(
-            context,
-            'Foto ${index + 1} guardada en la Galería del dispositivo (álbum SITRA_Luz).',
-            tipo: TipoMensaje.exito,
-          );
-        }
+        if (mounted) _resultadoGuardadoGaleria = guardada;
       }
 
       if (!mounted) return;
@@ -236,6 +240,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
           builder: (_) => RegistroMedicamentoView(
             datosIniciales: resultadoIA,
             iaService: _iaService,
+            guardarEnGaleria: _guardarEnGaleria,
             mostrarAdvertenciaIaInicial: resultadoIA.extraidoPorIaReal,
           ),
         ),
@@ -322,6 +327,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
           builder: (_) => RegistroMedicamentoView(
             datosIniciales: resultado,
             iaService: _iaService,
+            guardarEnGaleria: _guardarEnGaleria,
             mostrarAdvertenciaIaInicial: false,
           ),
         ),
@@ -347,7 +353,10 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => RegistroMedicamentoView(datosIniciales: borradorLocal),
+        builder: (_) => RegistroMedicamentoView(
+          datosIniciales: borradorLocal,
+          guardarEnGaleria: _guardarEnGaleria,
+        ),
       ),
     );
   }
@@ -945,59 +954,84 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
               const SizedBox(height: 16),
 
-              if (!_isProcessingIA) ...[
-                if (cantidadFotos < 4) ...[
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.almacenColor.withValues(
-                        alpha: 0.12,
+              if (!_isProcessingIA)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.surfaceVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OpcionGuardadoGaleria(
+                        guardar: _guardarEnGaleria,
+                        resultadoGuardado: _resultadoGuardadoGaleria,
+                        onChanged: _ocupado
+                            ? null
+                            : (v) => setState(() {
+                                _guardarEnGaleria = v;
+                                _resultadoGuardadoGaleria = null;
+                              }),
                       ),
-                      foregroundColor: AppColors.almacenColor,
-                    ),
-                    onPressed: _ocupado ? null : _tomarSiguienteFotoPendiente,
-                    icon: const Icon(Icons.add_a_photo_rounded),
-                    label: Text(
-                      _capturandoFoto
-                          ? 'Abriendo cámara o galería…'
-                          : 'Tomar foto ${(_fotosCaras.indexWhere((f) => f == null) + 1).clamp(1, 4)}',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                FilledButton.icon(
-                  onPressed: !_ocupado && cantidadFotos > 0
-                      ? _ejecutarValidacionCruzadaIA
-                      : null,
-                  icon: const Icon(Icons.document_scanner_rounded),
-                  label: Text(
-                    cantidadFotos == 0
-                        ? 'Analizar fotos'
-                        : 'Analizar $cantidadFotos ${cantidadFotos == 1 ? 'foto' : 'fotos'}',
+                      const SizedBox(height: 16),
+                      if (cantidadFotos < 4) ...[
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.almacenColor.withValues(
+                              alpha: 0.12,
+                            ),
+                            foregroundColor: AppColors.almacenColor,
+                          ),
+                          onPressed: _ocupado
+                              ? null
+                              : _tomarSiguienteFotoPendiente,
+                          icon: const Icon(Icons.add_a_photo_rounded),
+                          label: Text(
+                            _capturandoFoto
+                                ? 'Abriendo cámara o galería…'
+                                : 'Tomar foto ${(_fotosCaras.indexWhere((f) => f == null) + 1).clamp(1, 4)}',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      FilledButton.icon(
+                        onPressed: !_ocupado && cantidadFotos > 0
+                            ? _ejecutarValidacionCruzadaIA
+                            : null,
+                        icon: const Icon(Icons.document_scanner_rounded),
+                        label: Text(
+                          cantidadFotos == 0
+                              ? 'Analizar fotos'
+                              : 'Analizar $cantidadFotos ${cantidadFotos == 1 ? 'foto' : 'fotos'}',
+                        ),
+                      ),
+                      if (cantidadFotos == 0) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Añade al menos una foto para habilitar el análisis.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => _continuarSoloConCodigoGtin(),
+                        icon: const Icon(Icons.edit_note_rounded),
+                        label: const Text(
+                          'Continuar con llenado manual',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                if (cantidadFotos == 0) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Añade al menos una foto para habilitar el análisis.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _ocupado
-                      ? null
-                      : () => _continuarSoloConCodigoGtin(),
-                  icon: const Icon(Icons.edit_note_rounded),
-                  label: const Text(
-                    'Continuar con llenado manual',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ],
             ],
           ),
         ),

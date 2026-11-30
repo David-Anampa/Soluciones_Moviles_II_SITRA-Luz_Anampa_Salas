@@ -33,3 +33,20 @@ bloqueo y recuperación ante fallo sin red; análisis exitoso y revisión; ancho
 320 con texto ampliado. Se usaron selectores/servicio simulados y widgets reales;
 no equivale a cámara ni permisos físicos Android. `flutter analyze --no-pub`
 sin observaciones. Sin cambios de base de datos ni migración nueva.
+
+## Guardado en galería opcional — acuerdo posterior del 30/11
+
+Sustituye el guardado automático anterior. Interruptor **Guardar fotos en galería**
+apagado por defecto, antes de las acciones, dentro de su mismo recuadro blanco.
+Reutiliza la forma del interruptor de gestión con el color naranja de Almacén.
+Se aplica solo a las próximas capturas de cámara; no copia imágenes elegidas desde
+Galería ni fotos tomadas antes de activarlo. Las fotografías permanecen adjuntas
+para IA/revisión aunque esté apagado. La elección se conserva al pasar entre captura
+y formulario; un nuevo flujo independiente empieza apagado.
+
+Misma opción en el panel de fotografías del formulario, sin guardar automáticamente
+por otro acceso. Resultado de copia visible dentro del recuadro, sin aviso flotante
+que tape las acciones. Fallo de copia no elimina la foto ni impide analizarla.
+Seis pruebas dirigidas reejecutadas: incluyen apagado inicial, activación y elección
+conservada en el formulario, navegación y ancho 320. La copia física a MediaStore
+requiere la comprobación Android; no se certifica con un selector simulado.

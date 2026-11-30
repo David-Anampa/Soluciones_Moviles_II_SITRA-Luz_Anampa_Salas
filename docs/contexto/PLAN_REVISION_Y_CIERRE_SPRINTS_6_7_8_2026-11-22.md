@@ -529,8 +529,10 @@ las comprobaciones físicas/visuales que hará el usuario.
    composición/RS/lote/vencimiento. También puede usar sus fotos desde Galería.
 4. Abrir la cámara para una cuarta foto y cancelarla con Volver de Android:
    las tres capturas anteriores deben seguir en la pantalla.
-5. En una captura real, comprobar en la galería del celular si se guardó en el
-   álbum SITRA_Luz. No confundir seleccionar una foto existente con capturar otra.
+5. Activar **Guardar fotos en galería** antes de tomar una nueva foto y comprobar
+   su copia en el álbum SITRA_Luz. Apagado por defecto: las próximas capturas
+   quedan adjuntas para analizar, sin crear esa copia pública. Elegir desde Galería
+   tampoco crea otra copia. No se copian retroactivamente las fotos previas.
 6. Pulsar Extraer datos completos de las fotos con IA. Revisar que los textos
    y botones se lean y que el teclado no oculte controles sin posibilidad de scroll.
 
@@ -1346,3 +1348,9 @@ rol aprobadas; tabla de evidencias actualizada y copia de vista previa sincroniz
 
 [Flujo y evidencia](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).
 Se mantienen pendientes las comprobaciones físicas M1/M2/M3, sin nueva migración.
+
+- [x] **Guardado opcional en galería (30/11):** interruptor apagado por defecto,
+  antes de las acciones y en el mismo box blanco. Solo próximas capturas de cámara;
+  elección conservada al pasar al formulario. Con el interruptor apagado se conserva
+  la foto para analizar. Resultado de copia dentro del recuadro, sin tapar botones.
+  Seis pruebas dirigidas reejecutadas y aprobadas. Guía M1 actualizada.

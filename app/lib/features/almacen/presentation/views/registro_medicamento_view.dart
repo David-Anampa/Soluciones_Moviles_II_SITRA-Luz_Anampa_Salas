@@ -16,6 +16,7 @@ import '../../domain/entities/medicamento_extraccion_ia.dart';
 import '../states/almacen_state.dart';
 import '../viewmodels/almacen_viewmodel.dart';
 import 'escaner_gtin_view.dart';
+import '../widgets/opcion_guardado_galeria.dart';
 
 /// Formulario de revisión editable y persistencia atómica para registrar un medicamento
 /// y dar entrada a su lote en Almacén (HU-014 / HU-015 / HU-024).
@@ -24,6 +25,7 @@ class RegistroMedicamentoView extends StatefulWidget {
   final MedicamentoExtraccionIA? datosIA;
   final bool mostrarAdvertenciaIaInicial;
   final MedicamentoIaService? iaService;
+  final bool guardarEnGaleria;
 
   const RegistroMedicamentoView({
     super.key,
@@ -31,6 +33,7 @@ class RegistroMedicamentoView extends StatefulWidget {
     this.datosIA,
     this.mostrarAdvertenciaIaInicial = false,
     this.iaService,
+    this.guardarEnGaleria = false,
   });
 
   @override
@@ -48,6 +51,8 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   String? _medicamentoExistenteId;
   bool _existeEnCatalogo = false;
   bool _analizandoFotoIa = false;
+  late bool _guardarEnGaleria = widget.guardarEnGaleria;
+  bool? _resultadoGuardadoGaleria;
   bool _actualizandoPreciosInternamente = false;
 
   // Controladores de Medicamento
@@ -672,11 +677,17 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
 
   Future<void> _abrirEscanerCamara() async {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const EscanerGtinView()),
+      MaterialPageRoute(
+        builder: (_) => EscanerGtinView(
+          iaService: _iaService,
+          guardarEnGaleria: _guardarEnGaleria,
+        ),
+      ),
     );
   }
 
   Future<void> _capturarFotoEnRanura(int index, ImageSource source) async {
+    _resultadoGuardadoGaleria = null;
     try {
       final XFile? imagen = await _imagePicker.pickImage(
         source: source,
@@ -684,19 +695,13 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
         maxWidth: 1600,
       );
       if (imagen != null) {
-        if (source == ImageSource.camera) {
+        if (source == ImageSource.camera && _guardarEnGaleria) {
           final guardada =
               await MedicamentoIaService.guardarFotoEnGaleriaDispositivo(
                 imagen.path,
                 etiqueta: 'CARA_${index + 1}',
               );
-          if (mounted && guardada) {
-            MensajesApp.mostrar(
-              context,
-              'Foto ${index + 1} guardada en la Galería (álbum SITRA_Luz).',
-              tipo: TipoMensaje.exito,
-            );
-          }
+          if (mounted) _resultadoGuardadoGaleria = guardada;
         }
         if (mounted) {
           setState(() {
@@ -1837,7 +1842,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant.withValues(alpha: 0.3),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.surfaceVariant),
       ),
@@ -1854,7 +1859,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Fotografías del Empaque ($totalFotos/4) — 4.ª opcional • Guardado en Galería',
+                  'Fotografías del empaque ($totalFotos/4)',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
@@ -1947,6 +1952,17 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                 ),
               );
             }),
+          ),
+          const SizedBox(height: 14),
+          OpcionGuardadoGaleria(
+            guardar: _guardarEnGaleria,
+            resultadoGuardado: _resultadoGuardadoGaleria,
+            onChanged: _analizandoFotoIa
+                ? null
+                : (v) => setState(() {
+                    _guardarEnGaleria = v;
+                    _resultadoGuardadoGaleria = null;
+                  }),
           ),
           if (totalFotos > 0) ...[
             const SizedBox(height: 10),
