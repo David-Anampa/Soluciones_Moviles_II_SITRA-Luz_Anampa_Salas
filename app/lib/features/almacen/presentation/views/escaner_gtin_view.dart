@@ -572,14 +572,13 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        backgroundColor: _codigoBrutoEscaneado == null
-            ? Colors.black87
-            : AppColors.almacenColor,
+        backgroundColor: AppColors.almacenColor,
+        surfaceTintColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: Text(
           _codigoBrutoEscaneado == null
-              ? '1. Escanear Código GS1 / GTIN'
-              : '2. Fotos del medicamento',
+              ? 'Escanear código de barras'
+              : 'Captura y reconocimiento con IA',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -721,7 +720,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     );
   }
 
-  /// Paso 2: Captura de 3 a 4 fotografías de la caja (con guardado automático en Galería) y análisis IA.
+  /// Captura del empaque y análisis IA, con copia opcional a Galería.
   Widget _buildVistaCapturaFotosMultiplesIA() {
     final gs1 = _gs1Local;
     final fotosValidas = _fotosCapturadasValidas;

@@ -1360,3 +1360,12 @@ Se mantienen pendientes las comprobaciones físicas M1/M2/M3, sin nueva migraci�
   descriptivo. Confirmación al salir por flecha/Atrás; éxito de guardado sale sin
   otro aviso. Formulario real, cancelación/salida y colores probados por consola.
   [Detalle actualizado](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).
+
+## Cierre de la revisión técnica del Sprint 6 — 30/11/2026
+
+Cambios de esta ronda consolidados en Sprint-08: correcciones de reconocimiento,
+llaves, lotes/ingresos y revisión del formulario, según la evidencia anterior.
+Encabezado final **Captura y reconocimiento con IA**, naranja de Almacén y letras
+blancas; escáner identificado como Escanear código de barras. Análisis Flutter
+sin observaciones. Este cierre de revisión de código no cambia las comprobaciones
+físicas M1/M2/M3 todavía pendientes ni acredita su aceptación manual.
