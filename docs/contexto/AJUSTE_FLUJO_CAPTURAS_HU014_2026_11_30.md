@@ -108,3 +108,30 @@ lectura posterior; cancelar o fallar reanálisis preserva correcciones sin llama
 al cancelar; solo confirmar un reanálisis exitoso aplica sus datos. Se usó servicio
 simulado, sin nuevas llamadas reales a Google. Análisis Flutter sin observaciones.
 Sin cambios SQL, stock, permisos o campos del prompt.
+
+## Consulta automática al capturar GTIN — 30/11, decisión posterior a la aprobación
+
+Flujo acordado por el usuario: quitar el acceso de estrella junto al GTIN y
+concentrar IA en el panel de fotografías. El campo GTIN ya no dispara IA al enviar
+el teclado. QR abre el escáner; la lectura real, el ingreso del diálogo GTIN y la
+selección de catálogo pasan por la misma consulta autenticada automática.
+
+- Existente: modal naranja Medicamento ya registrado con nombre completo, GTIN,
+  presentación y laboratorio. Cancelar vuelve al escáner; Ingresar nuevo lote abre
+  directamente el formulario precargado, saltando la etapa de fotos. GS1 conserva
+  lote/vencimiento/fabricación si venían en el código. No llama IA ni crea producto.
+- Nuevo confirmado por consulta: continúa a fotos. Ir al formulario explícito del
+  diálogo manual conserva el acceso a llenado manual sin IA.
+- Deshabilitado: informa la condición y no ofrece ingreso de lote ni duplicación.
+- Fallo/timeout de consulta: conserva el código e imágenes; no afirma que sea nuevo.
+  Permite reintentar catálogo o continuar manualmente. Captura/IA conserva sus
+  recuperaciones anteriores; reintentar análisis no se confunde con consultar GTIN.
+- Cancelar lectura deja dos segundos para retirar la caja antes de volver a detectar
+  el mismo código con la cámara. Reanudación nativa con errores controlados.
+
+Once pruebas dirigidas externas aprobadas: cinco del nuevo flujo (existente con
+GS1/precarga/sin IA, nuevo, cancelar, deshabilitado, fallo y reintento) más las seis
+de captura previas. Mismos widgets reales y proveedor/selector simulados; no
+certifican una nueva prueba física del lector. Archivo externo:
+`work/p014_consulta_automatica_test.dart`. Flutter analyze sin observaciones.
+Sin migraciones ni cambios en reglas de lotes duplicados, stock o auditoría.

@@ -10,6 +10,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/mensajes_app.dart';
+import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/services/medicamento_ia_service.dart';
 import '../../domain/entities/medicamento_entity.dart';
 import '../../domain/entities/medicamento_extraccion_ia.dart';
@@ -73,9 +74,13 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   bool _isProcessingIA = false;
   bool _analizandoFotos = false;
   bool _capturandoFoto = false;
+  bool _confirmandoProducto = false;
+  bool _pendienteConsultaCatalogo = false;
+  DateTime? _reanudarLecturaDesde;
   late bool _guardarEnGaleria = widget.guardarEnGaleria;
   bool? _resultadoGuardadoGaleria;
-  bool get _ocupado => _isProcessingIA || _capturandoFoto;
+  bool get _ocupado =>
+      _isProcessingIA || _capturandoFoto || _confirmandoProducto;
   bool _torchOn = false;
   String? _errorSinRedMensaje;
 
@@ -100,6 +105,10 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
   /// Paso 1 (RNF-011): Cuando el lector detecta un código de barras localmente sin red.
   void _onBarcodeDetected(BarcodeCapture capture) {
+    if (_reanudarLecturaDesde != null &&
+        DateTime.now().isBefore(_reanudarLecturaDesde!)) {
+      return;
+    }
     if (_codigoBrutoEscaneado != null || _isProcessingIA) return;
 
     final barcodes = capture.barcodes;
@@ -111,35 +120,218 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     }
   }
 
-  void _seleccionarCodigoLocal(String rawCode) {
+  Future<void> _seleccionarCodigoLocal(
+    String rawCode, {
+    bool irDirectoAlFormulario = false,
+  }) async {
+    if (_ocupado) return;
     final limpio = rawCode.trim();
     if (limpio.isEmpty) return;
-
     final parsed = Gs1BarcodeParser.parsear(limpio);
     if (parsed.gtin.isEmpty) {
-      if (mounted) {
-        MensajesApp.mostrar(
-          context,
-          'El código ingresado no es válido. Ingresa dígitos numéricos o una cadena GS1.',
-          tipo: TipoMensaje.advertencia,
-        );
-      }
+      MensajesApp.mostrar(
+        context,
+        'Ingresa un código GTIN o GS1 válido.',
+        tipo: TipoMensaje.advertencia,
+      );
       return;
     }
-
-    if (!_esPlataformaEscritorio) {
-      try {
-        _scannerController.stop();
-      } catch (_) {}
-    }
-
-    if (!mounted) return;
     setState(() {
       _codigoBrutoEscaneado = limpio;
       _gs1Local = parsed;
+      _isProcessingIA = true;
+      _analizandoFotos = false;
+      _pendienteConsultaCatalogo = false;
       _errorSinRedMensaje = null;
     });
+    if (!_esPlataformaEscritorio) {
+      try {
+        await _scannerController.stop();
+      } catch (_) {
+        /* La consulta no depende de la cámara. */
+      }
+    }
+    Map<String, dynamic>? catalogo;
+    try {
+      catalogo = await _iaService
+          .buscarPorGtinEnSupabase(parsed)
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isProcessingIA = false;
+        _pendienteConsultaCatalogo = true;
+        _errorSinRedMensaje =
+            'No se pudo consultar el catálogo. Aún no podemos confirmar si este código está registrado. Reintenta o continúa conservando el código y las fotos.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (catalogo == null) {
+      setState(() => _isProcessingIA = false);
+      if (irDirectoAlFormulario) _continuarConDatosLocales(limpio);
+      return;
+    }
+    final datos =
+        MedicamentoExtraccionIA.fromStructuredJson(
+          const {},
+          gtinEscaneado: parsed.gtin,
+          gs1: parsed,
+          catalogoExistente: catalogo,
+          fotosPaths: _fotosCapturadasValidas,
+        ).copyWith(
+          extraidoPorIaReal: false,
+          confianza: 'CATALOGO',
+          origenDatos: 'Catálogo Maestro Supabase',
+        );
+    setState(() {
+      _isProcessingIA = false;
+      _confirmandoProducto = true;
+    });
+    final continuar = await _confirmarMedicamentoExistente(
+      datos,
+      habilitado: catalogo['activo'] != false,
+    );
+    if (!mounted) return;
+    if (!continuar) {
+      _reanudarLecturaDesde = DateTime.now().add(const Duration(seconds: 2));
+      _reiniciarEscaneo();
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => RegistroMedicamentoView(
+          datosIniciales: datos,
+          iaService: _iaService,
+          guardarEnGaleria: _guardarEnGaleria,
+        ),
+      ),
+    );
   }
+
+  Future<bool> _confirmarMedicamentoExistente(
+    MedicamentoExtraccionIA datos, {
+    required bool habilitado,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Theme(
+          data: TemaPedidos.aplicar(ctx, 'ALMACEN'),
+          child: Dialog(
+            backgroundColor: Colors.white,
+            insetPadding: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 480,
+                maxHeight: MediaQuery.sizeOf(ctx).height * .85,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CabeceraMenu(
+                      titulo: habilitado
+                          ? 'Medicamento ya registrado'
+                          : 'Medicamento deshabilitado',
+                      icono: Icons.medication_outlined,
+                      color: AppColors.almacenColor,
+                    ),
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.almacenColor.withValues(
+                                  alpha: .06,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.almacenColor.withValues(
+                                    alpha: .25,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    datos.nombreComercial,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'GTIN: ${datos.gtin}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Presentación: ${datos.presentacion}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Laboratorio: ${datos.laboratorio ?? 'No especificado'}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              habilitado
+                                  ? 'Completa el lote, vencimiento, cantidad y datos del ingreso. No se creará otro medicamento.'
+                                  : 'Administración debe habilitar este medicamento antes de registrar otro lote.',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.4,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AccionesAdaptables(
+                      anchoMinimo: 180,
+                      acciones: [
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Cancelar'),
+                        ),
+                        if (habilitado)
+                          FilledButton.icon(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            icon: const Icon(Icons.inventory_2_outlined),
+                            label: const Text(
+                              'Ingresar nuevo lote',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ) ==
+      true;
 
   /// Busca coincidencias del GTIN en la lista ya cargada en memoria por AlmacenViewModel.
   MedicamentoEntity? _buscarEnCatalogoLocalMemoria(Gs1ParseResult gs1) {
@@ -223,6 +415,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
     setState(() {
       _isProcessingIA = true;
+      _pendienteConsultaCatalogo = false;
       _analizandoFotos = true;
       _errorSinRedMensaje = null;
     });
@@ -355,16 +548,19 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
       MaterialPageRoute(
         builder: (_) => RegistroMedicamentoView(
           datosIniciales: borradorLocal,
+          iaService: _iaService,
           guardarEnGaleria: _guardarEnGaleria,
         ),
       ),
     );
   }
 
-  void _reiniciarEscaneo() {
+  Future<void> _reiniciarEscaneo() async {
     setState(() {
       _codigoBrutoEscaneado = null;
       _gs1Local = null;
+      _confirmandoProducto = false;
+      _pendienteConsultaCatalogo = false;
       for (var i = 0; i < _fotosCaras.length; i++) {
         _fotosCaras[i] = null;
       }
@@ -373,7 +569,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     });
     if (!_esPlataformaEscritorio) {
       try {
-        _scannerController.start();
+        await _scannerController.start();
       } catch (_) {}
     }
   }
@@ -392,13 +588,10 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
       return;
     }
 
-    final codigoLimpio = resultado.codigo.trim();
-    if (resultado.irDirectoAlFormulario) {
-      _seleccionarCodigoLocal(codigoLimpio);
-      await _continuarSoloConCodigoGtin(codigoLimpio);
-    } else {
-      _seleccionarCodigoLocal(codigoLimpio);
-    }
+    await _seleccionarCodigoLocal(
+      resultado.codigo.trim(),
+      irDirectoAlFormulario: resultado.irDirectoAlFormulario,
+    );
   }
 
   /// Muestra un selector conectado en vivo a `public.medicamentos` en Supabase.
@@ -596,7 +789,18 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
             ),
         ],
       ),
-      body: _codigoBrutoEscaneado == null
+      body: _confirmandoProducto
+          ? const ColoredBox(
+              color: Colors.white,
+              child: Center(
+                child: Icon(
+                  Icons.inventory_2_outlined,
+                  size: 64,
+                  color: AppColors.almacenColor,
+                ),
+              ),
+            )
+          : _codigoBrutoEscaneado == null
           ? _buildVistaEscanerCamara()
           : _buildVistaCapturaFotosMultiplesIA(),
     );
@@ -865,6 +1069,10 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                           FilledButton.tonalIcon(
                             onPressed: _ocupado
                                 ? null
+                                : _pendienteConsultaCatalogo
+                                ? () => _seleccionarCodigoLocal(
+                                    _codigoBrutoEscaneado!,
+                                  )
                                 : _ejecutarValidacionCruzadaIA,
                             icon: const Icon(Icons.refresh_rounded, size: 16),
                             label: const Text('Reintentar conexión'),

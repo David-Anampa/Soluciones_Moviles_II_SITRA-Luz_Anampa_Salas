@@ -1,8 +1,8 @@
 # Plan de revisión y cierre — Sprints 6, 7 y 8
 
 Fecha base: **22/11/2026**. Actualización: **30/11/2026**.
-Estado vigente: **HU-003/HU-004/HU-005 con sus pruebas cerradas; HU-014/HU-015
-con correcciones y pruebas automatizables completadas; pendientes pruebas físicas del celular y revisión OCR**.
+Estado vigente: **HU-003/HU-004/HU-005 cerradas; HU-014/HU-015 aprobadas por
+el usuario en celular el 30/11/2026, además de la evidencia de consola**.
 
 **Cómo leer las casillas:** en «Pruebas de consola ejecutadas», [x] significa que
 se ejecutó esa comprobación y se documentó su resultado. Un diagnóstico que
@@ -132,11 +132,11 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
 
 | Sprint | HU | Estado frente al alcance acordado | Principal pendiente |
 |---|---|---|---|
-| 6 | 003 | Correcciones implementadas; aceptación manual pendiente | Comprobar registro/edición con receptor y médico válidos y diseño en el dispositivo |
-| 6 | 004 | Parcial | Excepción de kits verificable y consultas de catálogo completas |
-| 6 | 005 | Parcial | Modal final y fotografía histórica de faltantes al enviar |
-| 6 | 014 | Reconocimiento implementado; servidor seguro desplegado | Comprobar extracción mediante servidor, errores y sin red |
-| 6 | 015 | Gestión cifrada de claves implementada; aceptación pendiente | Comprobar nueva gestión y guardado de reconocimiento sin duplicación |
+| 6 | 003 | Aprobada, 29/11/2026 | Sin pendiente de cierre en esta revisión |
+| 6 | 004 | Aprobada, 29/11/2026 | Sin pendiente de cierre en esta revisión |
+| 6 | 005 | Aprobada, 29/11/2026 | Sin pendiente de cierre en esta revisión |
+| 6 | 014 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
+| 6 | 015 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
 | 7 | 006 | Parcial | Paginación, contadores y permisos de lectura coherentes |
 | 7 | 007 | Implementada con deficiencias de consulta | Evitar detalle incompleto cuando falta la RPC |
 | 7 | 008 | Parcial | Estado real/auditoría, notificación y dos confirmaciones distintas |
@@ -379,13 +379,13 @@ C014 son subcomprobaciones, no historias nuevas ni ampliación del prompt.
 
 **Estado y responsable de las pruebas:**
 
-- [ ] P014-1 — **Parcial.** Consola: fotos reales de Kalium/Epinefrina y
+- [x] P014-1 — **Aprobada en celular por el usuario el 30/11/2026.** Consola: fotos reales de Kalium/Epinefrina y
   transformación al formulario comprobadas; año incorrecto de Epinefrina registrado.
   **Agente: completado** el llenado y corrección del formulario real, modal,
   vuelta a corregir, confirmación, envío único y lectura del inventario con transporte simulado.
   **Usuario, rol Almacén, en celular:** cámara real, permiso Android, enfoque del
   código/empaque, galería y retorno al cancelar una captura conservando las otras.
-- [ ] P014-2 — **Consola y correcciones aprobadas; falta comprobación física.**
+- [x] P014-2 — **Consola y prueba física sin conexión aprobadas por el usuario el 30/11/2026.**
   401, 429, timeout, rotación, sin red, recuperación GS1/fotos y catálogo/IA
   comprobados. Datos incompletos quedan pendientes; fecha inválida no se normaliza.
   Las regresiones de los defectos anteriores ya están aprobadas.
@@ -467,7 +467,7 @@ C015 son subcomprobaciones, no nuevos requisitos.
   cantidad; volver a corregir sin escritura, confirmar una RPC y recargar el
   inventario. Permisos de vista y redirección real por rol, error/reintento de
   gestión de llaves y doble toque aprobados. Transporte simulado más SQL real aislado.
-- [ ] **Usuario, celular:** permisos, cámara/galería, cancelación nativa,
+- [x] **Usuario, celular, aprobado el 30/11:** permisos, cámara/galería, cancelación nativa,
   legibilidad/teclado y modo avión físico. Almacén utiliza IA con la llave que
   Administración preparó, sin introducirla ni verla.
 
@@ -484,8 +484,8 @@ Ver [guía del módulo y despliegue](CLAVES_IA_Y_MENU_ADMIN_2026-11-22.md).
   categoría, varios lotes y stock exclusivo en Almacén. Fallo sin cambios parciales,
   reintento idempotente y doble toque comprobados. Auditoría con administrador/
   usuario actor y metadatos anteriores/nuevos. Fixtures revertidas.
-- [ ] P015-3 — **Permisos/cifrado aprobados en servidor y función con adaptadores;
-  recorrido real de Almacén en celular pendiente.** Administración configura;
+- [x] P015-3 — **Permisos/cifrado aprobados en consola; recorrido real de Almacén
+  en celular aprobado por el usuario el 30/11/2026.** Administración configura;
   Almacén reconoce con la llave del servidor sin verla. Farmacia/Enfermería/Jefatura
   tienen denegación comprobada por consola; no repetir esas peticiones a mano.
   **Agente: completado** bloqueo visual por rol/inactividad, redirección real
@@ -994,11 +994,11 @@ Usar una fila por prueba Pxxx y actualizar este mismo documento al avanzar:
 | P005-1 | Enfermería/Técnico registra; Farmacia y Jefatura consultan | Perfiles/ficha temporales; área clínica autorizada | 29/11/2026 | Sprint-08 / migración HU-005 final | Composición y nombre conservados al editar plantilla; dominio real comprobado; guardado manual previo confirmado | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada |
 | P005-2 | Enfermería/Técnico confirma; Farmacia y Jefatura consultan fotografía e historial | Stock temporal 5→1; pedido 3; Almacén 100 sin acreditar | 29/11/2026 | Sprint-08 / migración HU-005 final | Confirmación obligatoria, desglose persistido, actor/fecha, exclusiones y rechazo de cambios; cuatro widgets aprobados | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada por consola y widgets |
 | P005-3 | Enfermería/Técnico del área A | Kits temporales inactivo y de otra área | 29/11/2026 | Sprint-08 / migración HU-005 final | Nuevas fichas rechazadas; origen histórico conservado en SOLICITADO; fixtures revertidas | RESULTADO_P005_CIERRE_2026_11_29.md | Aprobada en servidor |
-| P014-1 | Almacén reconoce; usuario compara caja | Kalium/Epinefrina, fotos reales agrupadas | 29/11/2026 | Sprint-08 | Segunda clave extrae; error de año en Epinefrina; faltan cámara/cancelación/revisión móvil | RESULTADO_HU014_FOTOS_REALES_2026_11_29.md | Parcial |
-| P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Mensajes/GS1/fechas corregidos y rotación probada; falta modo avión físico | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Consola aprobada; celular pendiente |
+| P014-1 | Almacén reconoce; usuario compara caja | Kalium/Epinefrina, fotos reales agrupadas | 29/11/2026 | Sprint-08 | Pruebas de cámara, capturas, galería y comparación del empaque aprobadas por el usuario el 30/11 | Confirmación del usuario + RESULTADO_HU014_FOTOS_REALES_2026_11_29.md | Aprobada |
+| P014-2 | Almacén, flujo de IA simulado | Fotos reales como fixture; sin red externa | 29/11/2026 | Sprint-08 | Mensajes/GS1/fechas/rotación aprobados; modo avión y recuperación aprobados por usuario el 30/11 | Confirmación del usuario + CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Aprobada |
 | P015-1 | Almacén registra; auditoría del servidor | Perfil/producto/lote temporales revertidos | 29/11/2026 | Sprint-08 / RPC vigente | Formulario real: corregir, cancelar sin escribir, confirmar una RPC y leer inventario; SQL real aprobado | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Aprobada por consola |
 | P015-2 | Almacén; servidor y repositorio con fallo simulado | Operaciones temporales / transporte simulado | 29/11/2026 | Sprint-08 | Nuevo/existente, categoría, lote y stock atómicos; rollback, reintento y doble toque aprobados | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Corregida y aprobada |
-| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado, limpieza local, vista/redirección por rol y error/reintento aprobados; captura física pendiente | CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Parcial: celular |
+| P015-3 | Administración configura; Almacén usa; otros roles denegados | Perfiles y clave sintéticos revertidos | 29/11/2026 | Sprint-08 | RPC/permisos/cifrado y acceso aprobados en consola; recorrido físico Administración/Almacén aprobado por usuario el 30/11 | Confirmación del usuario + CIERRE_CORRECCIONES_HU014_HU015_2026_11_29.md | Aprobada |
 | P006-1 | Enfermería/Técnico crea el pedido; Farmacia abre su listado y actualiza; Farmacia lee la solicitud del área; Jefatura puede consultarla | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P006-2 | Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas; Cada rol consulta su alcance permitido; Almacén no debe obtener lectura clínica global | Por registrar | — | — | Pendiente | — | Sin ejecutar |
 | P007-1 | Enfermería/Técnico del área, Farmacia y Jefatura abren la misma ficha; Los tres comparan datos; Jefatura solo consulta | Por registrar | — | — | Pendiente | — | Sin ejecutar |
@@ -1376,3 +1376,31 @@ físicas M1/M2/M3 todavía pendientes ni acredita su aceptación manual.
   Confirmar registro agrupado/alineado, con botones adaptables fuera del scroll.
   Tres pruebas dirigidas aprobadas; análisis limpio. Sin nueva migración.
   [Diseño y comportamiento vigentes](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).
+
+## Aprobación manual HU-014/HU-015 — 30/11/2026
+
+El usuario volvió a citar la guía completa (preparación Administrador, cámara/
+escaneo/fotos/galería/comparación del empaque, modo avión y recuperación, revisión/
+corrección/confirmación del ingreso) e indicó: **«aprobado, ya lo comprobé»**.
+Se registra aceptación de esos recorridos y cierre de P014-1/P014-2/P015-3 junto
+con P015-1/P015-2 ya aprobadas por consola. No se inventa identificador de APK,
+modelo del celular ni registros de ingreso que el usuario no informó.
+
+Este registro sustituye las referencias históricas a pruebas físicas pendientes.
+Observación visual posterior: icono junto al GTIN y botón de fotos comparten el
+análisis si hay imágenes. Propuesta pendiente de decisión: dejar arriba solo
+búsqueda GTIN/escáner y concentrar IA en el panel de fotos. No se retiró el icono.
+
+## Ajuste de flujo GTIN acordado tras la aprobación — 30/11/2026
+
+- [x] Lectura GTIN consulta automáticamente: medicamento existente ofrece Cancelar /
+  Ingresar nuevo lote y abre formulario precargado sin pasar por fotos.
+- [x] Código nuevo pasa a fotos; deshabilitado no permite ingreso; error al consultar
+  no se declara producto nuevo. GS1 y recuperación de datos conservados.
+- [x] Retirada estrella/búsqueda junto al GTIN en el formulario; análisis IA solo en
+  fotografías. Teclado GTIN no inicia un análisis de fotos inesperado.
+- [x] Once comprobaciones dirigidas aprobadas (cinco nuevas, seis de captura) y análisis
+  limpio. Sin cambios SQL. Aprobación manual anterior conservada; el ajuste posterior
+  tiene evidencia por consola, sin atribuirle una nueva prueba manual al usuario.
+
+[Flujo vigente](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).

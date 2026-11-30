@@ -1261,9 +1261,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                               child: TextFormField(
                                 controller: _gtinController,
                                 keyboardType: TextInputType.text,
-                                textInputAction: TextInputAction.search,
-                                onFieldSubmitted: (_) =>
-                                    _ejecutarExtraccionIaEnFormulario(),
+                                textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Código GTIN / Código de Barras *',
                                   hintText: 'Ej: 7750215001234',
@@ -1283,38 +1281,9 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                 backgroundColor: AppColors.almacenColor,
                                 foregroundColor: Colors.white,
                               ),
-                              tooltip: 'Abrir Escáner y Captura de 3-4 Fotos',
+                              tooltip: 'Escanear código de barras',
                               onPressed: _abrirEscanerCamara,
                               icon: const Icon(Icons.qr_code_scanner_rounded),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton.filledTonal(
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.almacenColor
-                                    .withValues(alpha: .12),
-                                foregroundColor: AppColors.almacenColor,
-                              ),
-                              tooltip: _fotosValidas.isEmpty
-                                  ? 'Buscar GTIN en catálogo'
-                                  : (_huboAnalisisIa
-                                        ? 'Volver a analizar fotos'
-                                        : 'Analizar fotos con IA'),
-                              onPressed: _analizandoFotoIa
-                                  ? null
-                                  : _ejecutarExtraccionIaEnFormulario,
-                              icon: _analizandoFotoIa
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Icon(
-                                      _fotosValidas.isEmpty
-                                          ? Icons.manage_search_rounded
-                                          : Icons.auto_awesome_rounded,
-                                    ),
                             ),
                           ],
                         ),
@@ -1380,7 +1349,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                         // El nombre ocupa todo el ancho y crece sin recortar su contenido.
                         TextFormField(
                           controller: _nombreController,
-                          minLines: 2,
+                          minLines: 1,
                           maxLines: null,
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.done,
