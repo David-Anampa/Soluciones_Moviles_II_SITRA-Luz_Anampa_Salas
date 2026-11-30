@@ -1369,3 +1369,10 @@ Encabezado final **Captura y reconocimiento con IA**, naranja de Almacén y letr
 blancas; escáner identificado como Escanear código de barras. Análisis Flutter
 sin observaciones. Este cierre de revisión de código no cambia las comprobaciones
 físicas M1/M2/M3 todavía pendientes ni acredita su aceptación manual.
+
+- [x] **Afinado de HU-014/HU-015 (30/11):** nombre completo multilínea y Aplicar
+  formato separado; tarjetas de fotos en filas de ancho completo con borde naranja.
+  Volver a analizar fotos pide confirmación, cancelar/fallar conserva correcciones.
+  Confirmar registro agrupado/alineado, con botones adaptables fuera del scroll.
+  Tres pruebas dirigidas aprobadas; análisis limpio. Sin nueva migración.
+  [Diseño y comportamiento vigentes](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).

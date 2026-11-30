@@ -76,3 +76,35 @@ requiere la comprobación Android; no se certifica con un selector simulado.
 Tres comprobaciones dirigidas externas aprobadas: formulario/confirmación/envío
 único/recarga, flecha/Atrás con conservación o cancelación sin escritura y herencia
 por colores del toggle. `flutter analyze --no-pub` sin observaciones. Sin migración.
+
+## Nombre completo, tarjetas y revisión final — 30/11
+
+Nombre estandarizado editable al ancho completo, mínimo dos líneas y crecimiento
+según contenido; sin recortes ni reducir tipografía. Varita separada debajo como
+Aplicar formato (modifica el nombre con presentación/unidades, no es una etiqueta).
+Ejemplo de concentración corregido a 8MG también en el campo de ayuda.
+
+Por aclaración del usuario, las cuatro tarjetas de fotos del formulario sustituyen
+las dos columnas anteriores por filas de ancho completo: miniatura, título y
+explicación, marco naranja, fondo pastel, botones Cámara/Repetir foto y Galería
+adaptables. Sin cambiar el guardado opcional ni el contenido de las fotografías.
+
+Después de extracción IA exitosa (incluida la recibida desde la captura), el botón
+indica Volver a analizar fotos. Tanto ese botón como el acceso junto al GTIN pasan
+por la misma confirmación: Seguir editando / Volver a analizar, en naranja Almacén.
+Cancelar no llama al servicio ni altera campos; un reanálisis fallido o respuesta
+solo de catálogo conserva las correcciones anteriores. Una extracción exitosa
+confirmada sí aplica el nuevo resultado y mantiene su revisión. El primer análisis
+sigue disponible sin esta segunda confirmación.
+
+Confirmar registro rediseñado como diálogo con cabecera de rol y tres tarjetas:
+Medicamento, Lote e Ingreso a Almacén. Etiquetas/valores al mismo margen, nombre
+completo, cantidad/unidad/costos/documento y nota de auditoría. Resumen desplazable;
+acciones Seguir editando y Registrar medicamento/Registrar lote fuera del scroll,
+en fila cuando caben y apiladas en celular, pastel y sólido según su importancia.
+
+Tres pruebas externas dirigidas aprobadas: formulario/confirmación/envío único y
+lectura posterior; cancelar o fallar reanálisis preserva correcciones sin llamadas
+al cancelar; solo confirmar un reanálisis exitoso aplica sus datos. Se usó servicio
+simulado, sin nuevas llamadas reales a Google. Análisis Flutter sin observaciones.
+Sin cambios SQL, stock, permisos o campos del prompt.
