@@ -19,11 +19,13 @@ import '../../domain/ficha_validadores.dart';
 class FichaDetalleAtencionView extends StatefulWidget {
   final String fichaId;
   final FichaRegistrada? fichaInicial;
+  final FichasRepository? repositorio;
 
   const FichaDetalleAtencionView({
     super.key,
     required this.fichaId,
     this.fichaInicial,
+    this.repositorio,
   });
 
   @override
@@ -32,7 +34,8 @@ class FichaDetalleAtencionView extends StatefulWidget {
 }
 
 class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
-  final FichasRepository _repository = FichasRepository();
+  late final FichasRepository _repository =
+      widget.repositorio ?? FichasRepository();
   final TextEditingController _notasFarmaciaCtrl = TextEditingController();
   final Map<String, TextEditingController> _obsItemCtrls = {};
 
@@ -135,6 +138,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _ficha = null;
+        _contexto = null;
         _errorCarga = FichasRepository.mensajeError(
           e,
           'No se pudo cargar el detalle de la ficha.',
@@ -552,7 +557,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
               ),
             ],
           ),
-          body: _cargando && ficha == null
+          body: _cargando
               ? const Center(child: CircularProgressIndicator())
               : _errorCarga != null && ficha == null
               ? Center(
@@ -882,7 +887,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 valor: ficha.doctorNombre ?? '-',
               ),
               _DatoDetalle(
-                etiqueta: 'Personal receptor (Piso)',
+                etiqueta: 'Personal receptor del área',
                 valor: ficha.recibidoPor ?? '-',
               ),
               _DatoDetalle(
@@ -902,14 +907,19 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 ),
               if (ficha.preparadoPorNombre != null)
                 _DatoDetalle(
-                  etiqueta: 'Preparado por (Farmacia)',
+                  etiqueta: 'Inicio de preparación (Farmacia)',
                   valor:
                       '${ficha.preparadoPorNombre!} (${_formatearFechaHora(ficha.fechaPreparacion)})',
+                ),
+              if (ficha.fechaListoRecojo != null)
+                _DatoDetalle(
+                  etiqueta: 'Listo para recojo',
+                  valor: _formatearFechaHora(ficha.fechaListoRecojo),
                 ),
               if (ficha.entregadoPorNombre != null ||
                   ficha.fechaEntrega != null)
                 _DatoDetalle(
-                  etiqueta: 'Entregado el',
+                  etiqueta: 'Entrega / recepción confirmada',
                   valor:
                       '${_formatearFechaHora(ficha.fechaEntrega)} · ${ficha.entregadoPorNombre ?? "Farmacia"}',
                 ),
@@ -974,7 +984,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 border: Border.all(color: const Color(0xFFA5D6A7)),
               ),
               child: Text(
-                'Conformidad de entrega: ${ficha.observacionEntrega}',
+                'Conformidad de recepción del área: ${ficha.observacionEntrega}',
                 style: const TextStyle(
                   fontSize: 12.5,
                   color: Color(0xFF1B5E20),
@@ -1771,12 +1781,15 @@ class _ChipEtiqueta extends StatelessWidget {
             Icon(icono, size: 14, color: colorTexto),
             const SizedBox(width: 4),
           ],
-          Text(
-            texto,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: colorTexto,
+          Flexible(
+            child: Text(
+              texto,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: colorTexto,
+              ),
             ),
           ),
         ],

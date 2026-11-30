@@ -16,21 +16,30 @@ import 'registro_ficha_view.dart';
 class FichasListadoView extends StatefulWidget {
   final String? areaInicial;
   final String? estadoInicial;
+  final FichasRepository? repositorio;
 
-  const FichasListadoView({super.key, this.areaInicial, this.estadoInicial});
+  const FichasListadoView({
+    super.key,
+    this.areaInicial,
+    this.estadoInicial,
+    this.repositorio,
+  });
 
   @override
   State<FichasListadoView> createState() => _FichasListadoViewState();
 }
 
 class _FichasListadoViewState extends State<FichasListadoView> {
-  final FichasRepository _repository = FichasRepository();
+  late final FichasRepository _repository =
+      widget.repositorio ?? FichasRepository();
   final TextEditingController _busquedaCtrl = TextEditingController();
   Timer? _esperaBusqueda;
   int _revisionConsulta = 0;
 
   ContextoRegistroFicha? _contexto;
-  List<FichaRegistrada> _todasDelContexto = const [];
+  Map<String, int> _resumen = const {};
+  int _total = 0, _desde = 0;
+  static const int _tamanoPagina = 40;
   List<FichaRegistrada> _fichasFiltradas = const [];
   late FiltrosListadoFichas _filtros;
 
@@ -43,7 +52,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     _filtros = FiltrosListadoFichas(
       area:
           (widget.areaInicial != null && widget.areaInicial!.trim().isNotEmpty)
-          ? widget.areaInicial!.trim().toUpperCase()
+          ? widget.areaInicial!.trim()
           : 'TODAS',
       estado:
           (widget.estadoInicial != null &&
@@ -69,6 +78,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
       _rolUsuario == 'ADMINISTRADOR';
 
   Future<void> _cargarListadoInicial() async {
+    final revision = ++_revisionConsulta;
     setState(() {
       _cargando = true;
       _errorCarga = null;
@@ -76,38 +86,35 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     try {
       final ctx = await _repository.obtenerContexto();
       String areaAjustada = _filtros.area;
+      if (areaAjustada != 'TODAS') {
+        areaAjustada =
+            ctx.areas
+                .where(
+                  (a) => a.codigo.toLowerCase() == areaAjustada.toLowerCase(),
+                )
+                .firstOrNull
+                ?.codigo ??
+            'TODAS';
+      }
       if (ctx.rol.toUpperCase() == 'ENFERMERIA' &&
           ctx.areas.length == 1 &&
           areaAjustada == 'TODAS') {
         areaAjustada = ctx.areas.first.codigo;
-      } else if (areaAjustada != 'TODAS' &&
-          !ctx.areas.any((a) => a.codigo == areaAjustada)) {
-        areaAjustada = 'TODAS';
       }
-
-      final filtrosBase = FiltrosListadoFichas(area: areaAjustada);
-      final base = await _repository.listarFichasConFiltros(
-        filtros: filtrosBase,
-        limite: 120,
+      final filtros = _filtros.copyWith(area: areaAjustada);
+      final pagina = await _repository.consultarPaginaFichas(
+        filtros: filtros,
+        limite: _tamanoPagina,
       );
-      final filtrosActivos = _filtros.copyWith(area: areaAjustada);
-      final filtradas = filtrosActivos.tieneFiltrosActivos
-          ? await _repository.listarFichasConFiltros(
-              filtros: filtrosActivos,
-              limite: 120,
-            )
-          : base;
-
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       setState(() {
         _contexto = ctx;
-        _filtros = filtrosActivos;
-        _todasDelContexto = base;
-        _fichasFiltradas = filtradas;
+        _filtros = filtros;
+        _aplicarPagina(pagina);
         _cargando = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || revision != _revisionConsulta) return;
       setState(() {
         _errorCarga = FichasRepository.mensajeError(
           e,
@@ -118,26 +125,45 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     }
   }
 
-  Future<void> _aplicarFiltros(FiltrosListadoFichas nuevosFiltros) async {
+  void _aplicarPagina(PaginaFichas pagina) {
+    _fichasFiltradas = pagina.fichas;
+    _resumen = pagina.resumen;
+    _total = pagina.total;
+    _desde = pagina.desde;
+  }
+
+  Future<void> _aplicarFiltros(
+    FiltrosListadoFichas filtros, {
+    int desde = 0,
+  }) async {
     _esperaBusqueda?.cancel();
     final revision = ++_revisionConsulta;
     setState(() {
-      _filtros = nuevosFiltros;
+      _filtros = filtros;
       _cargando = true;
       _errorCarga = null;
     });
     try {
-      final resultados = await Future.wait([
-        _repository.listarFichasConFiltros(
-          filtros: FiltrosListadoFichas(area: nuevosFiltros.area),
-          limite: 120,
-        ),
-        _repository.listarFichasConFiltros(filtros: nuevosFiltros, limite: 120),
-      ]);
+      final pagina = await _repository.consultarPaginaFichas(
+        filtros: filtros,
+        desde: desde,
+        limite: _tamanoPagina,
+      );
       if (!mounted || revision != _revisionConsulta) return;
+      // Si otra operación redujo la última página, volver a una página válida.
+      if (pagina.fichas.isEmpty && desde > 0 && pagina.total > 0) {
+        await _aplicarFiltros(
+          filtros,
+          desde: ((pagina.total - 1) ~/ _tamanoPagina) * _tamanoPagina,
+        );
+        return;
+      }
+      if (pagina.fichas.isEmpty && desde > 0 && pagina.total == 0) {
+        await _aplicarFiltros(filtros);
+        return;
+      }
       setState(() {
-        _todasDelContexto = resultados[0];
-        _fichasFiltradas = resultados[1];
+        _aplicarPagina(pagina);
         _cargando = false;
       });
     } catch (e) {
@@ -145,6 +171,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
       setState(() {
         _errorCarga = FichasRepository.mensajeError(e);
         _cargando = false;
+        _fichasFiltradas = const [];
       });
     }
   }
@@ -173,11 +200,17 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     _aplicarFiltros(FiltrosListadoFichas(area: areaInicial));
   }
 
+  Future<void> _actualizarListado() =>
+      _contexto == null ? _cargarListadoInicial() : _aplicarFiltros(_filtros);
+
   Future<void> _abrirDetalleFicha(FichaRegistrada ficha) async {
     final huboCambios = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            FichaDetalleAtencionView(fichaId: ficha.id, fichaInicial: ficha),
+        builder: (_) => FichaDetalleAtencionView(
+          fichaId: ficha.id,
+          fichaInicial: ficha,
+          repositorio: _repository,
+        ),
       ),
     );
     if (huboCambios == true && mounted) {
@@ -203,8 +236,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     }
   }
 
-  int _contarPorEstado(String estado) =>
-      _todasDelContexto.where((f) => f.estado == estado).length;
+  int _contarPorEstado(String estado) => _resumen[estado] ?? 0;
 
   String _formatearFechaHora(DateTime fecha) {
     final f = fecha.toLocal();
@@ -235,7 +267,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           actions: [
             IconButton(
               tooltip: 'Actualizar listado',
-              onPressed: _cargando ? null : () => _aplicarFiltros(_filtros),
+              onPressed: _cargando ? null : _actualizarListado,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
@@ -254,7 +286,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         body: Padding(
           padding: EdgeInsets.only(bottom: _puedeRegistrarNuevaFicha ? 80 : 0),
           child: RefreshIndicator(
-            onRefresh: () => _aplicarFiltros(_filtros),
+            onRefresh: _actualizarListado,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               child: ContenidoAdaptable(
@@ -268,12 +300,18 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                       icono: Icons.inbox_outlined,
                     ),
                     const SizedBox(height: 12),
-                    _buildResumenEstados(),
+                    if (_errorCarga == null) _buildResumenEstados(),
                     const SizedBox(height: 14),
                     _buildPanelFiltros(),
                     const SizedBox(height: 14),
                     if (_errorCarga != null) ...[
                       MensajesApp.nota(_errorCarga!, tipo: TipoMensaje.error),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _cargando ? null : _actualizarListado,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Reintentar consulta'),
+                      ),
                       const SizedBox(height: 14),
                     ],
                     if (_cargando)
@@ -281,10 +319,15 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                         padding: EdgeInsets.symmetric(vertical: 48),
                         child: Center(child: CircularProgressIndicator()),
                       )
+                    else if (_errorCarga != null)
+                      const SizedBox.shrink()
                     else if (_fichasFiltradas.isEmpty)
                       _buildEstadoVacio()
-                    else
+                    else ...[
                       _buildListaTarjetasFichas(),
+                      const SizedBox(height: 16),
+                      _buildPaginacion(),
+                    ],
                   ],
                 ),
               ),
@@ -295,12 +338,45 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     );
   }
 
+  Widget _buildPaginacion() => Column(
+    children: [
+      Text(
+        'Mostrando ${_desde + 1}–${_desde + _fichasFiltradas.length} de $_total pedidos',
+        style: const TextStyle(fontSize: 13),
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 10),
+      AccionesAdaptables(
+        acciones: [
+          OutlinedButton.icon(
+            onPressed: _cargando || _desde == 0
+                ? null
+                : () => _aplicarFiltros(
+                    _filtros,
+                    desde: (_desde - _tamanoPagina).clamp(0, _desde),
+                  ),
+            icon: const Icon(Icons.chevron_left_rounded),
+            label: const Text('Anterior'),
+          ),
+          FilledButton.icon(
+            onPressed: _cargando || _desde + _fichasFiltradas.length >= _total
+                ? null
+                : () =>
+                      _aplicarFiltros(_filtros, desde: _desde + _tamanoPagina),
+            icon: const Icon(Icons.chevron_right_rounded),
+            label: const Text('Siguiente'),
+          ),
+        ],
+      ),
+    ],
+  );
+
   Widget _buildResumenEstados() {
     final tarjetas = [
       (
         'TODOS',
         'Total en área',
-        _todasDelContexto.length,
+        (_resumen['TODOS'] ?? 0),
         TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
         TemaPedidos.colorRol(
           TemaPedidos.rolActual(context),
@@ -823,7 +899,8 @@ class _TarjetaFichaItem extends StatelessWidget {
     final etiquetaAccion = switch ((rolUsuario, ficha.estado)) {
       ('FARMACIA' || 'ADMINISTRADOR', 'SOLICITADO') => 'Revisar pedido',
       ('FARMACIA' || 'ADMINISTRADOR', 'EN_PREPARACION') => 'Continuar despacho',
-      (_, 'LISTO_PARA_RECOJO') => 'Confirmar entrega',
+      ('FARMACIA' || 'ADMINISTRADOR' || 'ENFERMERIA', 'LISTO_PARA_RECOJO') =>
+        'Confirmar entrega',
       _ => 'Ver detalle e historial',
     };
 

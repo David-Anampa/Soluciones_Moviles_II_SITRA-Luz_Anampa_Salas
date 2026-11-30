@@ -136,112 +136,58 @@ class FichasRepository {
         .toList(growable: false);
   }
 
-  /// Lista fichas de pedido con filtros dinámicos según permisos por rol y área (HU-006).
+  Future<PaginaFichas> consultarPaginaFichas({
+    FiltrosListadoFichas filtros = const FiltrosListadoFichas(),
+    int desde = 0,
+    int limite = 40,
+  }) async {
+    final respuesta = await _supabase.rpc(
+      'consultar_fichas_hu006',
+      params: {
+        'p_area': filtros.area == 'TODAS' ? null : filtros.area,
+        'p_estado': filtros.estado == 'TODOS' ? null : filtros.estado,
+        'p_tipo_ficha': filtros.tipoFicha == 'TODOS' ? null : filtros.tipoFicha,
+        'p_prioridad': filtros.prioridad == 'TODAS' ? null : filtros.prioridad,
+        'p_turno': filtros.turno == 'TODOS' ? null : filtros.turno,
+        'p_busqueda': filtros.busqueda.trim().isEmpty
+            ? null
+            : filtros.busqueda.trim(),
+        'p_desde': desde,
+        'p_limite': limite,
+      },
+    );
+    if (respuesta is! Map ||
+        respuesta['fichas'] is! List ||
+        respuesta['resumen'] is! Map ||
+        respuesta['total'] is! num) {
+      throw Exception(
+        'El servidor no devolvió el listado completo. Actualiza o reintenta la consulta.',
+      );
+    }
+    return PaginaFichas.fromMap(Map<String, dynamic>.from(respuesta));
+  }
+
+  /// Accesos que necesitan solo una lista reciente conservan su límite explícito.
   Future<List<FichaRegistrada>> listarFichasConFiltros({
     FiltrosListadoFichas filtros = const FiltrosListadoFichas(),
     int limite = 80,
-  }) async {
-    try {
-      final respuesta = await _supabase.rpc(
-        'listar_fichas_hu006',
-        params: {
-          'p_area': filtros.area == 'TODAS' ? null : filtros.area,
-          'p_estado': filtros.estado == 'TODOS' ? null : filtros.estado,
-          'p_tipo_ficha': filtros.tipoFicha == 'TODOS'
-              ? null
-              : filtros.tipoFicha,
-          'p_prioridad': filtros.prioridad == 'TODAS'
-              ? null
-              : filtros.prioridad,
-          'p_turno': filtros.turno == 'TODOS' ? null : filtros.turno,
-          'p_busqueda': filtros.busqueda.trim().isEmpty
-              ? null
-              : filtros.busqueda.trim(),
-          'p_limite': limite,
-        },
-      );
-      if (respuesta is! List) return const [];
-      return respuesta
-          .whereType<Map>()
-          .map((m) => FichaRegistrada.fromMap(Map<String, dynamic>.from(m)))
-          .toList(growable: false);
-    } on PostgrestException catch (e) {
-      final texto = '${e.code} ${e.message} ${e.details}'.toLowerCase();
-      if (e.code == 'PGRST202' || texto.contains('listar_fichas_hu006')) {
-        // Respaldo compatible con listar_fichas_recientes_hu003 si aún no se aplicó el SQL de Sprint 7
-        final base = await listarFichasRecientes(
-          area: filtros.area == 'TODAS' ? null : filtros.area,
-          limite: limite,
-        );
-        return _filtrarEnMemoria(base, filtros);
-      }
-      rethrow;
-    }
-  }
+  }) async =>
+      (await consultarPaginaFichas(filtros: filtros, limite: limite)).fichas;
 
-  List<FichaRegistrada> _filtrarEnMemoria(
-    List<FichaRegistrada> lista,
-    FiltrosListadoFichas filtros,
-  ) {
-    final q = filtros.busqueda.trim().toLowerCase();
-    return lista
-        .where((f) {
-          if (filtros.area != 'TODAS' && f.areaOrigen != filtros.area) {
-            return false;
-          }
-          if (filtros.estado != 'TODOS' && f.estado != filtros.estado) {
-            return false;
-          }
-          if (filtros.tipoFicha != 'TODOS' &&
-              f.tipoFicha != filtros.tipoFicha) {
-            return false;
-          }
-          if (filtros.prioridad != 'TODAS' &&
-              f.prioridad != filtros.prioridad) {
-            return false;
-          }
-          if (filtros.turno != 'TODOS' && f.turno != filtros.turno) {
-            return false;
-          }
-          if (q.isNotEmpty) {
-            final texto = [
-              f.numeroFicha,
-              f.pacienteNombre,
-              f.madreNombre ?? '',
-              f.recienNacidoApellidos ?? '',
-              f.doctorNombre ?? '',
-              f.recibidoPor ?? '',
-              f.diagnosticoMotivo ?? '',
-              f.kitNombre ?? '',
-            ].join(' ').toLowerCase();
-            if (!texto.contains(q)) return false;
-          }
-          return true;
-        })
-        .toList(growable: false);
-  }
-
-  /// Obtiene el detalle completo de una ficha con sus ítems, lotes FEFO despachados e historial (HU-007).
+  /// Nunca sustituir un detalle antiguo por un listado parcial sin historial.
   Future<FichaRegistrada> obtenerDetalleFicha(String fichaId) async {
-    try {
-      final respuesta = await _supabase.rpc(
-        'obtener_detalle_ficha_hu007',
-        params: {'p_ficha_id': fichaId},
+    final respuesta = await _supabase.rpc(
+      'obtener_detalle_ficha_hu007',
+      params: {'p_ficha_id': fichaId},
+    );
+    if (respuesta is! Map ||
+        respuesta['historial'] is! List ||
+        respuesta['items'] is! List) {
+      throw Exception(
+        'No se pudo obtener el detalle completo y su historial. Reintenta la consulta.',
       );
-      if (respuesta is! Map) {
-        throw Exception('No se encontró el detalle de la ficha solicitada.');
-      }
-      return FichaRegistrada.fromMap(Map<String, dynamic>.from(respuesta));
-    } on PostgrestException catch (e) {
-      final texto = '${e.code} ${e.message} ${e.details}'.toLowerCase();
-      if (e.code == 'PGRST202' ||
-          texto.contains('obtener_detalle_ficha_hu007')) {
-        final recientes = await listarFichasRecientes(limite: 100);
-        final encontrada = recientes.where((f) => f.id == fichaId).firstOrNull;
-        if (encontrada != null) return encontrada;
-      }
-      rethrow;
     }
+    return FichaRegistrada.fromMap(Map<String, dynamic>.from(respuesta));
   }
 
   /// Ejecuta de manera transaccional e idempotente una acción de atención sobre la ficha
@@ -333,7 +279,11 @@ class FichasRepository {
     String respaldo = 'No se pudo completar la operación en fichas.',
   ]) {
     if (error is PostgrestException) {
+      if (error.code == 'PGRST202') {
+        return 'La consulta completa no está disponible en el servidor. Contacta a Administración para actualizarla.';
+      }
       final msg = error.message.trim();
+      if (error.code == '42501' && msg.isNotEmpty) return msg;
       final texto = '${error.code} $msg ${error.details} ${error.hint}'
           .toLowerCase();
       if (texto.contains('procesar_ficha_dispensacion_hu008_hu011') ||

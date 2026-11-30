@@ -514,7 +514,7 @@ class EventoHistorialFicha {
       case 'CONSUMO_FICHA_AREA':
         return 'Descuento por lote (FEFO)';
       case 'FICHA_ENTREGADA':
-        return 'Entrega confirmada';
+        return 'Entrega / recepción confirmada';
       case 'REINGRESO_ANULACION_FICHA':
         return 'Contra-asiento de reingreso a Farmacia';
       case 'FICHA_ANULADA':
@@ -1002,6 +1002,33 @@ class FichaRegistrada {
       historial: List.unmodifiable(historial),
     );
   }
+}
+
+/// Página y totales independientes de cuántos pedidos caben en pantalla.
+class PaginaFichas {
+  final List<FichaRegistrada> fichas;
+  final int total, desde, limite;
+  final Map<String, int> resumen;
+  const PaginaFichas({
+    required this.fichas,
+    required this.total,
+    required this.desde,
+    required this.limite,
+    required this.resumen,
+  });
+  factory PaginaFichas.fromMap(Map<String, dynamic> datos) => PaginaFichas(
+    fichas: (datos['fichas'] as List)
+        .map(
+          (f) => FichaRegistrada.fromMap(Map<String, dynamic>.from(f as Map)),
+        )
+        .toList(growable: false),
+    total: (datos['total'] as num).toInt(),
+    desde: (datos['desde'] as num).toInt(),
+    limite: (datos['limite'] as num).toInt(),
+    resumen: (datos['resumen'] as Map).map(
+      (k, v) => MapEntry(k.toString(), (v as num).toInt()),
+    ),
+  );
 }
 
 /// Filtros inmutables para el listado de fichas de pedido (HU-006).

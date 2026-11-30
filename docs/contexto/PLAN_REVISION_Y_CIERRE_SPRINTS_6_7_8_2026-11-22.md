@@ -3,6 +3,9 @@
 Fecha base: **22/11/2026**. Actualización: **30/11/2026**.
 Estado vigente: **HU-003/HU-004/HU-005 cerradas; HU-014/HU-015 aprobadas por
 el usuario en celular el 30/11/2026, además de la evidencia de consola**.
+**HU-006/HU-007: correcciones implementadas y verificadas por consola el
+30/11/2026; migración aplicada. Falta aceptación manual del usuario.**
+Ver [resultados HU-006/HU-007](VALIDACION_HU006_HU007_2026_11_30.md).
 
 **Cómo leer las casillas:** en «Pruebas de consola ejecutadas», [x] significa que
 se ejecutó esa comprobación y se documentó su resultado. Un diagnóstico que
@@ -83,10 +86,12 @@ Fuentes de requisitos, en orden de prioridad:
 **Confirmado en código** significa que se leyó la implementación concreta. No
 significa que esa versión de SQL esté instalada ni que la operación se haya
 ejecutado en Supabase. **Por probar** no equivale a un defecto demostrado.
-No se ejecutaron pruebas funcionales, llamadas a Gemini, migraciones ni movimientos
-de stock durante esta revisión. No se consultaron ni reprodujeron valores de claves.
-El último `flutter analyze` documentado corresponde al 19/11, sin observaciones;
-deberá repetirse después de modificar código. No sustituye estas comprobaciones.
+Durante la revisión base del **22/11** no se ejecutaron pruebas funcionales,
+llamadas a Gemini, migraciones ni movimientos de stock. Las actualizaciones
+fechadas posteriores sí registran implementaciones, migraciones y pruebas
+autorizadas. Para HU-006/HU-007, el **30/11** se ejecutaron pruebas con datos
+temporales revertidos en Supabase, 10 pruebas dirigidas de Flutter y
+`flutter analyze --no-pub` sin observaciones. No equivalen a aceptación manual.
 
 Las columnas Done del Project reflejan cierres administrativos por los dailys.
 No acreditan por sí mismas la aceptación técnica de los requisitos siguientes.
@@ -137,8 +142,8 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
 | 6 | 005 | Aprobada, 29/11/2026 | Sin pendiente de cierre en esta revisión |
 | 6 | 014 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
 | 6 | 015 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
-| 7 | 006 | Parcial | Paginación, contadores y permisos de lectura coherentes |
-| 7 | 007 | Implementada con deficiencias de consulta | Evitar detalle incompleto cuando falta la RPC |
+| 7 | 006 | Corregida; consola aprobada, 30/11/2026 | Aceptación manual del listado/entrada desde aviso (P006-1) |
+| 7 | 007 | Corregida; consola aprobada, 30/11/2026 | Aceptación manual de lectura desde los roles (P007-1); dependencias HU-008/010 |
 | 7 | 008 | Parcial | Estado real/auditoría, notificación y dos confirmaciones distintas |
 | 7 | 009 | Implementada con corrección compartida pendiente | Cantidades reales y coherencia de auditoría de preparación |
 | 7 | 010 | Parcial | Receptor válido y cierre conforme a recepción del área |
@@ -582,20 +587,40 @@ pendientes automatizables y las regresiones de los defectos antes del cierre.
 
 **Existe:** listado, filtros de área/estado/tipo/prioridad/turno, búsqueda y contadores.
 
-**Confirmado / por corregir:**
+**Confirmado / por corregir — actualizado el 30/11/2026:**
 
-- [ ] Se consultan hasta 120 fichas; los contadores se calculan sobre ese conjunto.
-  Añadir paginación y totales independientes o identificar claramente los límites.
-  [Vista](../../app/lib/features/fichas/presentation/views/fichas_listado_view.dart#L87).
-- [ ] El respaldo usa fichas recientes si falta la RPC: no aparentar que una
-  instalación incompleta cumple los filtros. Fallo explícito o modo limitado visible.
-  [Repositorio](../../app/lib/features/fichas/data/repositories/fichas_repository.dart#L95).
-- [ ] Alinear permisos: SQL incluye ALMACEN entre lectores globales aunque la
-  ruta compartida no lo admite; resolver según la matriz de acceso clínico.
-  [SQL](../supabase/migracion_hu006_a_hu011_atencion_fichas_2026_11_12.sql#L278).
-- [ ] Revisar normalización de `areaInicial.toUpperCase()` frente a códigos
-  canónicos que pueden contener UUID. Es una incompatibilidad potencial a probar,
-  no evidencia de que todas las áreas fallen.
+- [x] Paginación real de 40 fichas por página con Anterior/Siguiente. Los totales
+  y contadores se calculan en servidor sobre todo el área autorizada, separados
+  del resultado filtrado y de la página. Los resúmenes de Farmacia/Enfermería
+  también usan esos totales, sin recorte a 120 fichas.
+- [x] Eliminado el respaldo silencioso a fichas recientes. Si falta la consulta
+  completa o falla la red, se muestra error y Reintentar consulta; no un resultado
+  vacío normal. El reintento recupera también el contexto si falló al inicio.
+- [x] Almacén sin lectura clínica global: validación de rol/área en las consultas
+  nueva, heredadas y detalle, además de políticas de lectura directa para fichas,
+  ítems, lotes asignados y auditoría clínica. Conserva su auditoría operativa de
+  abastecimiento. Enfermería solo consulta áreas actualmente asignadas, incluso
+  si fue autora de una ficha de un área que ya no tiene asignada.
+- [x] Probado y corregido el código canónico UUID con minúsculas: no se convierte
+  indiscriminadamente a mayúsculas. Un filtro recibido en otra capitalización
+  resuelve el código existente sin cambiar el catálogo.
+
+Implementación: [consulta paginada y permisos](../supabase/migracion_hu006_hu007_consulta_completa_2026_11_30.sql),
+[listado](../../app/lib/features/fichas/presentation/views/fichas_listado_view.dart),
+[repositorio](../../app/lib/features/fichas/data/repositories/fichas_repository.dart).
+
+**Consola ejecutada y aprobada (30/11):**
+
+- [x] 158 fichas temporales: área A con 155, área B con 3. Cuatro páginas de A
+  sin omisiones ni duplicados; ficha antigua de 2020 encontrada y consultable.
+- [x] Filtros individuales/combinados de estado, formato, prioridad y turno;
+  búsqueda por paciente antiguo y nombre histórico de kit, resultado vacío,
+  página fuera de rango y límites; comparación con conteos SQL independientes.
+- [x] Perfiles temporales Administración, Farmacia, Jefatura, Almacén, Enfermería
+  A/B y usuario inactivo; rechazo anónimo. Verificación de consultas y RLS con
+  identidad `authenticated`, sin usar permisos de administrador para acreditarlas.
+- [x] Interfaz automatizada: páginas, UUID, búsqueda automática, limpiar filtros,
+  respuesta antigua que llega tarde, error y recuperación del contexto inicial.
 
 **Por probar:**
 
@@ -603,7 +628,7 @@ pendientes automatizables y las regresiones de los defectos antes del cierre.
   **Recibe / consulta:** Farmacia lee la solicitud del área; Jefatura puede consultarla.
   **Partida:** Ficha SOLICITADO identificada por número y área; no preparar ni entregar para probar solo la consulta. Verificar entrada desde aviso, filtros y restablecimiento.
   **Comprobar:** ficha creada en área aparece en Farmacia después de actualizar; buscar por su número y probar cada filtro/restablecimiento.
-- [ ] P006-2: **Ejecuta:** Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas.
+- [x] P006-2: **Aprobada por consola, 30/11/2026. Ejecuta:** Enfermería de áreas A/B, Farmacia, Jefatura y Almacén en sesiones separadas.
   **Recibe / consulta:** Cada rol consulta su alcance permitido; Almacén no debe obtener lectura clínica global.
   **Partida:** Conjunto de datos aislado suficiente para paginación. Enfermería A no debe leer B sin autorización; Farmacia/Jefatura consultan según matriz acordada. No usar Administración como reemplazo de esos roles ni generar 120 fichas en producción.
   **Comprobar:** varios roles/áreas y más de 120 registros controlados: permisos, páginas y contadores correctos. No generar masivamente registros reales para probar.
@@ -614,13 +639,35 @@ pendientes automatizables y las regresiones de los defectos antes del cierre.
 
 **Existe:** cabecera, ítems por categoría, valoración, lotes e historial mediante RPC.
 
-**Confirmado / por corregir:**
+**Confirmado / por corregir — actualizado el 30/11/2026:**
 
-- [ ] Si falta la RPC de detalle, el repositorio busca entre 100 fichas recientes;
-  no garantiza ni encontrar una ficha antigua ni entregar su historial completo.
-  Evitar ese respaldo silencioso. [Repositorio](../../app/lib/features/fichas/data/repositories/fichas_repository.dart#L151).
-- [ ] Alinear las etiquetas y datos de confirmación inicial de Farmacia y
-  recepción física del área, y exponer la confirmación histórica de faltantes.
+- [x] Eliminado el respaldo de detalle a 100 fichas recientes. Una respuesta sin
+  ítems/historial válido falla explícitamente. Si falla el detalle, se descarta
+  la ficha preliminar de la lista y se muestra Reintentar; no historial vacío
+  como si la carga hubiera sido correcta.
+- [x] Fechas/actores diferenciados: Inicio de preparación (Farmacia), Listo para
+  recojo y Entrega / recepción confirmada. La etiqueta final es neutral y muestra
+  al actor registrado; no afirma que Farmacia o el área realizó una acción que no
+  hizo. La alineación del **proceso** de recepción sigue en HU-010.
+- [x] La confirmación histórica de kit/faltantes **ya estaba implementada** por
+  HU-005: verificada en consulta, historial y componente visual. Se conserva el
+  nombre histórico aunque la plantilla tenga ahora otro nombre.
+- [x] Corregido desbordamiento de etiquetas largas del historial: ajustan líneas
+  al ancho del celular conservando la tipografía.
+
+**Consola ejecutada y aprobada (30/11):**
+
+- [x] Detalle idéntico desde Administración, Farmacia, Jefatura y Enfermería A:
+  médico, tipo Particular, solicitante/receptor, fechas, 5 solicitado/2 entregado,
+  stock temporal Farmacia=5/Almacén=7, dos lotes ordenados por vencimiento con
+  cantidades/costos y cuatro eventos conocidos. Ficha antigua fuera de la primera
+  página; confirmación de kit/faltantes conservada en cabecera y eventos.
+- [x] Jefatura rechazada por SQL al intentar iniciar preparación; sus cinco
+  permisos de escritura permanecen falsos en cada uno de los cinco estados.
+  Pantalla automatizada de Jefatura sin botones para operar.
+- [x] Errores simulados de consulta ausente y respuesta incompleta no disparan
+  búsquedas de respaldo. Error/reintento probado con ficha preliminar existente;
+  después recupera detalle e historial reales del contrato simulado.
 
 **Por probar:**
 
@@ -628,12 +675,17 @@ pendientes automatizables y las regresiones de los defectos antes del cierre.
   **Recibe / consulta:** Los tres comparan datos; Jefatura solo consulta.
   **Partida:** Ficha de prueba ya guardada, con número/área conocidos. Verificar campos e historial sin cambiar estado durante la comparación.
   **Comprobar:** misma ficha desde área, Farmacia y Jefatura: encabezado, médico, seguro, solicitante, fechas y cantidades coinciden; Jefatura no opera estados.
-- [ ] P007-2: **Ejecuta:** Farmacia consulta el detalle; Jefatura coteja el historial.
+- [x] P007-2: **Aprobada por consola/interfaz automatizada, 30/11/2026. Ejecuta:** Farmacia consulta el detalle; Jefatura coteja el historial.
   **Recibe / consulta:** Enfermería consulta su ficha dentro de su área.
   **Partida:** Una ficha reciente y otra antigua con eventos conocidos. Fallo de RPC solo en entorno controlado; no borrar funciones del servidor compartido para provocar el error.
   **Comprobar:** recorrer su historial y comparar cada estado/evento con la cabecera, incluyendo una ficha antigua; fallo de RPC no aparece como historial vacío normal.
 
+**Aceptación manual pendiente:** P006-1 y P007-1 conservan su casilla abierta.
+No hace falta repetir en el celular las pruebas masivas, de RLS o de fallo de RPC.
+Ver [evidencia y pasos restantes](VALIDACION_HU006_HU007_2026_11_30.md).
+
 **Dependencias:** corregir auditoría HU-008/009 y definir las acciones HU-010/011.
+Estas pruebas de lectura no dan por aprobado ese proceso operativo.
 
 ### HU-008 — Estados de preparación y despacho
 

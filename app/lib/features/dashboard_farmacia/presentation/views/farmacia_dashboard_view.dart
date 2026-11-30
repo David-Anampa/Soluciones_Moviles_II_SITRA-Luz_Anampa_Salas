@@ -40,18 +40,16 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
 
   Future<void> _cargarResumenFichas() async {
     try {
-      final fichas = await _fichasRepo.listarFichasConFiltros(limite: 120);
+      final pagina = await _fichasRepo.consultarPaginaFichas(limite: 1);
       if (!mounted) return;
-      final activas = fichas.where(
-        (f) =>
-            f.estado == 'SOLICITADO' ||
-            f.estado == 'EN_PREPARACION' ||
-            f.estado == 'LISTO_PARA_RECOJO',
-      );
+      final resumen = pagina.resumen;
       setState(() {
         _revisionAvisos++;
-        _fichasPendientes = activas.length;
-        _fichasUrgentes = activas.where((f) => f.esUrgente).length;
+        _fichasPendientes =
+            (resumen['SOLICITADO'] ?? 0) +
+            (resumen['EN_PREPARACION'] ?? 0) +
+            (resumen['LISTO_PARA_RECOJO'] ?? 0);
+        _fichasUrgentes = resumen['ACTIVAS_URGENTES'] ?? 0;
       });
     } catch (_) {}
   }

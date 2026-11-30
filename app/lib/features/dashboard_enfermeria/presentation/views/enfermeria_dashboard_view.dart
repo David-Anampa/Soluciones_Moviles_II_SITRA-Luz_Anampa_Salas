@@ -1,3 +1,4 @@
+import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import 'package:go_router/go_router.dart';
@@ -43,12 +44,12 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
       final resultados = await Future.wait([
         _fichasRepo.obtenerContexto(),
         _fichasRepo.buscarCatalogoConStock(limite: 300),
-        _fichasRepo.listarFichasConFiltros(limite: 120),
+        _fichasRepo.consultarPaginaFichas(limite: 1),
       ]);
       if (!mounted) return;
       final ctx = resultados[0] as dynamic;
       final stock = resultados[1] as List;
-      final fichas = resultados[2] as List;
+      final resumen = (resultados[2] as PaginaFichas).resumen;
 
       setState(() {
         _revisionAvisos++;
@@ -58,15 +59,10 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
         _itemsDisponiblesFarmacia = stock
             .where((m) => (m.farmaciaDisponible as int) > 0)
             .length;
-        _fichasEnProceso = fichas
-            .where(
-              (f) => f.estado == 'SOLICITADO' || f.estado == 'EN_PREPARACION',
-            )
-            .length;
-        _fichasListasRecojo = fichas
-            .where((f) => f.estado == 'LISTO_PARA_RECOJO')
-            .length;
-        _fichasEntregadas = fichas.where((f) => f.estado == 'ENTREGADO').length;
+        _fichasEnProceso =
+            (resumen['SOLICITADO'] ?? 0) + (resumen['EN_PREPARACION'] ?? 0);
+        _fichasListasRecojo = resumen['LISTO_PARA_RECOJO'] ?? 0;
+        _fichasEntregadas = resumen['ENTREGADO'] ?? 0;
       });
     } catch (_) {}
   }
