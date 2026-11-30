@@ -1,6 +1,19 @@
 # Plan de revisión y cierre — Sprints 6, 7 y 8
 
-Fecha base: **22/11/2026**. Actualización: **29/11/2026**. Estado: **revisión en curso; P003-1, P003-2 y P003-3 aprobadas; las demás historias conservan sus pendientes**.
+Fecha base: **22/11/2026**. Actualización: **29/11/2026**.
+Estado vigente: **HU-003/HU-004/HU-005 con sus pruebas cerradas; HU-014/HU-015
+parciales, con las comprobaciones de consola ejecutadas y desglosadas abajo**.
+
+**Cómo leer las casillas:** en «Pruebas de consola ejecutadas», [x] significa que
+se ejecutó esa comprobación y se documentó su resultado. Un diagnóstico que
+reproduce un defecto no significa que el defecto esté corregido. Las casillas
+P014/P015 generales permanecen abiertas cuando falta parte de su criterio.
+
+**Archivo vigente:** este documento en `docs/contexto` del proyecto. La copia
+`outputs/PLAN_REVISION_Y_CIERRE_SPRINTS_6_7_8_2026-11-22.md` se sincroniza para
+vista previa. La de `work/sprint08-implementation` es una copia histórica del
+22/11; no usarla para consultar resultados actuales.
+
 
 **Avance HU-003 del 22/11:** los tres defectos de receptor, médico manual y
 guardado/refresco están corregidos en código y la migración incremental está
@@ -311,6 +324,33 @@ usuario; ejemplo corregido a 8MG/2ML, sin campos adicionales. No cerrar P014.
 fotografías con Gemini y llenado de campos; catálogo y borrador local ante fallos.
 [Servicio](../../app/lib/features/almacen/data/services/medicamento_ia_service.dart#L461).
 
+**Pruebas de consola ejecutadas — HU-014:**
+
+- [x] **C014-01 — GS1:** GTIN/EAN equivalente, lote y vencimiento mediante el parser real.
+- [x] **C014-02 — Fotos reales:** segunda clave extrajo Kalium (3 caras) y Epinefrina
+  (2 caras). Se probó la transformación con `fromStructuredJson`, que alimenta
+  el formulario. **Resultado observado:** el año de Epinefrina salió 2029 en vez
+  de 2028; el reconocimiento se ejecutó, pero ese dato no se aprueba.
+- [x] **C014-03 — JSON:** respuesta estructurada válida interpretada y texto
+  inválido rechazado, sin guardar un medicamento automáticamente.
+- [x] **C014-04 — Credencial/cuota:** 401/429 simulados en el flujo real; fotos y
+  borrador conservados, `extraidoPorIaReal=false`. **Defecto reproducido:** prefijo
+  de cuota mostrado como clave rechazada.
+- [x] **C014-05 — Timeout:** fallo de transporte simulado, sin inventar nombre ni
+  declarar éxito OCR; conserva foto y código. El aviso es genérico.
+- [x] **C014-06 — Sin red con fotos:** la excepción recuperable conserva fotos,
+  GTIN, lote y vencimiento; no hace peticiones.
+- [x] **C014-07 — Sin red sin fotos:** **defecto reproducido**, se pierde lote y
+  vencimiento GS1 al construir el borrador desde el GTIN normalizado.
+- [x] **C014-08 — Catálogo tras fallo IA:** origen identificado como Catálogo
+  Maestro Supabase; no se declara una extracción IA exitosa.
+- [x] **C014-09 — Normalización:** **defectos reproducidos**, datos ausentes pueden
+  tomar Tableta/X 1/ALTA y 31/02 puede normalizarse a marzo.
+
+**Evidencia:** [fotos reales](../supabase/RESULTADO_HU014_FOTOS_REALES_2026_11_29.md),
+[flujo de errores](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md).
+C014 son subcomprobaciones, no historias nuevas ni ampliación del prompt.
+
 **Por corregir / completar:**
 
 - [x] Llamada directa sustituida por `gemini-ia`, función autenticada desplegada
@@ -368,6 +408,36 @@ atómica de lote/stock HU-024. La rama completa para un medicamento existente
 actualiza metadatos por separado y aún necesita unificación. La IA no registra
 directamente sin revisión.
 [Guardado](../../app/lib/features/almacen/presentation/views/registro_medicamento_view.dart#L884).
+
+**Pruebas de consola ejecutadas — HU-015:**
+
+- [x] **C015-01 — Persistencia RPC:** campos corregidos guardados y consultados,
+  stock inicial solo en Almacén y auditoría con usuario; datos temporales revertidos.
+- [x] **C015-02 — Duplicados:** otro ingreso del mismo lote se rechaza.
+- [x] **C015-03 — Idempotencia servidor:** la misma operación devuelve el mismo
+  lote; la misma clave con contenido distinto se rechaza.
+- [x] **C015-04 — Idempotencia cliente:** después de un corte simulado, el
+  repositorio reintenta conservando `p_operacion_id`.
+- [x] **C015-05 — Entrada inválida:** la RPC rechaza cantidad inválida sin dejar
+  medicamento/lote/stock creados parcialmente.
+- [x] **C015-06 — Vault y permisos:** secreto sintético cifrado; listado solo de
+  metadatos; solo Administrador configura; los clientes no obtienen la clave.
+- [x] **C015-07 — Limpieza local:** se eliminan las preferencias antiguas de clave
+  y visibilidad, probado con almacenamiento simulado.
+- [x] **C015-08 — Atomicidad de la rama existente:** **defecto reproducido** con
+  repositorio simulado: metadatos actualizados y posterior fallo del lote. La
+  prueba se ejecutó; esa rama continúa por corregir.
+- [x] **C015-09 — Función de IA:** seis pruebas Deno del código con adaptadores:
+  rol/sesión, selección de llave solo Admin, métricas sin secreto/contenido,
+  cuota/timeout y preservación del resultado si falla la telemetría.
+- [x] **C015-10 — Panel por llave:** cuatro pruebas de interfaz real: estado,
+  consumo/vacío, actualización de metadatos y ancho 320 con texto ampliado.
+  SQL comprueba permisos, siete días/agregados y reinicio de comprobación al editar.
+
+**Evidencia:** [servidor/validaciones](../supabase/REVISION_HU014_HU015_Y_PRUEBAS_CELULAR_2026_11_29.md),
+[reintentos y defectos](../supabase/VERIFICACION_PENDIENTES_HU014_HU015_2026_11_29.md),
+[panel y pruebas](CONSUMO_Y_ESTADO_CLAVES_IA_2026_11_29.md).
+C015 son subcomprobaciones, no nuevos requisitos.
 
 **Confirmado / por corregir, compartido con HU-014:**
 
@@ -1236,3 +1306,11 @@ como pruebas obligatorias del celular. Duplicados, reintento, permisos de RPC,
 cifrado y recuperación lógica ya tienen evidencia. Los defectos confirmados se
 mantienen como «por corregir», no como «sin ejecutar». Pruebas físicas del usuario:
 cámara, galería, cancelación Android, legibilidad/teclado y conexión real.
+
+## Lectura de resultados HU-014/HU-015 aclarada — 29/11/2026
+
+Se añadieron C014-01 a C014-09 y C015-01 a C015-10 dentro de cada historia,
+marcando lo ejecutado por consola y su resultado. No se afirma que sean 19 tests
+nuevos: son categorías de evidencia de los casos ya ejecutados. P014/P015 completas
+siguen parciales cuando tienen defectos o interacción pendiente. Proyecto y
+copia de vista previa sincronizados; la copia histórica de work no se sobrescribe.
