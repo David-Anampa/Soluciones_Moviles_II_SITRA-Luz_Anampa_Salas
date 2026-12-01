@@ -42,6 +42,7 @@ class PedidoAbastecimientoModel extends PedidoAbastecimientoEntity {
     super.iniciativa,
     super.despachoEnTransito,
     super.responsableAlmacenId,
+    super.responsableAlmacenNombre,
     super.responsableFarmaciaId,
     super.areaOrigen,
     super.areaDestino,
@@ -88,8 +89,11 @@ class PedidoAbastecimientoModel extends PedidoAbastecimientoEntity {
       iniciativa: map['iniciativa'] as String? ?? 'SOLICITUD_FARMACIA',
       despachoEnTransito: map['despacho_en_transito'] as bool? ?? false,
       solicitanteNombre:
-          profile?['nombre']?.toString() ?? 'Guardia de Farmacia',
+          profile?['nombre']?.toString() ?? 'Usuario no disponible',
       responsableAlmacenId: map['responsable_almacen_id']?.toString(),
+      responsableAlmacenNombre:
+          (map['responsable_almacen'] as Map<String, dynamic>?)?['nombre']
+              ?.toString(),
       responsableFarmaciaId: map['responsable_farmacia_id']?.toString(),
       areaOrigen: map['area_origen']?.toString() ?? 'FARMACIA',
       areaDestino: map['area_destino']?.toString() ?? 'ALMACEN',

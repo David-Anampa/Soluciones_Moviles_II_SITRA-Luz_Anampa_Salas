@@ -1,3 +1,4 @@
+import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -126,6 +127,18 @@ class JefaturaDashboardView extends StatelessWidget {
                 const SizedBox(height: 12),
                 CuadriculaPanel(
                   children: [
+                    BotonModulo(
+                      color: AppColors.jefaturaColor,
+                      nombre: 'Historial de Almacén',
+                      icono: Icons.local_shipping_outlined,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SolicitudesAbastecimientoView(
+                            soloLectura: true,
+                          ),
+                        ),
+                      ),
+                    ),
                     BotonModulo(
                       color: AppColors.jefaturaColor,
                       nombre: 'Reportes y diferencias',

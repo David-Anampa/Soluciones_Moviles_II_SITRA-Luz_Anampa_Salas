@@ -748,6 +748,7 @@ class FichaRegistrada {
   final String? observacionEntrega;
   final String? solicitadoPor;
   final String? solicitadoPorNombre;
+  final String? origenRegistro;
   final String? preparadoPor;
   final String? preparadoPorNombre;
   final String? entregadoPor;
@@ -798,6 +799,7 @@ class FichaRegistrada {
     this.observacionEntrega,
     this.solicitadoPor,
     this.solicitadoPorNombre,
+    this.origenRegistro,
     this.preparadoPor,
     this.preparadoPorNombre,
     this.entregadoPor,
@@ -815,6 +817,16 @@ class FichaRegistrada {
     this.historial = const [],
   });
 
+  String get etiquetaOrigenRegistro => switch (origenRegistro) {
+    'FARMACIA' => 'Registro de Farmacia',
+    'AREA' => 'Pedido del área',
+    'ADMINISTRACION' => 'Registro administrativo',
+    _ => 'Ficha registrada',
+  };
+  String get etiquetaRegistrador =>
+      origenRegistro == 'FARMACIA' || origenRegistro == 'ADMINISTRACION'
+      ? 'Registrado por'
+      : 'Solicitado por';
   bool get esEditable => estado == 'SOLICITADO';
 
   bool get esNeonatologia => tipoFicha == 'NEONATOLOGIA';
@@ -964,6 +976,7 @@ class FichaRegistrada {
       observacionEntrega: map['observacion_entrega'] as String?,
       solicitadoPor: map['solicitado_por']?.toString(),
       solicitadoPorNombre: map['solicitado_por_nombre'] as String?,
+      origenRegistro: map['origen_registro'] as String?,
       preparadoPor: map['preparado_por']?.toString(),
       preparadoPorNombre: map['preparado_por_nombre'] as String?,
       entregadoPor: map['entregado_por']?.toString(),

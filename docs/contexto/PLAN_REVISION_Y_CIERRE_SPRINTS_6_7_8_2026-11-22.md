@@ -907,6 +907,20 @@ y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 
+**Supervisión global, 01/12/2026:** añadido Historial de Almacén al menú de
+Jefatura, con ambas iniciativas, todos los usuarios y estados, filtros y detalle
+solo lectura. Los nombres de solicitante/iniciador y responsable de Almacén se
+obtienen de sus relaciones. Supervisar pedidos sigue siendo un listado global;
+añadidas etiquetas de origen y nombres de registro/solicitud/preparación.
+Nueva columna origen_registro: captura obligada por el servidor al insertar y
+origen inmutable frente a cambios de rol/ediciones. No se rellenaron los registros
+anteriores con suposiciones: etiqueta neutral y explicación en detalle.
+Migración incremental aplicada y consolidada. SQL temporal revertido aprobó
+visibilidad de diferentes usuarios, nombres, permisos de solo lectura, origen
+congelado y regresión del historial personal; ocho pruebas Flutter/modelo y
+flutter analyze aprobados. Evidencia externa: jefatura_global_preflight_resultado.json
+y jefatura_historial_global_resultado.txt, en la carpeta work de pruebas habitual.
+
 **Navegación administrativa, 01/12/2026:** los accesos de Administración conservan
 el menú anterior con push. Atrás vuelve al menú; las cuatro cabeceras de módulos
 mantienen la cuadrícula Volver al menú de administración, incluso en entrada

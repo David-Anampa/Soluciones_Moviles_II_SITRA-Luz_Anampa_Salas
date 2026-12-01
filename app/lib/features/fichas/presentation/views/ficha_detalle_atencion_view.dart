@@ -886,6 +886,16 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 ),
               ],
               _DatoDetalle(
+                etiqueta: 'Origen del registro',
+                valor: ficha.origenRegistro == null
+                    ? 'No consta en este registro anterior'
+                    : ficha.etiquetaOrigenRegistro,
+              ),
+              _DatoDetalle(
+                etiqueta: ficha.etiquetaRegistrador,
+                valor: ficha.solicitadoPorNombre ?? 'Usuario no disponible',
+              ),
+              _DatoDetalle(
                 etiqueta: 'Médico a cargo',
                 valor: ficha.doctorNombre ?? '-',
               ),

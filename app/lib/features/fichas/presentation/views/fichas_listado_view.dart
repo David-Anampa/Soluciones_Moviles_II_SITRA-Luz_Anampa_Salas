@@ -1163,10 +1163,33 @@ class _TarjetaFichaItem extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                avatar: Icon(
+                  ficha.origenRegistro == 'FARMACIA'
+                      ? Icons.local_pharmacy_outlined
+                      : Icons.assignment_outlined,
+                  size: 18,
+                  color: tema.principal,
+                ),
+                backgroundColor: tema.suave,
+                label: Text(
+                  ficha.etiquetaOrigenRegistro,
+                  style: TextStyle(color: tema.principal),
+                ),
+              ),
+            ),
             _datoPedido(
               Icons.person_outline_rounded,
-              'Solicitante: ${ficha.solicitadoPorNombre ?? "-"}',
+              '${ficha.etiquetaRegistrador}: ${ficha.solicitadoPorNombre ?? "Usuario no disponible"}',
             ),
+            if ((ficha.preparadoPorNombre ?? '').isNotEmpty)
+              _datoPedido(
+                Icons.inventory_2_outlined,
+                'Preparado por: ${ficha.preparadoPorNombre}',
+              ),
             _datoPedido(
               Icons.medical_services_outlined,
               'Médico: ${ficha.doctorNombre ?? "-"}',

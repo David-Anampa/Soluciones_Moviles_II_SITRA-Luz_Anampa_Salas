@@ -21,12 +21,14 @@ import 'diferencias_abastecimiento_view.dart';
 /// Utilizable tanto por Almacén General (HU-030) como por Farmacia Central.
 class SolicitudesAbastecimientoView extends StatefulWidget {
   final bool esModoFarmacia;
+  final bool soloLectura;
   final String? solicitudId;
   final StockUbicacionesRepository existenciasRepository;
 
   const SolicitudesAbastecimientoView({
     super.key,
     this.esModoFarmacia = false,
+    this.soloLectura = false,
     this.solicitudId,
     this.existenciasRepository = const StockUbicacionesRepository(),
   });
@@ -215,6 +217,7 @@ class _SolicitudesAbastecimientoViewState
   );
 
   Future<void> _nuevo() async {
+    if (widget.soloLectura) return;
     final vm = context.read<AlmacenViewModel>();
     final anterior = vm.ultimoPedidoCreadoId;
     await Navigator.of(context).push(
@@ -273,6 +276,7 @@ class _SolicitudesAbastecimientoViewState
       MaterialPageRoute(
         builder: (_) => SolicitudesAbastecimientoView(
           esModoFarmacia: widget.esModoFarmacia,
+          soloLectura: widget.soloLectura,
           solicitudId: item.id,
           existenciasRepository: widget.existenciasRepository,
         ),
@@ -344,6 +348,14 @@ class _SolicitudesAbastecimientoViewState
             envio ? 'Enviado por' : 'Solicitado por',
             item.solicitanteNombre,
           ),
+          if ((item.responsableAlmacenNombre ?? '').isNotEmpty &&
+              (!envio ||
+                  item.responsableAlmacenNombre != item.solicitanteNombre))
+            _datoPedido(
+              Icons.inventory_2_outlined,
+              'Atendido por Almacén',
+              item.responsableAlmacenNombre!,
+            ),
           _datoPedido(
             Icons.schedule_rounded,
             'Fecha y hora',
@@ -378,13 +390,34 @@ class _SolicitudesAbastecimientoViewState
   @override
   void initState() {
     super.initState();
+    if (widget.soloLectura) _porOrigen['SOLICITUD_FARMACIA']!.estado = 'TODOS';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _actualizar();
     });
   }
 
-  Color get _acento =>
-      TemaPedidos.colorRol(widget.esModoFarmacia ? 'FARMACIA' : 'ALMACEN');
+  String get _modulo => widget.soloLectura
+      ? 'JEFATURA_FARMACIA'
+      : widget.esModoFarmacia
+      ? 'FARMACIA'
+      : 'ALMACEN';
+  Color get _acento {
+    final state = context.read<AlmacenViewModel>().state;
+    if (widget.solicitudId != null && state is AlmacenLoaded) {
+      final pedidos = state.solicitudes.where(
+        (s) => s.id == widget.solicitudId,
+      );
+      if (pedidos.isNotEmpty) {
+        return TemaPedidos.colorRol(
+          pedidos.first.iniciativa == 'TRASLADO_ALMACEN'
+              ? 'ALMACEN'
+              : 'FARMACIA',
+        );
+      }
+    }
+    return TemaPedidos.colorRol(_modulo);
+  }
+
   Color get _rojo => _acento;
   Color get _rojoSuave => _acento.withValues(alpha: .08);
   static const _grisFondo = Color(0xFFF4F6FB);
@@ -410,7 +443,8 @@ class _SolicitudesAbastecimientoViewState
     );
     return TemaPedidos.aplicar(
       context,
-      widget.esModoFarmacia ? 'FARMACIA' : 'ALMACEN',
+      _modulo,
+      colorPrincipal: _acento,
       base: base.copyWith(
         colorScheme: base.colorScheme.copyWith(
           primary: _rojo,
@@ -517,7 +551,11 @@ class _SolicitudesAbastecimientoViewState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.esModoFarmacia
+                widget.soloLectura
+                    ? widget.solicitudId == null
+                          ? 'Historial de Almacén'
+                          : 'Detalle del abastecimiento'
+                    : widget.esModoFarmacia
                     ? 'Solicitudes y recepción'
                     : widget.solicitudId != null
                     ? 'Detalle del abastecimiento'
@@ -548,6 +586,7 @@ class _SolicitudesAbastecimientoViewState
                   MaterialPageRoute(
                     builder: (_) => DiferenciasAbastecimientoView(
                       esFarmacia: widget.esModoFarmacia,
+                      soloLectura: widget.soloLectura,
                     ),
                   ),
                 );
@@ -556,7 +595,7 @@ class _SolicitudesAbastecimientoViewState
             ),
           ],
         ),
-        floatingActionButton: widget.solicitudId != null
+        floatingActionButton: widget.solicitudId != null || widget.soloLectura
             ? null
             : FloatingActionButton.extended(
                 backgroundColor: _acento,
@@ -1107,6 +1146,12 @@ class _SolicitudesAbastecimientoViewState
                 : 'Solicitado por',
             item.solicitanteNombre,
           ),
+          if ((item.responsableAlmacenNombre ?? '').isNotEmpty)
+            _datoPedido(
+              Icons.inventory_2_outlined,
+              'Responsable de Almacén',
+              item.responsableAlmacenNombre!,
+            ),
           _datoPedido(
             Icons.schedule_rounded,
             'Fecha de solicitud',
@@ -1297,150 +1342,157 @@ class _SolicitudesAbastecimientoViewState
             const SizedBox(height: 16),
           ],
 
-          // Acciones en modo Farmacia
-          if (widget.esModoFarmacia) ...[
-            if (esPendiente)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _aviso(
-                    Icons.hourglass_top_rounded,
-                    'En espera de atención',
-                    'Si hay un error, cancele este pedido y cree una nueva solicitud.',
-                    _rojo,
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _acento,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: isSaving
-                          ? null
-                          : () => _mostrarDialogoCancelar(item),
-                      icon: const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text('Cancelar Solicitud'),
+          if (!widget.soloLectura) ...[
+            // Acciones en modo Farmacia
+            if (widget.esModoFarmacia) ...[
+              if (esPendiente)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _aviso(
+                      Icons.hourglass_top_rounded,
+                      'En espera de atención',
+                      'Si hay un error, cancele este pedido y cree una nueva solicitud.',
+                      _rojo,
                     ),
-                  ),
-                ],
-              )
-            else if (esListo && !item.confirmadoFarmacia)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _acento,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: isSaving
-                      ? null
-                      : () => _mostrarDialogoRecepcion(item),
-                  icon: isSaving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.check_circle_outline_rounded,
-                          size: 18,
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _acento,
+                          foregroundColor: Colors.white,
                         ),
-                  label: const Text('Confirmar recepción física'),
-                ),
-              )
-            else if (esEnPreparacion)
-              _aviso(
-                Icons.inventory_2_outlined,
-                'Almacén está preparando el pedido',
-                'Si necesita cancelarlo, comuníquese físicamente con Almacén. Su personal puede rechazar la solicitud.',
-                _rojo,
-              )
-            else if (esCompletado)
-              Wrap(
-                alignment: WrapAlignment.start,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Icon(Icons.verified_rounded, color: _rojo, size: 16),
-                  Text(
-                    'Recepción completada el ${_fechaHora(item.fechaCompletado)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _rojo,
-                      fontWeight: FontWeight.w600,
+                        onPressed: isSaving
+                            ? null
+                            : () => _mostrarDialogoCancelar(item),
+                        icon: const Icon(Icons.cancel_outlined, size: 18),
+                        label: const Text('Cancelar Solicitud'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-          ] else ...[
-            // HU-030: Acciones en modo Almacén.
-            if (esPendiente || esEnPreparacion) ...[
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (esPendiente)
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: _rojo),
-                      onPressed: isSaving
-                          ? null
-                          : () =>
-                                _cambiarEstadoPedido(item.id, 'EN_PREPARACION'),
-                      icon: const Icon(Icons.back_hand_rounded, size: 18),
-                      label: const Text('Tomar pedido'),
+                  ],
+                )
+              else if (esListo && !item.confirmadoFarmacia)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _acento,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                  if (esEnPreparacion)
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: _rojo),
-                      onPressed: isSaving
-                          ? null
-                          : () => _mostrarDialogoDespacho(item, loaded),
-                      icon: const Icon(Icons.local_shipping_rounded, size: 18),
-                      label: const Text('Preparar despacho'),
-                    ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(foregroundColor: _rojo),
                     onPressed: isSaving
                         ? null
-                        : () => _mostrarDialogoRechazo(item),
-                    icon: const Icon(Icons.highlight_off_rounded, size: 18),
-                    label: const Text('Rechazar solicitud'),
+                        : () => _mostrarDialogoRecepcion(item),
+                    icon: isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 18,
+                          ),
+                    label: const Text('Confirmar recepción física'),
                   ),
-                ],
-              ),
-            ] else if (esListo && !item.confirmadoFarmacia)
-              _aviso(
-                Icons.hourglass_top_rounded,
-                item.modalidadEntrega == 'RECOJO'
-                    ? 'Listo para recojo'
-                    : 'Pedido enviado',
-                'Esperando la confirmación de recepción física de Farmacia.',
-                _rojo,
-              )
-            else if (esCompletado)
-              Wrap(
-                alignment: WrapAlignment.start,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Icon(Icons.verified_rounded, color: _rojo, size: 16),
-                  Text(
-                    'Completado el ${_fechaHora(item.fechaCompletado)}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: _rojo,
-                      fontWeight: FontWeight.w600,
+                )
+              else if (esEnPreparacion)
+                _aviso(
+                  Icons.inventory_2_outlined,
+                  'Almacén está preparando el pedido',
+                  'Si necesita cancelarlo, comuníquese físicamente con Almacén. Su personal puede rechazar la solicitud.',
+                  _rojo,
+                )
+              else if (esCompletado)
+                Wrap(
+                  alignment: WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Icon(Icons.verified_rounded, color: _rojo, size: 16),
+                    Text(
+                      'Recepción completada el ${_fechaHora(item.fechaCompletado)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _rojo,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+            ] else ...[
+              // HU-030: Acciones en modo Almacén.
+              if (esPendiente || esEnPreparacion) ...[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (esPendiente)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: _rojo),
+                        onPressed: isSaving
+                            ? null
+                            : () => _cambiarEstadoPedido(
+                                item.id,
+                                'EN_PREPARACION',
+                              ),
+                        icon: const Icon(Icons.back_hand_rounded, size: 18),
+                        label: const Text('Tomar pedido'),
+                      ),
+                    if (esEnPreparacion)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: _rojo),
+                        onPressed: isSaving
+                            ? null
+                            : () => _mostrarDialogoDespacho(item, loaded),
+                        icon: const Icon(
+                          Icons.local_shipping_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Preparar despacho'),
+                      ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: _rojo),
+                      onPressed: isSaving
+                          ? null
+                          : () => _mostrarDialogoRechazo(item),
+                      icon: const Icon(Icons.highlight_off_rounded, size: 18),
+                      label: const Text('Rechazar solicitud'),
+                    ),
+                  ],
+                ),
+              ] else if (esListo && !item.confirmadoFarmacia)
+                _aviso(
+                  Icons.hourglass_top_rounded,
+                  item.modalidadEntrega == 'RECOJO'
+                      ? 'Listo para recojo'
+                      : 'Pedido enviado',
+                  'Esperando la confirmación de recepción física de Farmacia.',
+                  _rojo,
+                )
+              else if (esCompletado)
+                Wrap(
+                  alignment: WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Icon(Icons.verified_rounded, color: _rojo, size: 16),
+                    Text(
+                      'Completado el ${_fechaHora(item.fechaCompletado)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _rojo,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ],
         ],
       ),
@@ -1448,6 +1500,7 @@ class _SolicitudesAbastecimientoViewState
   }
 
   Future<void> _cambiarEstadoPedido(String pedidoId, String nuevoEstado) async {
+    if (widget.soloLectura) return;
     final vm = context.read<AlmacenViewModel>();
     if (vm.isSaving) return;
     if (nuevoEstado == 'EN_PREPARACION') {

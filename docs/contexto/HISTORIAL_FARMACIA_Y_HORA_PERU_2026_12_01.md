@@ -2,6 +2,27 @@
 
 Implementado el **01/12/2026**, rama `Sprint-08`.
 
+## Ampliación posterior: Jefatura y origen del registro
+
+Jefatura tiene Historial de Almacén con solicitudes de Farmacia y envíos de
+Almacén de todos los usuarios y estados, solo consulta. Incluye filtros, nombres
+de solicitante/iniciador y responsable de Almacén. No permite tomar, rechazar,
+despachar, recibir ni crear envíos; las diferencias se abren también en consulta.
+Las fichas globales de Supervisar pedidos permanecen juntas, con etiquetas de
+origen y responsables, independientes del historial personal de Farmacia.
+
+`migracion_origen_registro_fichas_2026_12_01.sql` añade origen_registro y lo fija
+desde el rol del registrador al crear. No puede modificarse después, ni cambiará
+por actualizar el perfil. Expone el dato en las tres consultas ya existentes,
+conservando sus validaciones, permisos y configuración de calendario. Los registros
+anteriores permanecen sin origen confirmado: no se reconstruye desde el rol actual.
+
+Prueba SQL con rollback: Jefatura lee fichas de distintos creadores, solicitudes
+y envíos con nombres, sin poder operar; origen capturado e inmutable y antiguo
+historial personal conservado. Ocho pruebas de interfaz/modelo aprobadas, incluyendo
+detalle sin acciones, colores del origen y etiquetas. Evidencia externa en work:
+`jefatura_global_preflight_resultado.json` y `jefatura_historial_global_resultado.txt`.
+
 ## Alcance acordado
 
 - Almacén conserva su módulo operativo de abastecimiento: consulta, filtros,

@@ -39,6 +39,7 @@ class PedidoAbastecimientoEntity {
   final bool despachoEnTransito;
 
   final String? responsableAlmacenId;
+  final String? responsableAlmacenNombre;
   final String? responsableFarmaciaId;
 
   final String areaOrigen;
@@ -82,6 +83,7 @@ class PedidoAbastecimientoEntity {
     this.iniciativa = 'SOLICITUD_FARMACIA',
     this.despachoEnTransito = false,
     this.responsableAlmacenId,
+    this.responsableAlmacenNombre,
     this.responsableFarmaciaId,
     this.areaOrigen = 'FARMACIA',
     this.areaDestino = 'ALMACEN',

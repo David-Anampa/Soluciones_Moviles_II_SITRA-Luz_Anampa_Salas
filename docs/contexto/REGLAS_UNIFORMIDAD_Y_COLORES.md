@@ -1,5 +1,23 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Supervisión global y responsables — 01/12/2026
+
+Jefatura conserva Supervisar pedidos: listado global de fichas de todos los
+usuarios, sin separar por pestañas de creador. Cada tarjeta muestra la etiqueta
+Registro de Farmacia, Pedido del área o Registro administrativo cuando consta
+el origen. Mostrar Registrado por / Solicitado por y Preparado por cuando existe.
+El origen se congela en servidor al crear; no deducir el histórico a partir del
+rol actual del perfil. Fichas anteriores sin constancia usan Ficha registrada;
+el detalle explica que no consta el origen, conservando al usuario responsable.
+
+Jefatura añade Historial de Almacén, azul y solo consulta. Solicitudes de Farmacia
+y Envíos de Almacén incluyen todos los usuarios/estados; ambas pestañas inician
+sin restricción de estado, conservan los filtros y no permiten crear ni operar.
+Mostrar quién solicitó/inició y el responsable de Almacén si ya atendió. El acceso
+a diferencias desde esa supervisión también es solo lectura. En el detalle de
+abastecimiento el color es el del origen: Farmacia verde y envío propio de Almacén
+naranja, incluso consultándolo desde Jefatura u otro módulo.
+
 ## Regreso al menú de Administración — 01/12/2026
 
 Los accesos del menú administrativo abren con push, conservando Administración
