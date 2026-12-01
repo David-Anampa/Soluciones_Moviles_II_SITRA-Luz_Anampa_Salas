@@ -838,7 +838,7 @@ class _SolicitudesAbastecimientoViewState
             titulo: 'Buscar pedidos',
             icono: Icons.manage_search_rounded,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           TextField(
             controller: _buscar,
             onChanged: (v) => setState(() {
@@ -850,8 +850,9 @@ class _SolicitudesAbastecimientoViewState
               prefixIcon: Icon(Icons.search_rounded),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SelectorCatalogo(
+            compacto: true,
             value: _actual.turno,
             mostrarBorde: true,
             decoration: const InputDecoration(
@@ -869,14 +870,14 @@ class _SolicitudesAbastecimientoViewState
               _pagina = 0;
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SelectorCatalogo(
+            compacto: true,
             value: _actual.laboratorio,
             mostrarBorde: true,
             decoration: const InputDecoration(
               labelText: 'Laboratorio',
               prefixIcon: Icon(Icons.science_outlined),
-              helperText: 'Pedidos que contienen productos de ese laboratorio.',
             ),
             items: [
               const DropdownMenuItem(
@@ -891,9 +892,10 @@ class _SolicitudesAbastecimientoViewState
               _pagina = 0;
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           if (_origen == 'SOLICITUD_FARMACIA') ...[
             SelectorCatalogo(
+              compacto: true,
               value: _actual.justificacion,
               mostrarBorde: true,
               decoration: const InputDecoration(
@@ -920,9 +922,10 @@ class _SolicitudesAbastecimientoViewState
                 _pagina = 0;
               }),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ] else ...[
             SelectorCatalogo(
+              compacto: true,
               value: _actual.modalidad,
               mostrarBorde: true,
               decoration: const InputDecoration(
@@ -948,7 +951,7 @@ class _SolicitudesAbastecimientoViewState
                 _pagina = 0;
               }),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ],
           FiltrosFechaPedidos(
             inicio: _fechaInicio,
@@ -968,7 +971,7 @@ class _SolicitudesAbastecimientoViewState
               _pagina = 0;
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             '${filtradas.length} pedidos encontrados',
             style: const TextStyle(fontSize: 14),

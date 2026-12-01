@@ -1,5 +1,18 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Corrección visual de filtros y fechas — 01/12/2026
+
+En las tres vistas del punto 4, la fecha usa etiqueta flotante gris sobre el borde,
+como los comboboxes. Dentro solo calendario, valor centrado horizontalmente y equis
+al costado cuando hay fecha. Reservar igual espacio lateral en ambos lados para
+mantener centrado el valor. Sustituye la cabecera interior con título y valor debajo.
+Filtros de fichas y abastecimiento usan SelectorCatalogo compacto: relleno vertical
+12, alturas mínimas 64 en lugar de 82 y separaciones de 10 entre filtros. Mantener
+fuente legible y crecimiento para textos largos. Modo compacto opcional solo en
+estos filtros; no compactar globalmente formularios ni cambiar sus validaciones.
+Se conservan calendario español, colores de módulo, equis individuales y respuesta
+automática. El selector de meses sigue pendiente como próximo paso.
+
 ## Punto 4: controles de fechas uniformes — 01/12/2026
 
 FiltrosFechaPedidos es el componente compartido por Solicitudes y recepción de

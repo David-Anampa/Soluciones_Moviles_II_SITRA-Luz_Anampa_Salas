@@ -19,6 +19,7 @@ String normalizarEtiquetaCatalogo(String valor) {
 class SelectorCatalogo extends StatelessWidget {
   final String? value;
   final bool mostrarBorde;
+  final bool compacto;
   final List<DropdownMenuItem<String>>? items;
   final ValueChanged<String?>? onChanged;
   final InputDecoration decoration;
@@ -27,6 +28,7 @@ class SelectorCatalogo extends StatelessWidget {
     super.key,
     this.value,
     this.mostrarBorde = false,
+    this.compacto = false,
     this.items,
     this.onChanged,
     required this.decoration,
@@ -101,9 +103,16 @@ class SelectorCatalogo extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: color, width: 1),
         ),
-        contentPadding: const EdgeInsets.symmetric(
+        isDense: compacto,
+        labelStyle: compacto
+            ? const TextStyle(color: Color(0xFF64748B), fontSize: 14)
+            : decoration.labelStyle,
+        floatingLabelStyle: compacto
+            ? const TextStyle(color: Color(0xFF64748B), fontSize: 14)
+            : decoration.floatingLabelStyle,
+        contentPadding: EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: 18,
+          vertical: compacto ? 12 : 18,
         ),
         errorText: error ?? decoration.errorText,
         floatingLabelBehavior: FloatingLabelBehavior.always,

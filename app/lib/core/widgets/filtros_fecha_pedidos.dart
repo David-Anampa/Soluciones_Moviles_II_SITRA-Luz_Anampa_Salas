@@ -81,7 +81,7 @@ class FiltrosFechaPedidos extends StatelessWidget {
         esResumen: true,
         children: [_campo(context, true), _campo(context, false)],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: habilitado ? onLimpiar : null,
         icon: const Icon(Icons.filter_alt_off_rounded),
@@ -104,64 +104,77 @@ class FiltrosFechaPedidos extends StatelessWidget {
     final fecha = esInicio ? inicio : fin;
     final etiqueta = esInicio ? 'Fecha de inicio' : 'Fecha de fin';
     final tinta = habilitado ? color : const Color(0xFF94A3B8);
+    final borde = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: tinta.withValues(alpha: .25)),
+    );
     return Semantics(
       button: true,
       label: '$etiqueta: ${_fecha(fecha)}',
       child: Material(
-        color: tinta.withValues(alpha: .07),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: tinta.withValues(alpha: .22)),
-        ),
-        clipBehavior: Clip.antiAlias,
+        color: Colors.transparent,
         child: InkWell(
           key: ValueKey(esInicio ? 'filtro-fecha-inicio' : 'filtro-fecha-fin'),
+          borderRadius: BorderRadius.circular(8),
           onTap: habilitado ? () => _seleccionar(context, esInicio) : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.calendar_month_outlined, size: 18, color: tinta),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        etiqueta,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: tinta,
-                        ),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              enabled: habilitado,
+              isDense: true,
+              labelText: etiqueta,
+              labelStyle: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 14,
+              ),
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              floatingLabelStyle: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 14,
+              ),
+              filled: true,
+              fillColor: tinta.withValues(alpha: .07),
+              border: borde,
+              enabledBorder: borde,
+              disabledBorder: borde,
+              focusedBorder: borde.copyWith(
+                borderSide: BorderSide(color: tinta),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 12,
+              ),
+              prefixIcon: Icon(
+                Icons.calendar_month_outlined,
+                size: 18,
+                color: tinta,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 28,
+                minHeight: 40,
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 28,
+                minHeight: 40,
+              ),
+              suffixIcon: fecha == null
+                  ? const SizedBox(width: 28, height: 40)
+                  : IconButton(
+                      tooltip: 'Quitar ${etiqueta.toLowerCase()}',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 40,
                       ),
+                      onPressed: habilitado
+                          ? () => (esInicio ? onInicio : onFin)(null)
+                          : null,
+                      icon: Icon(Icons.close_rounded, size: 18, color: tinta),
                     ),
-                    if (fecha != null)
-                      IconButton(
-                        tooltip: 'Quitar ${etiqueta.toLowerCase()}',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 40,
-                        ),
-                        onPressed: habilitado
-                            ? () => (esInicio ? onInicio : onFin)(null)
-                            : null,
-                        icon: Icon(Icons.close_rounded, size: 18, color: tinta),
-                      )
-                    else
-                      const SizedBox(height: 40),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _fecha(fecha),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF334155),
-                  ),
-                ),
-              ],
+            ),
+            child: Text(
+              _fecha(fecha),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: Color(0xFF334155)),
             ),
           ),
         ),

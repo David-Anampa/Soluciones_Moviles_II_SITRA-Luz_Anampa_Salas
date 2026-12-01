@@ -546,7 +546,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
             titulo: 'Buscar pedidos',
             icono: Icons.filter_alt_outlined,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           TextField(
             controller: _busquedaCtrl,
             enabled: _contexto != null,
@@ -570,7 +570,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                     ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, limites) {
               final columnas = DisenoAdaptable.columnasFormulario(
@@ -580,16 +580,17 @@ class _FichasListadoViewState extends State<FichasListadoView> {
               );
               final ancho = columnas == 1
                   ? limites.maxWidth
-                  : (limites.maxWidth - 12) / 2;
+                  : (limites.maxWidth - 10) / 2;
               return Wrap(
-                spacing: 12,
-                runSpacing: 12,
+                spacing: 10,
+                runSpacing: 10,
                 children: [
                   SizedBox(
                     width: ancho,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 82),
+                      constraints: const BoxConstraints(minHeight: 64),
                       child: SelectorCatalogo(
+                        compacto: true,
                         key: ValueKey('filtro-area-$areaVisible'),
                         value: areaVisible,
                         decoration: const InputDecoration(
@@ -625,8 +626,9 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                   SizedBox(
                     width: ancho,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 82),
+                      constraints: const BoxConstraints(minHeight: 64),
                       child: SelectorCatalogo(
+                        compacto: true,
                         value: _filtros.estado,
                         key: ValueKey('filtro-estado-${_filtros.estado}'),
                         decoration: const InputDecoration(
@@ -677,8 +679,9 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                   SizedBox(
                     width: ancho,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 82),
+                      constraints: const BoxConstraints(minHeight: 64),
                       child: SelectorCatalogo(
+                        compacto: true,
                         value: _filtros.tipoFicha,
                         key: ValueKey('filtro-tipo-${_filtros.tipoFicha}'),
                         decoration: const InputDecoration(
@@ -711,8 +714,9 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                   SizedBox(
                     width: ancho,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 82),
+                      constraints: const BoxConstraints(minHeight: 64),
                       child: SelectorCatalogo(
+                        compacto: true,
                         value: _filtros.prioridad,
                         decoration: const InputDecoration(
                           labelText: 'Prioridad',
@@ -744,8 +748,9 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                   SizedBox(
                     width: ancho,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 82),
+                      constraints: const BoxConstraints(minHeight: 64),
                       child: SelectorCatalogo(
+                        compacto: true,
                         value: _filtros.turno,
                         decoration: const InputDecoration(
                           labelText: 'Turno',
@@ -779,7 +784,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
               );
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           FiltrosFechaPedidos(
             inicio: _filtros.fechaInicio,
             fin: _filtros.fechaFin,
