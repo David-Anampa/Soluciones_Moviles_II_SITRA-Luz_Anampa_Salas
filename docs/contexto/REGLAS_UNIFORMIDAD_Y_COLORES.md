@@ -1,5 +1,21 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Punto 4: controles de fechas uniformes — 01/12/2026
+
+FiltrosFechaPedidos es el componente compartido por Solicitudes y recepción de
+Farmacia, Abastecimiento de Farmacia en Almacén y Atender pedidos de áreas. Se
+reutiliza también donde se comparte ese listado de fichas, respetando el módulo.
+Fecha de inicio / Fecha de fin en dos campos de igual ancho, calendario e icono
+de quitar fecha a la derecha, valor dd/MM/yyyy completo. Dos columnas en celular
+normal, una solo si el ancho o el tamaño de texto accesible lo exige. Calendario
+en español y con el acento del módulo; no permitir inicio posterior al fin.
+Limpiar filtros ocupa el ancho debajo, con icono y fondo pastel/borde del mismo
+acento. Elegir o quitar fecha filtra automáticamente y vuelve a la primera página.
+Conservar fechas civiles y calendario peruano, permisos y filtros de cada pestaña.
+Este paso solo uniformiza los controles: Limpiar conserva aún su comportamiento
+previo; volver al mes actual y la sincronización mensual pertenecen al próximo
+punto junto al nuevo selector de mes. Inicio mantiene pendientes de todos los meses.
+
 ## Puntos 2 y 3 implementados — 01/12/2026
 
 Corrección del usuario sobre punto 2: además de revisar los eventos, uniformizar

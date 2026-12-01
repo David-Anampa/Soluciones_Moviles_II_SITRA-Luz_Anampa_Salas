@@ -1,4 +1,5 @@
 import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/widgets/filtros_fecha_pedidos.dart';
 import '../../../../core/widgets/nombre_producto_laboratorio.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/menu_modulos.dart';
@@ -272,28 +273,6 @@ class _SolicitudesAbastecimientoViewState
   void dispose() {
     _buscar.dispose();
     super.dispose();
-  }
-
-  Future<void> _fecha(bool inicio) async {
-    final fecha = await showDatePicker(
-      context: context,
-      initialDate:
-          (inicio ? _fechaInicio ?? _fechaFin : _fechaFin ?? _fechaInicio) ??
-          FechaPeru.calendario(DateTime.now()),
-      firstDate: inicio ? DateTime(2020) : (_fechaInicio ?? DateTime(2020)),
-      lastDate: inicio ? (_fechaFin ?? DateTime(2100)) : DateTime(2100),
-      builder: (ctx, child) => Theme(data: _temaPedidos(ctx), child: child!),
-    );
-    if (fecha != null && mounted) {
-      setState(() {
-        if (inicio) {
-          _fechaInicio = fecha;
-        } else {
-          _fechaFin = fecha;
-        }
-        _pagina = 0;
-      });
-    }
   }
 
   Future<void> _verPedido(PedidoAbastecimientoEntity item) async {
@@ -971,41 +950,23 @@ class _SolicitudesAbastecimientoViewState
             ),
             const SizedBox(height: 12),
           ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _fecha(true),
-                icon: const Icon(Icons.date_range_rounded),
-                label: Text(
-                  _fechaInicio == null
-                      ? 'Fecha de inicio'
-                      : FechaPeru.fechaCalendario(_fechaInicio!),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _fecha(false),
-                icon: const Icon(Icons.event_rounded),
-                label: Text(
-                  _fechaFin == null
-                      ? 'Fecha de fin'
-                      : FechaPeru.fechaCalendario(_fechaFin!),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () => setState(() {
-                  _buscar.clear();
-                  _porOrigen[_origen] = _FiltrosAbastecimiento();
-                  _filtroEstado = 'TODOS';
-                  _fechaInicio = null;
-                  _fechaFin = null;
-                  _pagina = 0;
-                }),
-                icon: const Icon(Icons.filter_alt_off_rounded),
-                label: const Text('Limpiar filtros'),
-              ),
-            ],
+          FiltrosFechaPedidos(
+            inicio: _fechaInicio,
+            fin: _fechaFin,
+            color: _acento,
+            onInicio: (fecha) => setState(() {
+              _fechaInicio = fecha;
+              _pagina = 0;
+            }),
+            onFin: (fecha) => setState(() {
+              _fechaFin = fecha;
+              _pagina = 0;
+            }),
+            onLimpiar: () => setState(() {
+              _buscar.clear();
+              _porOrigen[_origen] = _FiltrosAbastecimiento();
+              _pagina = 0;
+            }),
           ),
           const SizedBox(height: 12),
           Text(
