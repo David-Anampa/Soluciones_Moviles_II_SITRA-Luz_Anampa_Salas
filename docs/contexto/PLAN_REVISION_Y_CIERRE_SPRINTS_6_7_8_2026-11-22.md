@@ -907,6 +907,18 @@ y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 
+**Ampliación del 01/12/2026:** Farmacia cuenta con Mi historial de fichas,
+solo consulta, pestañas personales Registradas por mí / Atendidas por mí y filtros
+del listado existente. Alcance por actor validado en servidor; incluye participación
+histórica aunque otro operador continuara el trabajo. Enfermería conserva su
+consulta de pedidos de áreas. Detalle histórico sin acciones y con color del área.
+Hora de eventos y rangos de Perú centralizados en FechaPeru; almacenamiento UTC
+sin desplazar datos. Diez funciones con CURRENT_DATE usan calendario America/Lima.
+Dos migraciones incrementales aplicadas y consolidadas; pruebas SQL con rollback
+de aislamiento, permisos, paginación, medianoche y regresión de stock aprobadas.
+Siete comprobaciones Flutter/modelo aprobadas; aceptación visual pendiente.
+Ver [alcance y evidencia](HISTORIAL_FARMACIA_Y_HORA_PERU_2026_12_01.md).
+
 **Ampliación de abastecimiento, 30/11/2026:** dos pestañas confirmadas por el
 usuario, Solicitudes de Farmacia / Envíos de Almacén, con tarjetas de estado
 y filtros automáticos de turno, laboratorio, justificación, inicio/fin y búsqueda.

@@ -10,8 +10,9 @@ import '../../domain/ficha_borrador.dart';
 /// - Refinamiento de contrato HU-025 (Kardex por medicamento y lote)
 class FichasRepository {
   final SupabaseClient _supabase;
+  final String? historialFarmacia;
 
-  FichasRepository({SupabaseClient? cliente})
+  FichasRepository({SupabaseClient? cliente, this.historialFarmacia})
     : _supabase = cliente ?? Supabase.instance.client;
 
   /// Un fallo al refrescar nunca convierte un guardado confirmado en un error.
@@ -146,8 +147,11 @@ class FichasRepository {
     int limite = 40,
   }) async {
     final respuesta = await _supabase.rpc(
-      'consultar_fichas_por_fecha_hu006',
+      historialFarmacia == null
+          ? 'consultar_fichas_por_fecha_hu006'
+          : 'consultar_historial_farmacia_hu006',
       params: {
+        if (historialFarmacia != null) 'p_historial': historialFarmacia,
         'p_area': filtros.area == 'TODAS' ? null : filtros.area,
         'p_estado': filtros.estado == 'TODOS' ? null : filtros.estado,
         'p_tipo_ficha': filtros.tipoFicha == 'TODOS' ? null : filtros.tipoFicha,

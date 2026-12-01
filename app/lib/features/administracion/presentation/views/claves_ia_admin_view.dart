@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import 'detalle_clave_ia_view.dart';
 import '../../../../core/widgets/accion_gestion.dart';
 import 'dart:async';
@@ -298,8 +299,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
     }
   }
 
-  String _fecha(DateTime f) =>
-      '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}/${f.year} · ${f.hour.toString().padLeft(2, '0')}:${f.minute.toString().padLeft(2, '0')}';
+  String _fecha(DateTime f) => FechaPeru.fechaHora(f);
 
   Widget _resumen(String titulo, int cantidad, IconData icono) => Container(
     padding: const EdgeInsets.all(16),
@@ -523,8 +523,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                               label: const Text('Añadir clave'),
                             ),
                             OutlinedButton.icon(
-                              onPressed:
-                                  _operando || _claves.isEmpty
+                              onPressed: _operando || _claves.isEmpty
                                   ? null
                                   : _comprobarConexion,
                               icon: const Icon(Icons.verified_user_rounded),

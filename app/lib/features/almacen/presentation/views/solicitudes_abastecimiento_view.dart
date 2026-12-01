@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/repositories/stock_ubicaciones_repository.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
@@ -250,7 +251,7 @@ class _SolicitudesAbastecimientoViewState
       context: context,
       initialDate:
           (inicio ? _fechaInicio ?? _fechaFin : _fechaFin ?? _fechaInicio) ??
-          DateTime.now(),
+          FechaPeru.calendario(DateTime.now()),
       firstDate: inicio ? DateTime(2020) : (_fechaInicio ?? DateTime(2020)),
       lastDate: inicio ? (_fechaFin ?? DateTime(2100)) : DateTime(2100),
       builder: (ctx, child) => Theme(data: _temaPedidos(ctx), child: child!),
@@ -662,18 +663,10 @@ class _SolicitudesAbastecimientoViewState
       ))) {
         return false;
       }
-      final fecha =
-          (s.iniciativa == 'TRASLADO_ALMACEN'
-                  ? s.fechaDespacho ?? s.fechaSolicitud
-                  : s.fechaSolicitud)
-              .toLocal();
-      if (_fechaInicio != null && fecha.isBefore(_fechaInicio!)) {
-        return false;
-      }
-      if (_fechaFin != null &&
-          !fecha.isBefore(_fechaFin!.add(const Duration(days: 1)))) {
-        return false;
-      }
+      final fecha = s.iniciativa == 'TRASLADO_ALMACEN'
+          ? s.fechaDespacho ?? s.fechaSolicitud
+          : s.fechaSolicitud;
+      if (!FechaPeru.enRango(fecha, _fechaInicio, _fechaFin)) return false;
       return true;
     }).toList();
     final filtradas = candidatas
@@ -819,7 +812,7 @@ class _SolicitudesAbastecimientoViewState
                 label: Text(
                   _fechaInicio == null
                       ? 'Fecha de inicio'
-                      : _fechaHora(_fechaInicio).split(' • ').first,
+                      : FechaPeru.fechaCalendario(_fechaInicio!),
                 ),
               ),
               OutlinedButton.icon(
@@ -828,7 +821,7 @@ class _SolicitudesAbastecimientoViewState
                 label: Text(
                   _fechaFin == null
                       ? 'Fecha de fin'
-                      : _fechaHora(_fechaFin).split(' • ').first,
+                      : FechaPeru.fechaCalendario(_fechaFin!),
                 ),
               ),
               TextButton.icon(
@@ -1376,7 +1369,7 @@ class _SolicitudesAbastecimientoViewState
                 children: [
                   Icon(Icons.verified_rounded, color: _rojo, size: 16),
                   Text(
-                    'Recepción completada el ${item.fechaCompletado?.day ?? ""}/${item.fechaCompletado?.month ?? ""}',
+                    'Recepción completada el ${_fechaHora(item.fechaCompletado)}',
                     style: TextStyle(
                       fontSize: 12,
                       color: _rojo,
@@ -1439,7 +1432,7 @@ class _SolicitudesAbastecimientoViewState
                 children: [
                   Icon(Icons.verified_rounded, color: _rojo, size: 16),
                   Text(
-                    'Completado bilateralmente el ${item.fechaCompletado?.day}/${item.fechaCompletado?.month}',
+                    'Completado el ${_fechaHora(item.fechaCompletado)}',
                     style: TextStyle(
                       fontSize: 11,
                       color: _rojo,
@@ -1520,11 +1513,8 @@ class _SolicitudesAbastecimientoViewState
     }
   }
 
-  String _fechaHora(DateTime? fecha) {
-    if (fecha == null) return '';
-    String dos(int n) => n.toString().padLeft(2, '0');
-    return '${dos(fecha.day)}/${dos(fecha.month)}/${fecha.year} • ${dos(fecha.hour)}:${dos(fecha.minute)}';
-  }
+  String _fechaHora(DateTime? fecha) =>
+      FechaPeru.fechaHora(fecha, separador: ' • ');
 
   Widget _aviso(IconData icono, String titulo, String texto, Color color) =>
       Container(

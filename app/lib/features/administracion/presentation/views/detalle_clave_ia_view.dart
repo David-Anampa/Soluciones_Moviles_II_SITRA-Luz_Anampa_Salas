@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -89,7 +90,7 @@ class _DetalleClaveIaViewState extends State<DetalleClaveIaView> {
   };
 
   String _fecha(Object? raw) {
-    final f = DateTime.tryParse('$raw')?.toLocal();
+    final f = FechaPeru.interpretar(raw);
     if (f == null) return 'Sin registro';
     String dos(int n) => n.toString().padLeft(2, '0');
     return '${dos(f.day)}/${dos(f.month)}/${f.year} · ${dos(f.hour)}:${dos(f.minute)}';

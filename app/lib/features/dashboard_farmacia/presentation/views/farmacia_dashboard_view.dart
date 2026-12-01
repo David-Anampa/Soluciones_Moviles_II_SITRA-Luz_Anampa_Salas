@@ -16,6 +16,7 @@ import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart
 import '../../../almacen/presentation/views/stock_ubicaciones_view.dart';
 import '../../../fichas/data/repositories/fichas_repository.dart';
 import '../../../fichas/presentation/views/fichas_listado_view.dart';
+import '../../../fichas/presentation/views/historial_farmacia_view.dart';
 
 class FarmaciaDashboardView extends StatefulWidget {
   const FarmaciaDashboardView({super.key});
@@ -332,6 +333,16 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
                         nombre: 'Atender pedidos de áreas',
                         icono: Icons.fact_check_rounded,
                         onTap: () => _abrirAtencionFichas(),
+                      ),
+                      BotonModulo(
+                        color: AppColors.farmaciaColor,
+                        nombre: 'Mi historial de fichas',
+                        icono: Icons.history_rounded,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const HistorialFarmaciaView(),
+                          ),
+                        ),
                       ),
                       BotonModulo(
                         color: AppColors.farmaciaColor,

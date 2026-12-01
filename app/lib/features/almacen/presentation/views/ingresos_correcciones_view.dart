@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
@@ -267,7 +268,7 @@ class _IngresosState extends State<IngresosCorreccionesView> {
 }
 
 String _fechaIngreso(dynamic f) {
-  final d = DateTime.tryParse('$f')?.toLocal();
+  final d = FechaPeru.interpretar(f);
   return d == null
       ? ''
       : '${d.day}/${d.month}/${d.year} ${d.hour}:${d.minute.toString().padLeft(2, '0')}';

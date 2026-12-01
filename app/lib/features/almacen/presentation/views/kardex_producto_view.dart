@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -70,9 +71,10 @@ class _KardexProductoViewState extends State<KardexProductoView> {
   String _fecha(BuildContext context, DateTime? fecha, {bool hora = false}) {
     if (fecha == null) return 'Sin fecha registrada';
     final local = MaterialLocalizations.of(context);
-    final dia = local.formatMediumDate(fecha);
+    final mostrar = hora ? FechaPeru.calendario(fecha) : fecha;
+    final dia = local.formatMediumDate(mostrar);
     return hora
-        ? '$dia · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(fecha))}'
+        ? '$dia · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(mostrar))}'
         : dia;
   }
 

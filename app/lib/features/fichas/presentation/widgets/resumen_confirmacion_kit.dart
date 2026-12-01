@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../../core/theme/tema_pedidos.dart';
@@ -192,9 +193,7 @@ class ResumenConfirmacionKit extends StatelessWidget {
   );
 
   String? get _fechaConfirmacion {
-    final fecha = DateTime.tryParse(
-      confirmacion.datos['confirmada_en'] as String? ?? '',
-    )?.toLocal();
+    final fecha = FechaPeru.interpretar(confirmacion.datos['confirmada_en']);
     if (fecha == null) return null;
     String dos(int n) => n.toString().padLeft(2, '0');
     return '${dos(fecha.day)}/${dos(fecha.month)}/${fecha.year} · ${dos(fecha.hour)}:${dos(fecha.minute)}';

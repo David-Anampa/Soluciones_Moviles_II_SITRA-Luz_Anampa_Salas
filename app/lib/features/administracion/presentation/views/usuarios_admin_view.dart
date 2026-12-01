@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/accion_gestion.dart';
@@ -1261,7 +1262,7 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   /// Si el dato no existe devuelve vacío para que la vista indique Sin registrar.
   String _fecha(DateTime? valor) {
     if (valor == null) return '';
-    final f = valor.toLocal();
+    final f = FechaPeru.calendario(valor);
     return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}/${f.year} '
         '${f.hour.toString().padLeft(2, '0')}:${f.minute.toString().padLeft(2, '0')}';
   }

@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import '../../../../core/widgets/menu_modulos.dart';
@@ -18,12 +19,18 @@ class FichasListadoView extends StatefulWidget {
   final String? areaInicial;
   final String? estadoInicial;
   final FichasRepository? repositorio;
+  final bool soloLectura;
+  final String? titulo;
+  final Widget? cabecera;
 
   const FichasListadoView({
     super.key,
     this.areaInicial,
     this.estadoInicial,
     this.repositorio,
+    this.soloLectura = false,
+    this.titulo,
+    this.cabecera,
   });
 
   @override
@@ -74,9 +81,10 @@ class _FichasListadoViewState extends State<FichasListadoView> {
   String get _rolUsuario => (_contexto?.rol ?? '').toUpperCase();
 
   bool get _puedeRegistrarNuevaFicha =>
-      _rolUsuario == 'ENFERMERIA' ||
-      _rolUsuario == 'FARMACIA' ||
-      _rolUsuario == 'ADMINISTRADOR';
+      !widget.soloLectura &&
+      (_rolUsuario == 'ENFERMERIA' ||
+          _rolUsuario == 'FARMACIA' ||
+          _rolUsuario == 'ADMINISTRADOR');
 
   Future<void> _cargarListadoInicial() async {
     final revision = ++_revisionConsulta;
@@ -213,7 +221,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     final ultima = inicio
         ? (_filtros.fechaFin ?? DateTime(2100, 12, 31))
         : DateTime(2100, 12, 31);
-    final hoy = DateUtils.dateOnly(DateTime.now());
+    final hoy = DateUtils.dateOnly(FechaPeru.calendario(DateTime.now()));
     final inicial =
         actual ??
         (hoy.isBefore(primera)
@@ -304,6 +312,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           fichaId: ficha.id,
           fichaInicial: ficha,
           repositorio: _repository,
+          soloLectura: widget.soloLectura,
         ),
       ),
     );
@@ -333,7 +342,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
   int _contarPorEstado(String estado) => _resumen[estado] ?? 0;
 
   String _formatearFechaHora(DateTime fecha) {
-    final f = fecha.toLocal();
+    final f = FechaPeru.calendario(fecha);
     final d = f.day.toString().padLeft(2, '0');
     final m = f.month.toString().padLeft(2, '0');
     final hh = f.hour.toString().padLeft(2, '0');
@@ -351,11 +360,12 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           backgroundColor: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
           foregroundColor: Colors.white,
           title: Text(
-            TemaPedidos.rolActual(context) == 'JEFATURA_FARMACIA'
-                ? 'Supervisar pedidos'
-                : TemaPedidos.rolActual(context) == 'ENFERMERIA'
-                ? 'Pedidos de mis áreas'
-                : 'Atender pedidos de áreas',
+            widget.titulo ??
+                (TemaPedidos.rolActual(context) == 'JEFATURA_FARMACIA'
+                    ? 'Supervisar pedidos'
+                    : TemaPedidos.rolActual(context) == 'ENFERMERIA'
+                    ? 'Pedidos de mis áreas'
+                    : 'Atender pedidos de áreas'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           actions: [
@@ -389,6 +399,10 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.cabecera != null) ...[
+                      widget.cabecera!,
+                      const SizedBox(height: 16),
+                    ],
                     const FranjaPedidos(
                       titulo: 'Estado de pedidos',
                       icono: Icons.inbox_outlined,
@@ -897,8 +911,10 @@ class _FichasListadoViewState extends State<FichasListadoView> {
             style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Puedes limpiar los filtros o usar Registrar pedido para crear una nueva ficha clínica.',
+          Text(
+            widget.soloLectura
+                ? 'Puedes limpiar los filtros para consultar otras fichas de tu historial.'
+                : 'Puedes limpiar los filtros o usar Registrar pedido para crear una nueva ficha clínica.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
           ),
@@ -940,6 +956,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           ficha: f,
           tema: tema,
           rolUsuario: _rolUsuario,
+          soloLectura: widget.soloLectura,
           fechaTexto: _formatearFechaHora(f.fechaCreacion),
           onAbrirDetalle: () => _abrirDetalleFicha(f),
         );
@@ -952,6 +969,7 @@ class _TarjetaFichaItem extends StatelessWidget {
   final FichaRegistrada ficha;
   final TemaArea tema;
   final String rolUsuario;
+  final bool soloLectura;
   final String fechaTexto;
   final VoidCallback onAbrirDetalle;
 
@@ -959,6 +977,7 @@ class _TarjetaFichaItem extends StatelessWidget {
     required this.ficha,
     required this.tema,
     required this.rolUsuario,
+    this.soloLectura = false,
     required this.fechaTexto,
     required this.onAbrirDetalle,
   });
@@ -998,12 +1017,15 @@ class _TarjetaFichaItem extends StatelessWidget {
       _ => (const Color(0xFF334155), const Color(0xFFF1F5F9)),
     };
 
-    final etiquetaAccion = switch ((rolUsuario, ficha.estado)) {
-      ('FARMACIA' || 'ADMINISTRADOR', 'SOLICITADO') => 'Revisar pedido',
-      ('FARMACIA' || 'ADMINISTRADOR', 'EN_PREPARACION') => 'Continuar despacho',
-      ('ENFERMERIA', 'LISTO_PARA_RECOJO') => 'Confirmar recepción',
-      _ => 'Ver detalle e historial',
-    };
+    final etiquetaAccion = soloLectura
+        ? 'Ver detalle e historial'
+        : switch ((rolUsuario, ficha.estado)) {
+            ('FARMACIA' || 'ADMINISTRADOR', 'SOLICITADO') => 'Revisar pedido',
+            ('FARMACIA' || 'ADMINISTRADOR', 'EN_PREPARACION') =>
+              'Continuar despacho',
+            ('ENFERMERIA', 'LISTO_PARA_RECOJO') => 'Confirmar recepción',
+            _ => 'Ver detalle e historial',
+          };
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),

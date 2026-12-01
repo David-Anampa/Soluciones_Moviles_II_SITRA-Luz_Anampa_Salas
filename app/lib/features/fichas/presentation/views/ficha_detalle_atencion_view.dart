@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/existencias_producto.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../domain/confirmacion_kit_ficha.dart';
@@ -21,12 +22,14 @@ class FichaDetalleAtencionView extends StatefulWidget {
   final String fichaId;
   final FichaRegistrada? fichaInicial;
   final FichasRepository? repositorio;
+  final bool soloLectura;
 
   const FichaDetalleAtencionView({
     super.key,
     required this.fichaId,
     this.fichaInicial,
     this.repositorio,
+    this.soloLectura = false,
   });
 
   @override
@@ -199,7 +202,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     bool confirmarExistencia = false,
   }) async {
     final ficha = _ficha;
-    if (ficha == null || _procesandoAccion) return;
+    if (widget.soloLectura || ficha == null || _procesandoAccion) return;
 
     final errorPermiso = FichaValidadores.validarTransicionAtencion(
       ficha: ficha,
@@ -493,7 +496,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
 
   String _formatearFechaHora(DateTime? fecha) {
     if (fecha == null) return '-';
-    final f = fecha.toLocal();
+    final f = FechaPeru.calendario(fecha);
     final d = f.day.toString().padLeft(2, '0');
     final m = f.month.toString().padLeft(2, '0');
     final y = f.year;
@@ -609,7 +612,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                           ),
                         ],
                         const SizedBox(height: 14),
-                        if (ficha.puedeEditarDespacho(_rolUsuario)) ...[
+                        if (!widget.soloLectura &&
+                            ficha.puedeEditarDespacho(_rolUsuario)) ...[
                           _buildNotaModoPreparacion(ficha),
                           const SizedBox(height: 14),
                         ],
@@ -955,7 +959,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
             ),
           ],
           if ((ficha.notasFarmacia ?? '').trim().isNotEmpty &&
-              !ficha.puedeEditarDespacho(_rolUsuario)) ...[
+              (widget.soloLectura ||
+                  !ficha.puedeEditarDespacho(_rolUsuario))) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(10),
@@ -1010,7 +1015,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     required IconData icono,
     required List<FichaRegistradaItem> items,
   }) {
-    final puedeEditar = ficha.puedeEditarDespacho(_rolUsuario);
+    final puedeEditar =
+        !widget.soloLectura && ficha.puedeEditarDespacho(_rolUsuario);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1307,8 +1313,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
   }
 
   Widget _buildPanelOperacionAtencion(FichaRegistrada ficha, TemaArea tema) {
+    if (widget.soloLectura) return const SizedBox.shrink();
     final puedeIniciar = ficha.puedeIniciarPreparacion(_rolUsuario);
-    final puedeEditar = ficha.puedeEditarDespacho(_rolUsuario);
+    final puedeEditar =
+        !widget.soloLectura && ficha.puedeEditarDespacho(_rolUsuario);
     final puedeMarcarListo = ficha.puedeMarcarListoRecojo(_rolUsuario);
     final puedeEntregar =
         ficha.estado == 'LISTO_PARA_RECOJO' &&

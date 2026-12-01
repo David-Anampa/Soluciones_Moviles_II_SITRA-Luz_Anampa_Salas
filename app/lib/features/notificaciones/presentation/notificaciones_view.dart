@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../fichas/presentation/views/ficha_detalle_atencion_view.dart';
 import '../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'dart:async';
@@ -192,7 +193,7 @@ class _NotificacionesViewState extends State<NotificacionesView> {
   }
 
   String _date(dynamic value) {
-    final date = DateTime.tryParse(value.toString())?.toLocal();
+    final date = FechaPeru.interpretar(value);
     if (date == null) return '';
     String two(int value) => value.toString().padLeft(2, '0');
     return '${two(date.day)}/${two(date.month)}/${date.year} · ${two(date.hour)}:${two(date.minute)}';

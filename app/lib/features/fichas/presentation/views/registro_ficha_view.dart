@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../widgets/resumen_confirmacion_kit.dart';
 import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/theme/tema_pedidos.dart';
@@ -271,7 +272,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   }
 
   String _turnoSegunHoraActual() {
-    final h = DateTime.now().hour;
+    final h = FechaPeru.calendario(DateTime.now()).hour;
     if (h >= 7 && h < 14) return 'DIA';
     if (h >= 14 && h < 20) return 'TARDE';
     return 'NOCHE';

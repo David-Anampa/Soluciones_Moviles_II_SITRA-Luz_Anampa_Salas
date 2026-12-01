@@ -1,3 +1,4 @@
+import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
@@ -342,7 +343,7 @@ class _DiferenciasState extends State<DiferenciasAbastecimientoView> {
 }
 
 String _fecha(dynamic fecha) {
-  final d = DateTime.tryParse('$fecha')?.toLocal();
+  final d = FechaPeru.interpretar(fecha);
   return d == null
       ? ''
       : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';

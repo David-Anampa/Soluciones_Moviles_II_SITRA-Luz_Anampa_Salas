@@ -1,5 +1,20 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Historial personal y fechas — 01/12/2026
+
+Farmacia: botón Mi historial de fichas; pestañas Registradas por mí / Atendidas
+por mí. Solo consulta, con filtros y contadores personales del servidor. Reutilizar
+FichasListadoView y su detalle en modo soloLectura, sin acciones ni registro.
+El listado y botones son verdes; el detalle conserva el color del área solicitante.
+Enfermería conserva Consultar y recibir pedidos, sin duplicar su historial.
+
+Mostrar las horas de eventos en Perú mediante FechaPeru, sin depender de la zona
+del dispositivo. Mantener instantes UTC/timestamptz al guardar. Los calendarios y
+vencimientos son fechas civiles; no convertirlos como si fueran horas de eventos.
+Filtros por día coherentes con America/Lima en código y servidor. Las funciones
+que usan CURRENT_DATE fijan el calendario peruano localmente; servidor UTC.
+Ver HISTORIAL_FARMACIA_Y_HORA_PERU_2026_12_01.md.
+
 ## Abastecimiento y existencias — 30/11/2026
 
 Almacén: acceso y listado Abastecimiento de Farmacia.
