@@ -96,12 +96,10 @@ class _SolicitudesAbastecimientoViewState
   final _buscar = TextEditingController();
   String _origen = 'SOLICITUD_FARMACIA';
   final _porOrigen = <String, _FiltrosAbastecimiento>{
-    'TODOS': _FiltrosAbastecimiento(),
     'SOLICITUD_FARMACIA': _FiltrosAbastecimiento(estado: 'PENDIENTES'),
     'TRASLADO_ALMACEN': _FiltrosAbastecimiento(),
   };
-  bool _incluyeOrigen(PedidoAbastecimientoEntity p) =>
-      _origen == 'TODOS' || p.iniciativa == _origen;
+  bool _incluyeOrigen(PedidoAbastecimientoEntity p) => p.iniciativa == _origen;
   _FiltrosAbastecimiento get _actual => _porOrigen[_origen]!;
   DateTime? get _fechaInicio => _actual.inicio;
   set _fechaInicio(DateTime? v) => _actual.inicio = v;
@@ -144,8 +142,6 @@ class _SolicitudesAbastecimientoViewState
     anchoMinimo: 145,
     acciones: [
       for (final o in [
-        if (widget.esModoFarmacia)
-          ('TODOS', 'Todos', Icons.folder_copy_outlined),
         (
           'SOLICITUD_FARMACIA',
           'Solicitudes de Farmacia',
@@ -416,8 +412,7 @@ class _SolicitudesAbastecimientoViewState
   @override
   void initState() {
     super.initState();
-    if (_porOrigen.containsKey(widget.origenInicial) &&
-        (widget.origenInicial != 'TODOS' || widget.esModoFarmacia)) {
+    if (_porOrigen.containsKey(widget.origenInicial)) {
       _origen = widget.origenInicial;
     }
     if (widget.soloLectura) _porOrigen['SOLICITUD_FARMACIA']!.estado = 'TODOS';
@@ -431,6 +426,16 @@ class _SolicitudesAbastecimientoViewState
       'ARCHIVADOS',
     }.contains(widget.estadoInicial)) {
       _actual.estado = widget.estadoInicial!;
+      if (widget.esModoFarmacia &&
+          const {
+            'TODOS',
+            'LISTO',
+            'COMPLETADOS',
+          }.contains(widget.estadoInicial)) {
+        for (final filtros in _porOrigen.values) {
+          filtros.estado = widget.estadoInicial!;
+        }
+      }
     }
     _ajustarEstadoEnvios();
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -144,6 +144,22 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
         : null;
     String contar(bool Function(PedidoAbastecimientoEntity) coincide) =>
         pedidos == null ? '—' : '${pedidos.where(coincide).length}';
+    final origenPorRecibir =
+        pedidos != null &&
+            pedidos.any(
+              (s) =>
+                  s.iniciativa == 'TRASLADO_ALMACEN' &&
+                  s.esListo &&
+                  !s.confirmadoFarmacia,
+            ) &&
+            !pedidos.any(
+              (s) =>
+                  s.iniciativa == 'SOLICITUD_FARMACIA' &&
+                  s.esListo &&
+                  !s.confirmadoFarmacia,
+            )
+        ? 'TRASLADO_ALMACEN'
+        : 'SOLICITUD_FARMACIA';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -299,10 +315,8 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         title: 'Pendientes',
                         value: contar((s) => s.esPendiente),
                         icon: Icons.mark_email_unread_outlined,
-                        onTap: () => _abrirMisSolicitudes(
-                          estadoInicial: 'PENDIENTES',
-                          origenInicial: 'TODOS',
-                        ),
+                        onTap: () =>
+                            _abrirMisSolicitudes(estadoInicial: 'PENDIENTES'),
                       ),
                       _buildMetricCard(
                         title: 'En preparación',
@@ -310,7 +324,6 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         icon: Icons.inventory_2_outlined,
                         onTap: () => _abrirMisSolicitudes(
                           estadoInicial: 'EN_PREPARACION',
-                          origenInicial: 'TODOS',
                         ),
                       ),
                       _buildMetricCard(
@@ -321,18 +334,16 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         icon: Icons.local_shipping_outlined,
                         onTap: () => _abrirMisSolicitudes(
                           estadoInicial: 'LISTO',
-                          origenInicial: 'TODOS',
+                          origenInicial: origenPorRecibir,
                         ),
                       ),
                       _buildMetricCard(
-                        title: 'Total en curso',
-                        value: contar((s) => s.esEnCurso),
+                        title: 'Total de pedidos',
+                        value: pedidos == null ? '—' : '${pedidos.length}',
                         icon: Icons.folder_copy_outlined,
                         destacado: true,
-                        onTap: () => _abrirMisSolicitudes(
-                          estadoInicial: 'EN_CURSO',
-                          origenInicial: 'TODOS',
-                        ),
+                        onTap: () =>
+                            _abrirMisSolicitudes(estadoInicial: 'TODOS'),
                       ),
                     ],
                   ),

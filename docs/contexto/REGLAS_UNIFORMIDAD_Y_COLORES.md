@@ -1,5 +1,19 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Dos pestañas y total histórico de abastecimiento — 01/12/2026
+
+Última corrección: quitar la pestaña combinada Todos. Mantener exclusivamente
+Solicitudes de Farmacia y Envíos de Almacén, horizontales y con el mismo ancho.
+La tarjeta naranja del inicio ahora se llama Total de pedidos y cuenta ambas
+iniciativas en todos sus estados, incluidos completados y archivados. Sustituye
+Total en curso: ya no es únicamente la suma de los otros tres contadores activos.
+Al abrirla, seleccionar el filtro Total en ambas pestañas. Por recibir sigue
+contando ambas iniciativas y abre con dicho filtro en las dos; si solo hay envíos
+directos por recibir, seleccionar de entrada Envíos de Almacén. Los demás filtros
+y la paginación se mantienen independientes al navegar, y cada pestaña conserva
+sus estados aplicables. Eliminar el origen combinado del estado de navegación;
+no confundirlo con el filtro Total de estados, que sí se conserva.
+
 ## Corrección del resumen de abastecimiento — 01/12/2026
 
 Sustituye la restricción a solicitudes y el total pastel de la sección anterior:
