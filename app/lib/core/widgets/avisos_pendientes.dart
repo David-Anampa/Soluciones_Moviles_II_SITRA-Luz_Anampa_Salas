@@ -341,7 +341,7 @@ class _AvisosPendientesState extends State<AvisosPendientes>
                   ? null
                   : () => _abrir(grupoFarmacia),
             ),
-          if (!almacen)
+          if (!almacen && !farmacia)
             for (final grupo in _grupos.where(
               (g) => !farmacia || g.tipo != 'PEDIDO_CLINICO',
             ))

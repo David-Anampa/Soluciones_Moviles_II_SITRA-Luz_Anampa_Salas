@@ -24,6 +24,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
   final bool esModoFarmacia;
   final bool soloLectura;
   final String? solicitudId;
+  final String? estadoInicial;
   final StockUbicacionesRepository existenciasRepository;
 
   const SolicitudesAbastecimientoView({
@@ -31,6 +32,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
     this.esModoFarmacia = false,
     this.soloLectura = false,
     this.solicitudId,
+    this.estadoInicial,
     this.existenciasRepository = const StockUbicacionesRepository(),
   });
 
@@ -117,6 +119,7 @@ class _SolicitudesAbastecimientoViewState
       switch (filtro) {
         'PENDIENTES' => s.esPendiente,
         'EN_PREPARACION' => s.esEnPreparacion,
+        'EN_CURSO' => s.esEnCurso,
         'LISTO' => s.esListo && !s.confirmadoFarmacia,
         'COMPLETADOS' => s.esCompletado,
         'ARCHIVADOS' => s.esCancelado || s.esRechazado,
@@ -160,6 +163,7 @@ class _SolicitudesAbastecimientoViewState
     children: [
       for (final e in [
         ('TODOS', 'Total', Icons.folder_copy_outlined),
+        ('EN_CURSO', 'En curso', Icons.pending_actions_rounded),
         ('PENDIENTES', 'Pendientes', Icons.mark_email_unread_outlined),
         ('EN_PREPARACION', 'En preparación', Icons.inventory_2_outlined),
         ('LISTO', 'Por recibir', Icons.local_shipping_outlined),
@@ -394,6 +398,17 @@ class _SolicitudesAbastecimientoViewState
   void initState() {
     super.initState();
     if (widget.soloLectura) _porOrigen['SOLICITUD_FARMACIA']!.estado = 'TODOS';
+    if (const {
+      'TODOS',
+      'PENDIENTES',
+      'EN_PREPARACION',
+      'EN_CURSO',
+      'LISTO',
+      'COMPLETADOS',
+      'ARCHIVADOS',
+    }.contains(widget.estadoInicial)) {
+      _porOrigen['SOLICITUD_FARMACIA']!.estado = widget.estadoInicial!;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _actualizar();
     });

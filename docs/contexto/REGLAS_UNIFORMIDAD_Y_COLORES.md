@@ -1,5 +1,23 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Farmacia: accesos a sus pedidos a Almacén — 01/12/2026
+
+Retirar el aviso Recepción de Almacén / Revisar recepción debajo de las tarjetas
+de áreas en el inicio de Farmacia. Conservar avisos push y el flujo de recepción.
+El bloque Pedidos a Almacén sustituye Abastecimiento de Farmacia y sus contadores
+mezclados con fichas de pisos. Usa encabezado, iconos y bordes naranjas de Almacén
+por petición expresa; las operaciones y la navegación de Farmacia siguen verdes.
+Cuatro tarjetas pulsables en dos columnas: Pendientes, En preparación, Por recibir
+y Total en curso, esta última naranja pastel. Solo contar solicitudes de iniciativa
+SOLICITUD_FARMACIA, de todos los usuarios; no mezclar fichas clínicas ni envíos de
+iniciativa propia de Almacén. Total en curso es exactamente la suma de las otras
+tres, no el total histórico. Cada tarjeta abre Solicitudes y recepción en la
+pestaña Solicitudes de Farmacia y con su filtro seleccionado. EN_CURSO agrupa
+Pendiente, En preparación y Listo sin confirmar; no crea un estado de negocio ni
+modifica Supabase. El listado mantiene Total histórico, Completados, Archivados
+y la pestaña Envíos de Almacén. Actualizar resumen al volver, recibir avisos o
+retomar la app, conservando filtros dentro del listado.
+
 ## Detalle de abastecimiento y menú de Almacén — 01/12/2026
 
 Cabecera Detalle de pedido con su código debajo para conservar legibilidad móvil.

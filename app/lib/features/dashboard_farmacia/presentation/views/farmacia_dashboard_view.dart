@@ -10,6 +10,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sitra_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../almacen/presentation/states/almacen_state.dart';
+import '../../../almacen/domain/entities/pedido_abastecimiento_entity.dart';
 import '../../../almacen/presentation/viewmodels/almacen_viewmodel.dart';
 import '../../../almacen/presentation/views/crear_solicitud_abastecimiento_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
@@ -25,35 +26,46 @@ class FarmaciaDashboardView extends StatefulWidget {
   State<FarmaciaDashboardView> createState() => _FarmaciaDashboardViewState();
 }
 
-class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
+class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
+    with WidgetsBindingObserver {
   final FichasRepository _fichasRepo = FichasRepository();
   int _revisionAvisos = 0;
   int _fichasPendientes = 0;
-  int _fichasUrgentes = 0;
 
   int _revisionPush = 0, _revisionConsulta = 0;
   void _alNuevoAviso() {
     final revision = NotificationService.instance.revision;
     if (!mounted || revision == _revisionPush) return;
     _revisionPush = revision;
+    context.read<AlmacenViewModel>().cargarInventario();
     _cargarResumenFichas();
   }
 
   @override
   void dispose() {
     NotificationService.instance.removeListener(_alNuevoAviso);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _revisionPush = NotificationService.instance.revision;
     NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AlmacenViewModel>().cargarInventario();
       _cargarResumenFichas();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<AlmacenViewModel>().cargarInventario();
+      _cargarResumenFichas();
+    }
   }
 
   Future<void> _cargarResumenFichas() async {
@@ -68,7 +80,6 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
             (resumen['SOLICITADO'] ?? 0) +
             (resumen['EN_PREPARACION'] ?? 0) +
             (resumen['LISTO_PARA_RECOJO'] ?? 0);
-        _fichasUrgentes = resumen['ACTIVAS_URGENTES'] ?? 0;
       });
     } catch (_) {}
   }
@@ -98,13 +109,16 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
     );
   }
 
-  Future<void> _abrirMisSolicitudes() async {
+  Future<void> _abrirMisSolicitudes({String? estadoInicial}) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            const SolicitudesAbastecimientoView(esModoFarmacia: true),
+        builder: (_) => SolicitudesAbastecimientoView(
+          esModoFarmacia: true,
+          estadoInicial: estadoInicial,
+        ),
       ),
     );
+    if (mounted) await context.read<AlmacenViewModel>().cargarInventario();
   }
 
   @override
@@ -113,18 +127,14 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
     final almacenVM = context.watch<AlmacenViewModel>();
     final state = almacenVM.state;
 
-    // Calcular solicitudes activas y listas para recepción
-    int transferenciasActivas = 0;
-    int listasParaRecepcion = 0;
-
-    if (state is AlmacenLoaded) {
-      transferenciasActivas = state.solicitudes
-          .where((s) => !s.esCompletado && !s.esRechazado && !s.esCancelado)
-          .length;
-      listasParaRecepcion = state.solicitudes
-          .where((s) => s.esListo && !s.confirmadoFarmacia)
-          .length;
-    }
+    // Las áreas se resumen arriba; aquí solo solicitudes de Farmacia a Almacén.
+    final pedidos = state is AlmacenLoaded
+        ? state.solicitudes
+              .where((s) => s.iniciativa == 'SOLICITUD_FARMACIA')
+              .toList()
+        : null;
+    String contar(bool Function(PedidoAbastecimientoEntity) coincide) =>
+        pedidos == null ? '—' : '${pedidos.where(coincide).length}';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -257,20 +267,18 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
                     ambito: 'FARMACIA',
                     color: AppColors.farmaciaColor,
                     revision: _revisionAvisos,
-                    onAbrir: (grupo) => grupo.tipo == 'RECEPCION_ALMACEN'
-                        ? _abrirMisSolicitudes()
-                        : _abrirAtencionFichas(
-                            estadoInicial: 'SOLICITADO',
-                            areaInicial: grupo.areaCodigo,
-                          ),
+                    onAbrir: (grupo) => _abrirAtencionFichas(
+                      estadoInicial: 'SOLICITADO',
+                      areaInicial: grupo.areaCodigo,
+                    ),
                   ),
 
                   const SizedBox(height: 20),
 
                   // Métricas de atención
                   const CabeceraMenu(
-                    color: AppColors.farmaciaColor,
-                    titulo: 'Abastecimiento de Farmacia',
+                    color: AppColors.almacenColor,
+                    titulo: 'Pedidos a Almacén',
                     icono: Icons.inventory_2_outlined,
                   ),
                   const SizedBox(height: 12),
@@ -279,27 +287,36 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
                     esResumen: true,
                     children: [
                       _buildMetricCard(
-                        title: 'Fichas de pisos',
-                        value: '$_fichasPendientes',
-                        subtitle: _fichasUrgentes > 0
-                            ? '$_fichasUrgentes urgente(s) por atender'
-                            : 'Solicitadas / En preparación',
-                        icon: Icons.assignment_ind_rounded,
-                        color: const Color(0xFFC62828),
+                        title: 'Pendientes',
+                        value: contar((s) => s.esPendiente),
+                        icon: Icons.mark_email_unread_outlined,
+                        onTap: () =>
+                            _abrirMisSolicitudes(estadoInicial: 'PENDIENTES'),
                       ),
                       _buildMetricCard(
-                        title: 'Solicitudes activas',
-                        value: '$transferenciasActivas',
-                        subtitle: 'Pedidos a Almacén',
-                        icon: Icons.move_to_inbox_rounded,
-                        color: AppColors.farmaciaColor,
+                        title: 'En preparación',
+                        value: contar((s) => s.esEnPreparacion),
+                        icon: Icons.inventory_2_outlined,
+                        onTap: () => _abrirMisSolicitudes(
+                          estadoInicial: 'EN_PREPARACION',
+                        ),
                       ),
                       _buildMetricCard(
-                        title: 'Listos para recibir',
-                        value: '$listasParaRecepcion',
-                        subtitle: 'Confirmar recepción física',
+                        title: 'Por recibir',
+                        value: contar(
+                          (s) => s.esListo && !s.confirmadoFarmacia,
+                        ),
                         icon: Icons.local_shipping_outlined,
-                        color: AppColors.warning,
+                        onTap: () =>
+                            _abrirMisSolicitudes(estadoInicial: 'LISTO'),
+                      ),
+                      _buildMetricCard(
+                        title: 'Total en curso',
+                        value: contar((s) => s.esEnCurso),
+                        icon: Icons.folder_copy_outlined,
+                        destacado: true,
+                        onTap: () =>
+                            _abrirMisSolicitudes(estadoInicial: 'EN_CURSO'),
                       ),
                     ],
                   ),
@@ -390,61 +407,67 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView> {
   Widget _buildMetricCard({
     required String title,
     required String value,
-    required String subtitle,
     required IconData icon,
-    required Color color,
+    required VoidCallback onTap,
+    bool destacado = false,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
+    const color = AppColors.almacenColor;
+    return Semantics(
+      button: true,
+      child: Material(
+        color: destacado ? color.withValues(alpha: .12) : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: color.withValues(alpha: .20)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, color: color, size: 22),
+                    ),
+                    const Spacer(),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: color,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
             ),
-            child: Icon(icon, color: color, size: 22),
           ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

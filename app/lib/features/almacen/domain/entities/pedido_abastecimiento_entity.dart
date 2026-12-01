@@ -120,6 +120,8 @@ class PedidoAbastecimientoEntity {
   bool get esCompletado => estado == 'COMPLETADO';
   bool get esCancelado => estado == 'CANCELADO';
   bool get esRechazado => estado == 'RECHAZADO';
+  bool get esEnCurso =>
+      esPendiente || esEnPreparacion || (esListo && !confirmadoFarmacia);
 
   /// Total de unidades solicitadas en la orden
   int get totalUnidadesSolicitadas =>
