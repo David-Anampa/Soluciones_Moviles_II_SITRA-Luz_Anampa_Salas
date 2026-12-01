@@ -7,6 +7,7 @@ class PedidoAbastecimientoItemModel extends PedidoAbastecimientoItemEntity {
     required super.medicamentoId,
     required super.nombreMedicamento,
     super.formaFarmaceutica,
+    super.laboratorio,
     required super.cantidadSolicitada,
     super.cantidadDespachada,
     super.loteId,
@@ -23,6 +24,7 @@ class PedidoAbastecimientoItemModel extends PedidoAbastecimientoItemEntity {
       nombreMedicamento:
           med?['nombre_comercial']?.toString() ?? 'Medicamento Solicitado',
       formaFarmaceutica: med?['presentacion']?.toString() ?? '',
+      laboratorio: med?['laboratorio']?.toString() ?? '',
       cantidadSolicitada: (map['cantidad_solicitada'] as num?)?.toInt() ?? 0,
       cantidadDespachada: (map['cantidad_despachada'] as num?)?.toInt() ?? 0,
       loteId: map['lote_id']?.toString(),

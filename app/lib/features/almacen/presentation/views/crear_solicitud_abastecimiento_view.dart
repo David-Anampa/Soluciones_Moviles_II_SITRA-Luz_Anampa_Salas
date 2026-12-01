@@ -1,3 +1,4 @@
+import 'revision_envio_farmacia_view.dart';
 import 'solicitudes_abastecimiento_view.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
@@ -40,7 +41,7 @@ class _CrearSolicitudAbastecimientoViewState
 
   final _cantidades = <String, TextEditingController>{};
   List<StockUbicacionEntity> _productos = [];
-  bool _cargando = true;
+  bool _cargando = true, _revisando = false;
   String? _error;
   String _turno = 'DIA',
       _justificacion = 'RELLENAR_STOCK',
@@ -112,7 +113,7 @@ class _CrearSolicitudAbastecimientoViewState
   }
 
   Future<void> _guardar() async {
-    if (_guardando || _cargando) return;
+    if (_guardando || _revisando || _cargando) return;
     if (_envio && _notas.text.trim().isEmpty) {
       setState(() => _error = 'Indica el motivo del envío.');
       _form.currentState!.validate();
@@ -142,6 +143,29 @@ class _CrearSolicitudAbastecimientoViewState
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
+    if (_envio) {
+      setState(() => _revisando = true);
+      bool? confirmado;
+      try {
+        confirmado = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => RevisionEnvioFarmaciaView(
+              productos: {
+                for (final e in items.entries)
+                  _productos.firstWhere((p) => p.id == e.key): e.value,
+              },
+              modalidad: _modalidad,
+              turno: _turno,
+              justificacion: _justificacion,
+              motivo: _notas.text.trim(),
+            ),
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => _revisando = false);
+      }
+      if (!mounted || confirmado != true) return;
+    }
     final vm = context.read<AlmacenViewModel>();
     final exito = await vm.crearPedidoAbastecimiento(
       areaDestino: 'ALMACEN',
@@ -183,7 +207,7 @@ class _CrearSolicitudAbastecimientoViewState
 
   @override
   Widget build(BuildContext context) {
-    final guardando = context.watch<AlmacenViewModel>().isSaving;
+    final guardando = context.watch<AlmacenViewModel>().isSaving || _revisando;
     final q = _buscar.text.trim().toLowerCase();
     final laboratorio = _laboratorio.text.trim().toLowerCase();
     final laboratorios =
@@ -226,7 +250,7 @@ class _CrearSolicitudAbastecimientoViewState
             base: kToolbarHeight,
           ),
           title: Text(
-            _envio ? 'Enviar a Farmacia' : 'Solicitar a Almacén',
+            _envio ? 'Nuevo envío a Farmacia' : 'Solicitar a Almacén',
             style: const TextStyle(fontSize: 18),
           ),
         ),
@@ -516,7 +540,7 @@ class _CrearSolicitudAbastecimientoViewState
                   guardando
                       ? 'Guardando…'
                       : _envio
-                      ? 'Despachar a Farmacia'
+                      ? 'Revisar envío'
                       : 'Enviar solicitud',
                 ),
               ),

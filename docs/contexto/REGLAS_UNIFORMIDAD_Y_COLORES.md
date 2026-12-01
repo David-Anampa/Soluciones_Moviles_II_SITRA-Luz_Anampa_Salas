@@ -2,15 +2,33 @@
 
 ## Abastecimiento y existencias — 30/11/2026
 
-Almacén: acceso Abastecer a Farmacia, listado Abastecimiento de Farmacia.
+Almacén: acceso y listado Abastecimiento de Farmacia.
 Solicitudes de Farmacia y envíos iniciados por Almacén comparten historial,
 diferenciados por origen. Tarjetas breves con código, estado, origen, persona,
 fecha/hora, turno, productos/unidades y Ver pedido. Detalle independiente con
 productos y acciones; no desplegar el detalle completo en cada tarjeta.
-Conservar filtros por estado; búsqueda automática por código/persona, origen,
-fechas y páginas de diez tarjetas. Recargar conserva filtros; Limpiar filtros
-restablece también el estado Todos. El detalle abierto desde aviso usa el mismo
-componente. Los envíos propios conducen al detalle tras registrarse.
+Dos pestañas: Solicitudes de Farmacia / Envíos de Almacén. Esto sustituye el
+selector de origen anterior. Cada pestaña conserva su búsqueda, estado, turno,
+laboratorio, justificación, fechas y página al cambiar a la otra o recargar.
+Los estados se eligen con tarjetas pequeñas en dos columnas: Total, Pendientes,
+En preparación, Por recibir, Completados y Archivados (cancelados/rechazados).
+Sus contadores respetan los demás filtros de la pestaña, sin depender del estado
+seleccionado. El laboratorio selecciona pedidos que contienen algún producto de
+ese laboratorio, conservando el pedido completo. No implica un nuevo tipo de producto.
+Fechas inclusivas según fecha de solicitud o de envío, respectivamente; permiten
+un solo extremo. Más de cuatro laboratorios usan el buscador de SelectorCatalogo.
+Páginas de diez tarjetas; Limpiar filtros restablece solo la pestaña actual.
+El detalle abierto desde aviso usa el mismo componente.
+
+Quitar Enviar a Farmacia del menú principal. Nuevo envío es un botón flotante
+dentro del listado de abastecimiento de Almacén; reservar espacio para no tapar
+tarjetas ni paginación. Farmacia conserva Nueva solicitud. Ocultar el flotante
+dentro de un detalle. El formulario existente abre Revisar envío, con resumen
+de productos, cantidades, modalidad, turno y motivo. La revisión y su modal
+no escriben datos. Solo confirmar el modal ejecuta el registro/despacho atómico
+existente. Seguir editando/revisando conserva el formulario sin mover stock.
+Después de registrar, abrir el detalle; al volver al listado mostrar Envíos de
+Almacén. No introducir otro estado ni duplicar la lógica de despacho.
 
 Tomar pedido → Preparar despacho. Almacén elige la modalidad: Farmacia recoge
 activa Marcar listo para recojo; Almacén entrega activa Confirmar despacho.

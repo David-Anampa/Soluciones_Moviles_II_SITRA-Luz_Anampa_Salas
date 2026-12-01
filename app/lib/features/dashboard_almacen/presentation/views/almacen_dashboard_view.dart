@@ -14,7 +14,6 @@ import '../../../almacen/presentation/views/ingreso_lote_view.dart';
 import '../../../almacen/presentation/views/escaner_gtin_view.dart';
 import '../../../almacen/presentation/views/registro_medicamento_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/crear_solicitud_abastecimiento_view.dart';
 import '../../../almacen/presentation/views/stock_ubicaciones_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 
@@ -58,16 +57,6 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
         builder: (_) => IngresoLoteView(catalogo: loaded.catalogo),
       ),
     );
-  }
-
-  Future<void> _abrirEnvioFarmacia() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            const CrearSolicitudAbastecimientoView(iniciadoPorAlmacen: true),
-      ),
-    );
-    if (mounted) await context.read<AlmacenViewModel>().cargarInventario();
   }
 
   void _abrirStockUbicaciones() {
@@ -292,15 +281,9 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                       ),
                       BotonModulo(
                         color: AppColors.almacenColor,
-                        nombre: 'Abastecer a Farmacia',
+                        nombre: 'Abastecimiento de Farmacia',
                         icono: Icons.inventory_2_outlined,
                         onTap: _abrirSolicitudesAbastecimiento,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Enviar a Farmacia',
-                        icono: Icons.local_shipping_outlined,
-                        onTap: _abrirEnvioFarmacia,
                       ),
                       BotonModulo(
                         color: AppColors.almacenColor,

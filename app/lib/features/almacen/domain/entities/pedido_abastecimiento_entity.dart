@@ -5,6 +5,7 @@ class PedidoAbastecimientoItemEntity {
   final String medicamentoId;
   final String nombreMedicamento;
   final String? formaFarmaceutica;
+  final String laboratorio;
   final int cantidadSolicitada;
   final int cantidadDespachada;
   final String? loteId;
@@ -19,6 +20,7 @@ class PedidoAbastecimientoItemEntity {
     required this.medicamentoId,
     required this.nombreMedicamento,
     this.formaFarmaceutica = '',
+    this.laboratorio = '',
     required this.cantidadSolicitada,
     this.cantidadDespachada = 0,
     this.loteId,

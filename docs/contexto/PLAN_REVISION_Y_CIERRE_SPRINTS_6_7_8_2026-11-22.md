@@ -907,6 +907,23 @@ y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 
+**Ampliación de abastecimiento, 30/11/2026:** dos pestañas confirmadas por el
+usuario, Solicitudes de Farmacia / Envíos de Almacén, con tarjetas de estado
+y filtros automáticos de turno, laboratorio, justificación, inicio/fin y búsqueda.
+Cada pestaña conserva filtros y página. Laboratorio lee metadatos ya existentes
+del medicamento; no se requiere migración. Sustituye el selector de origen anterior.
+Se retiró Enviar a Farmacia del menú: Nuevo envío es flotante dentro del listado.
+El formulario reutilizado abre una revisión local y un modal final antes de
+llamar al registro/despacho existente; volver conserva lo escrito. El detalle
+del envío sigue siendo el mismo registro de abastecimiento, no una ficha clínica.
+
+Siete comprobaciones dirigidas de interfaz/modelo aprobadas con datos simulados:
+filtros combinados y fechas en ambas pestañas, conservación al cambiar/recargar,
+paginación, lectura de laboratorio, detalle, modalidad y resumen/confirmación.
+Evidencia externa: `abastecimiento_pestanas_resultado.txt` en
+`C:/Users/ASUS/Documents/Codex/2026-10-25/empe/work/`. No se enviaron pedidos reales
+para probar estos cambios. Aceptación visual pendiente del usuario.
+
 **Preparación de interfaces de abastecimiento, 30/11/2026:** implementado listado
 compacto unificado de solicitudes/envíos, origen, búsqueda, fechas y páginas de diez
 tarjetas; Ver pedido abre detalle independiente. Envíos iniciados por Almacén
