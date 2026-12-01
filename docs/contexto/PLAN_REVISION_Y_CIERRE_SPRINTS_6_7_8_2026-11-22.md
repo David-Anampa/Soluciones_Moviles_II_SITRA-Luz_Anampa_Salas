@@ -72,7 +72,8 @@ No acredita aceptación de HU-003/HU-004/HU-005 ni HU-017/HU-018/HU-019.
 Guardar avance; observación obligatoria por cantidad menor o mayor; salida FEFO
 al marcar listo, recepción sin nuevo descuento y cancelación de listo con
 confirmación física/motivo. Avisos operativos de áreas/Farmacia/Almacén conectados.
-Consola aprobada; aceptación manual del flujo nuevo y Android pendiente.
+Consola y guía manual del flujo aprobadas por el usuario. Llegada y apertura de
+la notificación aprobadas; tono elegido incluido en el APK release, escucha física pendiente.
 Ver [evidencia y pasos](VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md).
 Este acuerdo sustituye el descuento al confirmar recepción descrito en la base
 histórica del plan. No altera aprobaciones anteriores ni cierra Sprint 7 completo.
@@ -155,10 +156,10 @@ Los hallazgos de código conservan su fecha base salvo actualización expresa.
 | 6 | 015 | Aprobada por usuario y consola, 30/11/2026 | Ajuste posterior: consulta GTIN automática y acceso IA único implementados |
 | 7 | 006 | Aprobada manualmente, 30/11/2026 | Ampliación posterior: comprobar calendario/rango de fechas |
 | 7 | 007 | Flujo aprobado por usuario; observación visual corregida | Comprobar color del área en detalle de Enfermería; dependencias HU-008/010 |
-| 7 | 008 | Flujo nuevo implementado; consola aprobada | Aceptación manual de preparación/listo y avisos Android |
-| 7 | 009 | Cantidades/observaciones corregidas; consola aprobada | Aceptación manual de parcial/exceso y confirmación de Listo |
-| 7 | 010 | Adaptada al descuento en Listo; consola dirigida aprobada | Revisión propia de recepción/roles/costos y aceptación manual |
-| 7 | 011 | Cancelación física y cierre recibido corregidos | Revisar distinción visible de rechazo/cancelación y aceptación propia |
+| 7 | 008 | Flujo aprobado por usuario y consola | Confirmar sonido del APK actualizado; llegada y apertura aprobadas |
+| 7 | 009 | Aprobada por usuario y consola | Justificación adaptable y botón pastel implementados y automatizados |
+| 7 | 010 | Flujo aprobado manualmente; revisión técnica complementaria aprobada | Recepción repetida, receptor inactivo y valores históricos comprobados |
+| 7 | 011 | Guía manual y reglas de cancelación aprobadas | Pendiente distinguir visualmente Rechazar de Cancelar; auditoría ya los distingue |
 | 8 | 025 | Primer avance implementado | Lotes, valores históricos, paginación y conciliación |
 | 8 | 026 | Pendiente de desarrollo | Exportación real y aceptación del formato oficial |
 | 8 | 027 | Pendiente de desarrollo | Autorización/destino Drive, subida, reintentos y duplicados |
@@ -714,8 +715,9 @@ nuevos en las tablas. No reabre las pruebas de lectura ya aprobadas.
 No hace falta repetir las pruebas masivas, de permisos o de fallo de RPC.
 Ver [evidencia y pasos restantes](VALIDACION_HU006_HU007_2026_11_30.md).
 
-**Dependencias:** corregir auditoría HU-008/009 y definir las acciones HU-010/011.
-Estas pruebas de lectura no dan por aprobado ese proceso operativo.
+**Dependencias actualizadas:** auditoría y flujo HU-008 a HU-011 implementados;
+guía manual aprobada y revisión complementaria documentada debajo. La aprobación
+de lectura HU-007 no sustituye por sí sola esas comprobaciones.
 
 ### HU-008 — Estados de preparación y despacho
 
@@ -741,7 +743,7 @@ por FEFO; el área confirma recepción sin volver a descontar.
 
 **Pruebas:**
 
-- [ ] P008-1, **usuario, Farmacia → área/Jefatura:** iniciar, ajustar, confirmar
+- [x] P008-1, **Usuario confirmó aprobación manual el 30/11/2026. Ejecuta:** Farmacia → área/Jefatura:** iniciar, ajustar, confirmar
   Listo; comprobar estado, cantidades, stock e historial. **Consola e interfaz
   automatizada aprobadas:** inicio sin descuento, salida FEFO al marcar listo,
   confirmación previa, bloqueo de edición y ausencia de Guardar avance.
@@ -782,15 +784,16 @@ antiguo preparado ≤ solicitado y la propuesta temporal de motivo opcional.
 - [x] P009-1, **agente por consola:** negativa, todo cero, parcial/exceso sin motivo
   aunque haya nota general, y exceso del stock de Farmacia rechazados. Almacén,
   lote vencido e inactivo no cubren el faltante. Flutter valida la misma regla.
-- [ ] P009-2, **usuario, Farmacia y área:** pedir 5, preparar 3 con motivo,
+- [x] P009-2, **Usuario confirmó aprobación manual el 30/11/2026. Ejecuta:** Farmacia y área:** pedir 5, preparar 3 con motivo,
   confirmar Listo, consultar historial y recibir; comparar el saldo antes de
   preparar, después de Listo y después de recibir. **Consola aprobada en casos
   equivalentes:** parcial 3/2 con otro producto a cero justificado, exceso 5/7
   justificado, costos/lotes/stock exactos y recepción sin descuento adicional.
   Interfaz automatizada: cantidad mayor, motivo, resumen previo y bloqueo posterior.
 
-**Pendiente manual:** legibilidad, teclado y uso real del flujo nuevo. No volver a
-pedir al usuario las pruebas masivas, negativas, de permisos o de concurrencia.
+**Aceptación manual:** el usuario aprobó el flujo y confirmó que las observaciones
+posteriores son de diseño/filtros. No volver a pedir la guía completa ni las pruebas
+masivas, negativas, de permisos o de concurrencia.
 
 ### HU-010 — Confirmar recepción del área
 
@@ -807,17 +810,18 @@ su identidad, fecha y conformidad, sin otro descuento ni ajustes de cantidades.
   costo promedio del caso, actor real, área ajena rechazada, saldo invariable
   al recibir y salida de preparación reconocida en Kardex.
 
-**Aceptación y revisión propia pendientes:**
+**Aceptación y revisión propia:**
 
-- [ ] P010-1, **Farmacia → Enfermería:** preparar/dejar listo, comprobar la salida
+- [x] P010-1, **Aprobación manual del usuario, 30/11/2026. Farmacia → Enfermería:** preparar/dejar listo, comprobar la salida
   FEFO; luego el área recibe y el saldo permanece igual. Comparar historial/lotes.
-- [ ] P010-2: completar su revisión de recepción duplicada y dos pedidos; la
-  competencia por stock ahora se prueba al marcar listo, ya acreditada por consola.
-- [ ] P010-3: revisión propia del receptor desactivado después de preparar. La
-  validación central se conserva; no desactivar cuentas reales para probar.
-- [ ] P010-4: comprobar modificación posterior de precios contra valores históricos.
-  Los lotes/costos de preparación se conservan; no declarar aceptado todo el margen
-  o reporte económico por la prueba de costo promedio de HU-008.
+- [x] P010-2, **agente por consola, 30/11:** recepción repetida sin nuevo descuento
+  ni evento duplicado. Dos pedidos compiten al marcar listo, acreditado por la
+  prueba previa de dos sesiones; no se repitió ese escenario con commit y avisos activos.
+- [x] P010-3, **agente por consola, 30/11:** receptor temporal desactivado después
+  de preparar rechazado; pedido permanece Listo. Reactivado puede recibir. Todo revertido.
+- [x] P010-4, **agente por consola, 30/11:** cambios posteriores de costo/precio
+  de lote y precio Kairos no alteran el ítem ni las asignaciones históricas al recibir.
+  Comprobación de persistencia; no acredita el dashboard/margen de Sprint 8.
 
 No registrar recepción, cobro o uso clínico por abrir el aviso de recojo.
 
@@ -839,14 +843,64 @@ No registrar recepción, cobro o uso clínico por abrir el aviso de recojo.
 - [ ] P011-1: revisar distinción visible entre rechazo de Farmacia y cancelación
   del solicitante. La pantalla aún usa Cancelar pedido; no declarar cerrado ese
   refinamiento por tener la clasificación en auditoría.
-- [ ] P011-2: aceptar el bloqueo del solicitante después de que Farmacia toma el
-  pedido y revisar motivo/actor desde Jefatura.
-- [ ] P011-3: aceptación manual del cierre recibido y de la cancelación física
+- [x] P011-2, **agente por consola, 30/11:** solicitante bloqueado al intentar
+  cancelar después del inicio. Cancelación propia y rechazo de Farmacia conservan
+  actor/motivo/tipo distintos; Jefatura puede consultar el pedido cancelado.
+- [x] P011-3: el usuario aprobó la comprobación manual de la guía el 30/11/2026, incluida la recepción final y cancelación física. Criterio: del cierre recibido y de la cancelación física
   previa al recojo. **Consola aprobada:** sin confirmación física falla; confirmada
   retorna cantidades exactas; reintento no duplica; recibido rechaza anulación.
 
 No se implementó devolución desde un área después de recibir. Sería una operación
 independiente, con reglas propias, fuera de la cancelación autorizada aquí.
+
+## Aceptación manual y observaciones posteriores — 30/11/2026
+
+El usuario confirma que pasaron las pruebas manuales de la guía de HU-008 a
+HU-011. La notificación llega al celular (Farmacia), originada desde Enfermería
+en el emulador, y abre el pedido correcto. El teléfono estaba con pantalla
+apagada y volumen alto, pero **no sonó**: P008-3 sigue incompleta por ese defecto.
+No cerrar ese punto por haber aprobado transporte/redirección.
+
+**Cambios aplicados y comprobaciones complementarias — 30/11/2026:**
+
+- [x] Sonido: se encontró el WAV en debug y ausente en el release anterior.
+  Se sustituyó por la opción **3, Mensaje claro**, se conserva explícitamente
+  frente a la optimización Android y se referencia desde el código nativo.
+  Nuevo APK release compilado: comprobación de su contenido confirma los bytes
+  exactos del tono elegido, aunque Android renombre el recurso dentro del APK.
+  Canal/URI existentes conservados. No requiere migración de Supabase.
+- [ ] Confirmar que se escucha en el celular tras instalar el APK actualizado.
+  La inclusión en el APK no acredita volumen/reproducción física. No repetir
+  las pruebas de llegada/apertura ya aprobadas.
+- [x] Justificación: campo multilínea crece hacia abajo según el texto,
+  manteniendo tamaño de letra y límite de 500 caracteres.
+- [x] Seguir preparando: icono, fondo pastel y borde visible del área solicitante
+  en ambas confirmaciones, conservando las cantidades sin guardarlas.
+- [x] Recepción: resumen breve con unidades totales destacadas y número de
+  productos con cantidad positiva; identidad del receptor y aclaración de que
+  no descuenta otra vez. Automatizado el caso 51 unidades / 3 productos,
+  excluyendo el producto preparado a cero.
+- [x] Filtros: comprobados los cinco selectores automáticos y tres ciclos
+  Neonatología → Limpiar filtros → Neonatología en la interfaz automatizada.
+  La RPC real usada por la aplicación también devuelve solo Neonatología y
+  restaura ambos formatos al limpiar, durante tres ciclos con datos temporales.
+  **No se reprodujo el fallo del celular ni se aplicó una corrección especulativa.**
+  Conservar esta observación si reaparece: anotar filtro visible y resultado.
+- [x] Nueve pruebas dirigidas de interfaz aprobadas (ocho del flujo/ajustes y una
+  de filtros); `flutter analyze --no-pub` sin observaciones.
+- [x] SQL remoto complementario aprobado: receptor inactivo, reintento de recepción,
+  precios/costos históricos, cancelación propia/rechazo/bloqueo posterior,
+  consulta de Jefatura y filtros. Datos temporales revertidos; conteos, stock,
+  secuencia, auditoría, avisos y operaciones existentes sin cambios.
+
+**Pendiente de alcance visible:** P011-1 conserva el refinamiento Rechazar frente
+a Cancelar en pantalla. La auditoría ya diferencia ambas acciones y fue comprobada.
+No marcar completo todo Sprint 7 mientras se mantenga ese punto y la escucha física
+del nuevo tono. No volver a asignar al usuario las comprobaciones técnicas ya aprobadas.
+
+Evidencia complementaria fuera del proyecto:
+`C:/Users/ASUS/Documents/Codex/2026-10-25/empe/work/hu010_revision_complementaria_resultado.json`
+y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 

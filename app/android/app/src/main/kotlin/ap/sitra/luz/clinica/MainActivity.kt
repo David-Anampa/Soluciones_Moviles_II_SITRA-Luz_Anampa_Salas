@@ -29,7 +29,10 @@ class MainActivity : FlutterActivity() {
             val attributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-            val ownSound = Uri.parse("android.resource://$packageName/raw/sitra_mensaje")
+            // Referencia explícita para conservar el tono en APK release.
+            // La URI por nombre se mantiene estable al actualizar la aplicación.
+            val soundName = resources.getResourceEntryName(R.raw.sitra_mensaje)
+            val ownSound = Uri.parse("android.resource://$packageName/raw/$soundName")
             // Conservar una selección explícita del usuario en Ajustes de Android.
             val sound = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && previous?.hasUserSetSound() == true)
                 previous.sound else ownSound

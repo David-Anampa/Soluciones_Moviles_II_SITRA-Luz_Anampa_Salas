@@ -2,9 +2,13 @@
 
 Fecha: **30/11/2026**. Rama: **Sprint-08**.
 
-Implementado, migrado y verificado por consola. **Pendiente de aceptación manual**
-del flujo nuevo y de la llegada/apertura real de los avisos en Android. No confundir
-esta verificación con la aprobación anterior de HU-006/HU-007.
+Implementado, migrado y verificado por consola. **El usuario aprobó las pruebas
+manuales de la guía el 30/11/2026**, incluida llegada y apertura de la notificación.
+Ajustes posteriores implementados: justificación adaptable, botón pastel y resumen
+compacto de recepción. Tono **3, Mensaje claro**, conservado en la compilación release;
+verificado dentro del APK. Falta comprobar su reproducción física en el celular.
+Los filtros pasan consola/interfaz; el fallo observado tras limpiar no se reprodujo.
+Consultar el registro de aceptación/observaciones del plan vigente.
 
 ## Acuerdo vigente del usuario
 
@@ -96,8 +100,9 @@ de habilitar los avisos**, con limpieza posterior. El script ahora bloquea repet
 contra esta base con avisos activos: usar una base aislada para esa repetición.
 
 No se enviaron pedidos ficticios por push al personal real para probar llegada.
-La recepción real de Android, sonido/vibración, navegación tras login y uso en
-emulador/celular permanecen pendientes de aceptación del usuario.
+El usuario aprobó el flujo en emulador/celular y la llegada/apertura del aviso.
+La reproducción física del tono actualizado y los escenarios Android no confirmados
+por separado (por ejemplo, apertura tras login) no se presumen comprobados.
 
 ## Archivos y despliegue
 
@@ -119,7 +124,7 @@ Pruebas externas en `C:/Users/ASUS/Documents/Codex/2026-10-25/empe/work/`:
 `*_resultado.json`, `hu008_concurrencia.py` y `hu008_011_interfaz_test.dart`.
 `hu006_007_consulta_test.dart` contiene las regresiones de lectura.
 
-## Revisión manual pendiente
+## Guía manual ejecutada por el usuario (observaciones registradas arriba)
 
 1. **Área → Farmacia:** enviar un pedido autorizado; Farmacia comprueba el aviso
    y que Abrir pedido conduce a la ficha correcta.
@@ -140,6 +145,25 @@ sirve para revisar flujo/bandeja, pero no acredita la llegada del push a una ses
 que ya se cerró. Con la app visible debe aparecer aviso interno, sin sonido extra
 del sistema. Con sesión cerrada, comprobar login → bandeja → Abrir pedido.
 
-HU-008/HU-009 quedan preparadas para esa aceptación. Los cambios necesarios de
-HU-010/HU-011 están implementados en este flujo, pero conservan su revisión propia;
-no se declara cerrado todo Sprint 7 ni se completa el Kardex/dashboard de Sprint 8.
+## Revisión complementaria terminada — 30/11/2026
+
+- Ocho pruebas de interfaz de preparación/recepción/cancelación y ajustes aprobadas;
+  una adicional de filtros aprobada. Análisis Flutter sin observaciones.
+- SQL con rollback: receptor inactivo rechazado, recepción repetida sin duplicar
+  salida/historial, valores históricos de ítem y lotes conservados tras cambiar
+  costo/precio actuales; cancelación propia, rechazo, bloqueo tras iniciar y
+  consulta de Jefatura comprobados. Sin cambios persistentes en datos existentes.
+- RPC actual de listado: tres ciclos Neonatología/limpiar aprobados. Interfaz:
+  cinco selectores automáticos y tres ciclos aprobados. No se reprodujo el defecto
+  informado; no afirmar que se corrigió por haber aprobado esos escenarios.
+- Tono 3 elegido por el usuario, recurso protegido y APK release compilado:
+  comparación binaria confirma que incluye exactamente ese WAV. Reinstalar como
+  actualización para probar audio; no hace falta borrar datos ni desinstalar.
+
+Archivos externos de evidencia: `hu010_revision_complementaria.sql`,
+`hu010_revision_complementaria_resultado.json`, `ajustes_recepcion_tono_resultado.txt`,
+`inspeccionar_tono_apk.py`, en la carpeta de pruebas indicada arriba.
+
+Pendientes: escucha física del nuevo tono y distinción visible Rechazar/Cancelar
+(la auditoría sí los diferencia). La aprobación manual no completa el Kardex ni
+el dashboard de Sprint 8.

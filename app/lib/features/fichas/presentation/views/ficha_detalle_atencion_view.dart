@@ -1,3 +1,4 @@
+import '../../../../core/widgets/menu_modulos.dart';
 import '../../domain/confirmacion_kit_ficha.dart';
 import '../widgets/resumen_confirmacion_kit.dart';
 import '../../../../core/widgets/producto_editable.dart';
@@ -317,9 +318,17 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
             'El pedido seguirá En preparación. Las cantidades y observaciones que ajustaste se guardan al marcarlo listo; si sales ahora, esos cambios se descartarán.',
           ),
           actions: [
-            TextButton(
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                backgroundColor: _temaFicha.principal.withValues(alpha: .10),
+                foregroundColor: _temaFicha.principal,
+                side: BorderSide(
+                  color: _temaFicha.principal.withValues(alpha: .35),
+                ),
+              ),
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Seguir preparando'),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Seguir preparando'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -373,9 +382,17 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
             ],
           ),
           actions: [
-            TextButton(
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                backgroundColor: _temaFicha.principal.withValues(alpha: .10),
+                foregroundColor: _temaFicha.principal,
+                side: BorderSide(
+                  color: _temaFicha.principal.withValues(alpha: .35),
+                ),
+              ),
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Seguir preparando'),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Seguir preparando'),
             ),
             FilledButton.icon(
               onPressed: () => Navigator.pop(ctx, true),
@@ -413,6 +430,11 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
         child: _DialogoRecepcionPedido(
           numero: ficha.numeroFicha,
           unidades: ficha.totalUnidadesEntregadas,
+          productos: ficha.items
+              .where((i) => i.cantidadEntregada > 0)
+              .map((i) => i.medicamentoId)
+              .toSet()
+              .length,
           receptor: _contexto!.usuarioNombre,
           color: _temaFicha.principal,
         ),
@@ -1261,6 +1283,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _obsItemCtrls[item.id],
+                        minLines: 1,
+                        maxLines: null,
+                        maxLength: 500,
+                        keyboardType: TextInputType.multiline,
                         enabled: !_procesandoAccion,
                         onChanged: (v) => _cambiarObservacionItem(item.id, v),
                         decoration: InputDecoration(
@@ -1761,12 +1787,13 @@ class _ChipEtiqueta extends StatelessWidget {
 
 class _DialogoRecepcionPedido extends StatefulWidget {
   final String numero, receptor;
-  final int unidades;
+  final int unidades, productos;
   final Color color;
   const _DialogoRecepcionPedido({
     required this.numero,
     required this.receptor,
     required this.unidades,
+    required this.productos,
     required this.color,
   });
   @override
@@ -1782,6 +1809,46 @@ class _DialogoRecepcionPedidoState extends State<_DialogoRecepcionPedido> {
     super.dispose();
   }
 
+  Widget _datoResumen(String etiqueta, int cantidad, IconData icono) =>
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: widget.color.withValues(alpha: .07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: widget.color.withValues(alpha: .18)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icono, color: widget.color, size: 18),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    etiqueta,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: widget.color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '$cantidad',
+              style: TextStyle(
+                fontSize: 24,
+                color: widget.color,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => AlertaAdaptable(
     title: const FranjaPedidos(
@@ -1791,8 +1858,27 @@ class _DialogoRecepcionPedidoState extends State<_DialogoRecepcionPedido> {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Confirma que recibiste físicamente las ${widget.unidades} unidades del pedido ${widget.numero}. Farmacia ya las descontó al marcarlo listo; esta confirmación no vuelve a descontar stock.',
+        Text('Confirma la recepción del pedido ${widget.numero}.'),
+        const SizedBox(height: 14),
+        CuadriculaPanel(
+          esResumen: true,
+          children: [
+            _datoResumen(
+              'Unidades',
+              widget.unidades,
+              Icons.inventory_2_outlined,
+            ),
+            _datoResumen(
+              'Productos',
+              widget.productos,
+              Icons.medication_outlined,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Sin otro descuento de stock.',
+          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 16),
         InputDecorator(
