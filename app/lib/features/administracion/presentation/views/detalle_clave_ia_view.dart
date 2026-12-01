@@ -433,11 +433,18 @@ class _DetalleClaveIaViewState extends State<DetalleClaveIaView> {
                 selected: {_tokens},
                 onSelectionChanged: (v) => setState(() => _tokens = v.first),
               ),
+              const SizedBox(height: 12),
+              Text(
+                _tokens
+                    ? 'Tokens informados por Google cada día. Miden el contenido procesado; no son el número de consultas.'
+                    : 'Llamadas a Google cada día: reconocimiento, comprobaciones y consulta de modelos, incluidos intentos fallidos.',
+                style: const TextStyle(fontSize: 12, height: 1.4),
+              ),
               const SizedBox(height: 20),
               _grafico(),
               const SizedBox(height: 12),
               const Text(
-                'Actividad registrada por SITRA-Luz desde esta actualización. No incluye usos externos ni historial anterior.',
+                'Las tarjetas resumen los 7 días; cada barra representa un día. La escala se ajusta por separado para cada opción. Solo incluye actividad registrada por SITRA-Luz.',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.4,
@@ -607,6 +614,12 @@ class _DetalleClaveIaViewState extends State<DetalleClaveIaView> {
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
                     children: [
+                      Text(
+                        _numero(dia[campo] as num),
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 11, color: _rojo),
+                      ),
+                      const SizedBox(height: 4),
                       Expanded(
                         child: Align(
                           alignment: Alignment.bottomCenter,

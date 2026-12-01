@@ -57,6 +57,7 @@ class _AvisosPendientesState extends State<AvisosPendientes>
   int _total = 0;
   int _revisionPush = 0;
   bool _recargaPendiente = false;
+  bool _consultado = false;
   void _alNuevoAviso() {
     final revision = NotificationService.instance.revision;
     if (!mounted || revision == _revisionPush) return;
@@ -165,7 +166,10 @@ class _AvisosPendientesState extends State<AvisosPendientes>
       if (mounted) setState(() => _error = true);
     } finally {
       if (mounted) {
-        setState(() => _cargando = false);
+        setState(() {
+          _cargando = false;
+          _consultado = true;
+        });
         if (_recargaPendiente) {
           _recargaPendiente = false;
           _cargar();
@@ -191,6 +195,39 @@ class _AvisosPendientesState extends State<AvisosPendientes>
   Widget build(BuildContext context) {
     final farmacia = widget.ambito == 'FARMACIA';
     final almacen = widget.ambito == 'ALMACEN';
+    if (farmacia && !_consultado) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CabeceraMenu(
+              titulo: 'Solicitudes pendientes',
+              icono: Icons.notifications_active_outlined,
+              color: widget.color,
+            ),
+            const SizedBox(height: 14),
+            Container(
+              constraints: const BoxConstraints(minHeight: 178),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: widget.color.withValues(alpha: .22)),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(color: widget.color),
+                  const SizedBox(height: 16),
+                  const Text('Consultando pedidos de las áreas…'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (_total == 0 && !_error && !almacen && (!farmacia || _grupos.isEmpty)) {
       return const SizedBox.shrink();
     }

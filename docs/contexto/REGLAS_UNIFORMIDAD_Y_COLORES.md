@@ -1,5 +1,34 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Enfermería: pedidos por área — 01/12/2026
+
+Sustituir el aviso aislado Pedidos listos para recoger por Pedidos de mis áreas,
+con franja celeste y cuadrícula adaptable de dos columnas. Una tarjeta por cada
+área autorizada en el contexto del servidor, con nombre, color del área e icono
+de fondo. Incluir también las áreas sin pedidos, mostrando cero real. Dentro:
+En atención (Solicitado + En preparación) y Listos para recoger, ambos pulsables
+para abrir Consultar y recibir pedidos filtrado por área y grupo/estado. Destacar
+el contador listo con fondo fuerte del área cuando sea mayor que cero. No limitar
+al usuario que creó el pedido: representar el trabajo compartido de cada área.
+No duplicar estos dos contadores ni el badge de recojo en el resumen inferior o
+banner. Conservar allí productos disponibles y fichas entregadas. Si tiene varias
+áreas, el banner indica cuántas; no presentar solo la primera como único servicio.
+Conservar datos anteriores al actualizar, avisar errores y permitir reintentar.
+EN_ATENCION es solo un filtro que agrupa dos estados existentes; la migración
+migracion_filtro_en_atencion_2026_12_01.sql conserva permisos, paginación y flujo.
+
+## Carga de áreas y lectura de consumo — 01/12/2026
+
+Farmacia muestra Solicitudes pendientes con estado de carga explícito en la
+primera consulta; no ocultar temporalmente la sección y desplazar abastecimiento
+hacia su lugar. Al refrescar conservar las tarjetas anteriores hasta recibir los
+datos nuevos. No hay una variante antigua de tarjetas por área que deba alternarse.
+En Detalle de llave, mostrar valores diarios sobre las barras y explicar que las
+tarjetas resumen siete días. Solicitudes cuenta llamadas, incluidos comprobaciones
+e intentos fallidos; tokens es contenido procesado informado por Google. La escala
+se ajusta por métrica, por lo que no comparar alturas entre ambos modos. Cuota de
+Google es informativa y enlaza a su panel; no representa saldo consultado en vivo.
+
 ## Supervisión global y responsables — 01/12/2026
 
 Jefatura conserva Supervisar pedidos: listado global de fichas de todos los

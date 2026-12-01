@@ -737,6 +737,12 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                             child: Text('Solicitado'),
                           ),
                           DropdownMenuItem(
+                            value: 'EN_ATENCION',
+                            child: Text(
+                              'En atención (solicitados y en preparación)',
+                            ),
+                          ),
+                          DropdownMenuItem(
                             value: 'EN_PREPARACION',
                             child: Text('En preparación'),
                           ),

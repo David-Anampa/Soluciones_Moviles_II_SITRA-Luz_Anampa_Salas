@@ -1,7 +1,7 @@
 import '../../../../core/services/notification_service.dart';
 import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/avisos_pendientes.dart';
+import 'resumen_pedidos_areas.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -22,13 +22,14 @@ class EnfermeriaDashboardView extends StatefulWidget {
       _EnfermeriaDashboardViewState();
 }
 
-class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
+class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
+    with WidgetsBindingObserver {
   final FichasRepository _fichasRepo = FichasRepository();
 
-  int _revisionAvisos = 0;
+  List<ResumenPedidosArea> _resumenAreas = [];
+  bool _cargandoAreas = true;
+  String? _errorAreas;
   int _itemsDisponiblesFarmacia = 0;
-  int _fichasEnProceso = 0;
-  int _fichasListasRecojo = 0;
   int _fichasEntregadas = 0;
   String? _nombreAreaReal;
 
@@ -43,12 +44,14 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
   @override
   void dispose() {
     NotificationService.instance.removeListener(_alNuevoAviso);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _revisionPush = NotificationService.instance.revision;
     NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -56,33 +59,62 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) _cargarMetricasReales();
+  }
+
   Future<void> _cargarMetricasReales() async {
     final revision = ++_revisionConsulta;
+    setState(() {
+      _cargandoAreas = true;
+      _errorAreas = null;
+    });
     try {
+      final ctx = await _fichasRepo.obtenerContexto();
       final resultados = await Future.wait([
-        _fichasRepo.obtenerContexto(),
         _fichasRepo.buscarCatalogoConStock(limite: 300),
         _fichasRepo.consultarPaginaFichas(limite: 1),
+        Future.wait([
+          for (final area in ctx.areas)
+            _fichasRepo.consultarPaginaFichas(
+              filtros: FiltrosListadoFichas(area: area.codigo),
+              limite: 1,
+            ),
+        ]),
       ]);
       if (!mounted || revision != _revisionConsulta) return;
-      final ctx = resultados[0] as dynamic;
-      final stock = resultados[1] as List;
-      final resumen = (resultados[2] as PaginaFichas).resumen;
+      final stock = resultados[0] as List;
+      final resumen = (resultados[1] as PaginaFichas).resumen;
+      final porArea = resultados[2] as List<PaginaFichas>;
 
       setState(() {
-        _revisionAvisos++;
-        if (ctx.areas.isNotEmpty) {
-          _nombreAreaReal = ctx.areas.first.nombre as String;
-        }
+        _cargandoAreas = false;
+        _nombreAreaReal = ctx.areas.length == 1
+            ? ctx.areas.first.nombre
+            : '${ctx.areas.length} áreas asignadas';
+        _resumenAreas = [
+          for (var i = 0; i < ctx.areas.length; i++)
+            (
+              area: ctx.areas[i],
+              enAtencion:
+                  (porArea[i].resumen['SOLICITADO'] ?? 0) +
+                  (porArea[i].resumen['EN_PREPARACION'] ?? 0),
+              listas: porArea[i].resumen['LISTO_PARA_RECOJO'] ?? 0,
+            ),
+        ];
         _itemsDisponiblesFarmacia = stock
             .where((m) => (m.farmaciaDisponible as int) > 0)
             .length;
-        _fichasEnProceso =
-            (resumen['SOLICITADO'] ?? 0) + (resumen['EN_PREPARACION'] ?? 0);
-        _fichasListasRecojo = resumen['LISTO_PARA_RECOJO'] ?? 0;
         _fichasEntregadas = resumen['ENTREGADO'] ?? 0;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted || revision != _revisionConsulta) return;
+      setState(() {
+        _cargandoAreas = false;
+        _errorAreas = 'No se pudieron actualizar los pedidos.';
+      });
+    }
   }
 
   Future<void> _abrirNuevaFicha() async {
@@ -206,24 +238,6 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
                                 ],
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '$_fichasListasRecojo Lista(s) para recojo',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -247,13 +261,14 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
                     ),
                   ),
 
-                  AvisosPendientes(
-                    ambito: 'ENFERMERIA',
-                    color: AppColors.enfermeriaColor,
-                    revision: _revisionAvisos,
-                    onAbrir: (grupo) => _abrirListadoFichas(
-                      estadoInicial: 'LISTO_PARA_RECOJO',
-                      areaInicial: grupo.areaCodigo,
+                  ResumenPedidosAreas(
+                    areas: _resumenAreas,
+                    cargando: _cargandoAreas,
+                    error: _errorAreas,
+                    onActualizar: _cargarMetricasReales,
+                    onAbrir: (area, estado) => _abrirListadoFichas(
+                      estadoInicial: estado,
+                      areaInicial: area,
                     ),
                   ),
 
@@ -262,7 +277,7 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
                   // Métricas en tiempo real del servicio
                   const CabeceraMenu(
                     color: AppColors.enfermeriaColor,
-                    titulo: 'Estado en Tiempo Real del Servicio',
+                    titulo: 'Resumen del servicio',
                     icono: Icons.monitor_heart_outlined,
                   ),
                   const SizedBox(height: 12),
@@ -275,26 +290,6 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView> {
                         value: '$_itemsDisponiblesFarmacia',
                         subtitle: 'Productos con stock vigente',
                         icon: Icons.medical_services_outlined,
-                        color: AppColors.enfermeriaColor,
-                      ),
-                      _buildMetricCard(
-                        title: 'En atención',
-                        value: '$_fichasEnProceso',
-                        subtitle: 'Solicitadas / En preparación',
-                        icon: Icons.sync_rounded,
-                        color: AppColors.warning,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  CuadriculaPanel(
-                    esResumen: true,
-                    children: [
-                      _buildMetricCard(
-                        title: 'Listas para recojo',
-                        value: '$_fichasListasRecojo',
-                        subtitle: 'Confirmar recepción en Farmacia',
-                        icon: Icons.fact_check_outlined,
                         color: AppColors.enfermeriaColor,
                       ),
                       _buildMetricCard(
