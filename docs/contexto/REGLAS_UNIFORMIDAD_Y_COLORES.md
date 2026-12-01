@@ -1,5 +1,32 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Notas compactas y nombre compartido — 01/12/2026
+
+Última petición: sustituir por completo las notas de fondo verde y marco naranja,
+incluida su distribución amplia en columnas. Usar aviso blanco compacto con línea
+lateral de color del área de la acción (Almacén naranja / Farmacia verde); área y
+fecha Perú con reloj en la primera línea adaptable, responsable debajo y motivo
+completo al final. Márgenes 8, relleno 10–12, separación interna 5. No truncar notas
+ni inventar responsables/fechas. Mantener la diferencia entre rechazo/cancelación
+y las notas de registro, despacho y recepción mediante sus etiquetas de acción.
+NombreProductoLaboratorio es el componente compartido del detalle de abastecimiento
+y el detalle de fichas clínicas: nombre completo, separador y laboratorio en etiqueta
+pastel del color del detalle, con ajuste natural de línea. En las fichas retirar la
+presentación y laboratorio repetidos de la línea secundaria, conservando unidad,
+precios/descuentos y todas las cantidades, controles, estados y distintivos de kit.
+Esta petición afecta solo a esa cabecera de producto, no al flujo de preparación.
+
+## Retoque del punto 1: etiquetas y notas — 01/12/2026
+
+Laboratorio se presenta como etiqueta pastel con borde suave junto al nombre
+del producto, manteniendo el separador y permitiendo salto natural si no cabe.
+Conservar su texto completo y el color del origen del detalle. Las notas mantienen
+fondo verde suave y marco naranja: Área y responsable en dos columnas adaptables,
+con iconos Material y títulos pequeños; justificación a todo el ancho para evitar
+columnas estrechas en textos largos; fecha/hora debajo. Pantallas estrechas o texto
+ampliado pasan a una columna sin cortar valores. Sustituye la nota de cuatro filas
+uniformes de texto y el laboratorio sin etiqueta del primer ajuste.
+
 ## Revisión por pasos: punto 1 — 01/12/2026
 
 Implementado, pendiente de comprobación visual del usuario: en el detalle de

@@ -1,4 +1,5 @@
 import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/widgets/nombre_producto_laboratorio.dart';
 import '../../../../core/widgets/existencias_producto.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../domain/confirmacion_kit_ficha.dart';
@@ -1083,12 +1084,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                 runSpacing: 4,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  Text(
-                                    item.nombreComercial,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
+                                  NombreProductoLaboratorio(
+                                    nombre: item.nombreComercial,
+                                    laboratorio: item.laboratorio,
+                                    color: tema.principal,
                                   ),
                                   if (item.origenKit)
                                     const _ChipEtiqueta(
@@ -1111,10 +1110,6 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               const SizedBox(height: 3),
                               Text(
                                 [
-                                  if ((item.presentacion ?? '').isNotEmpty)
-                                    item.presentacion!,
-                                  if ((item.laboratorio ?? '').isNotEmpty)
-                                    item.laboratorio!,
                                   item.unidad,
                                   if (item.precioUnitarioAplicado != null)
                                     'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'

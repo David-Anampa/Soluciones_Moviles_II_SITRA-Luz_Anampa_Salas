@@ -1,4 +1,5 @@
 import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/widgets/nombre_producto_laboratorio.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/repositories/stock_ubicaciones_repository.dart';
@@ -1097,38 +1098,88 @@ class _SolicitudesAbastecimientoViewState
     required String texto,
     required DateTime? fecha,
     String etiquetaTexto = 'Justificación',
-  }) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(top: 12),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppColors.farmaciaColor.withValues(alpha: .07),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppColors.almacenColor.withValues(alpha: .55)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _campoNota('Área', area),
-        const SizedBox(height: 8),
-        _campoNota(
-          etiquetaUsuario,
-          usuario?.trim().isNotEmpty == true
-              ? usuario!.trim()
-              : 'Usuario no disponible',
-        ),
-        const SizedBox(height: 8),
-        _campoNota(etiquetaTexto, texto.trim()),
-        const SizedBox(height: 8),
-        _campoNota(
-          'Fecha y hora',
-          fecha == null ? 'Sin fecha registrada' : _fechaHora(fecha),
-        ),
-      ],
-    ),
-  );
+  }) {
+    final color = area == 'Almacén'
+        ? AppColors.almacenColor
+        : AppColors.farmaciaColor;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: .18)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 3,
+            child: ColoredBox(color: color),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      area,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Icon(
+                              Icons.schedule_rounded,
+                              size: 13,
+                              color: _textoSecundario,
+                            ),
+                          ),
+                          TextSpan(
+                            text:
+                                ' ${fecha == null ? "Sin fecha registrada" : _fechaHora(fecha)}',
+                          ),
+                        ],
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _textoSecundario,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                _textoNota(
+                  etiquetaUsuario,
+                  usuario?.trim().isNotEmpty == true
+                      ? usuario!.trim()
+                      : 'Usuario no disponible',
+                ),
+                const SizedBox(height: 5),
+                _textoNota(etiquetaTexto, texto.trim()),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-  Widget _campoNota(String etiqueta, String valor) => Text.rich(
+  Widget _textoNota(String etiqueta, String valor) => Text.rich(
     TextSpan(
       children: [
         TextSpan(
@@ -1138,7 +1189,7 @@ class _SolicitudesAbastecimientoViewState
         TextSpan(text: valor),
       ],
     ),
-    style: const TextStyle(fontSize: 13, height: 1.45, color: _texto),
+    style: const TextStyle(fontSize: 13, height: 1.35, color: _texto),
   );
 
   Widget _cabeceraDetalle(String titulo, IconData icono) => Padding(
@@ -1169,27 +1220,10 @@ class _SolicitudesAbastecimientoViewState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: it.nombreMedicamento),
-                    TextSpan(
-                      text:
-                          ' - ${it.laboratorio.trim().isEmpty ? "Laboratorio no registrado" : it.laboratorio.trim()}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: _textoSecundario,
-                      ),
-                    ),
-                  ],
-                ),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _texto,
-                  height: 1.4,
-                ),
+              NombreProductoLaboratorio(
+                nombre: it.nombreMedicamento,
+                laboratorio: it.laboratorio,
+                color: _acento,
               ),
               const SizedBox(height: 10),
               Align(
