@@ -112,6 +112,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
   Future<void> _abrirMisSolicitudes({
     String? estadoInicial,
     String origenInicial = 'SOLICITUD_FARMACIA',
+    bool soloPorCompletarInicial = false,
   }) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -119,6 +120,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
           esModoFarmacia: true,
           estadoInicial: estadoInicial,
           origenInicial: origenInicial,
+          soloPorCompletarInicial: soloPorCompletarInicial,
         ),
       ),
     );
@@ -338,12 +340,14 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         ),
                       ),
                       _buildMetricCard(
-                        title: 'Total de pedidos',
-                        value: pedidos == null ? '—' : '${pedidos.length}',
+                        title: 'Total pendiente',
+                        value: contar((s) => s.esEnCurso),
                         icon: Icons.folder_copy_outlined,
                         destacado: true,
-                        onTap: () =>
-                            _abrirMisSolicitudes(estadoInicial: 'TODOS'),
+                        onTap: () => _abrirMisSolicitudes(
+                          soloPorCompletarInicial: true,
+                          origenInicial: origenPorRecibir,
+                        ),
                       ),
                     ],
                   ),

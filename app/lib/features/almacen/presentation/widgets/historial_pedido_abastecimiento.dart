@@ -116,70 +116,141 @@ class _HistorialPedidoState extends State<HistorialPedidoAbastecimiento> {
         ),
       if (!_cargando && _error == null && (_eventos?.isEmpty ?? true))
         const Text('Este pedido no tiene eventos de auditoría disponibles.'),
-      for (final evento in _eventos ?? <Map<String, dynamic>>[]) ...[
+      for (var i = 0; i < (_eventos?.length ?? 0); i++) ...[
+        if (i > 0) const Divider(height: 16, color: Color(0xFFE2E8F0)),
+        _evento(_eventos![i]),
+      ],
+    ],
+  );
+
+  Widget _chip(String texto, Color tinta, Color fondo) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: fondo,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      texto,
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tinta),
+    ),
+  );
+
+  Widget _evento(Map<String, dynamic> evento) {
+    final codigo = evento['evento'] as String;
+    final esReintegro = codigo.contains('DEVOLUC') || codigo.contains('CANCEL');
+    final esRechazo = codigo.contains('RECHAZ');
+    final esRecepcion =
+        !esReintegro &&
+        (codigo.contains('RECEPCION') || codigo.contains('COMPLETADO'));
+    final color = esReintegro || esRechazo
+        ? const Color(0xFFB3261E)
+        : esRecepcion
+        ? const Color(0xFF1B5E20)
+        : widget.color;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.only(top: 2),
+          padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: widget.color.withValues(alpha: .05),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: widget.color.withValues(alpha: .16)),
+            color: color.withValues(alpha: .12),
+            shape: BoxShape.circle,
           ),
+          child: Icon(
+            esReintegro
+                ? Icons.replay_circle_filled_rounded
+                : esRechazo
+                ? Icons.block_rounded
+                : esRecepcion
+                ? Icons.check_circle_rounded
+                : Icons.history_edu_rounded,
+            size: 16,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(Icons.history_rounded, color: widget.color, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _titulo(evento['evento'] as String),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: widget.color,
-                      ),
+                  Text(
+                    _titulo(codigo),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: color,
                     ),
                   ),
+                  Text(
+                    _fecha(evento['fecha']),
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  _chip(
+                    evento['usuario'] as String? ?? 'Usuario no disponible',
+                    const Color(0xFF334155),
+                    const Color(0xFFF1F5F9),
+                  ),
+                  if (evento['lote'] != null)
+                    _chip(
+                      'Lote ${evento['lote']}',
+                      const Color(0xFF1B5E20),
+                      const Color(0xFFE8F5E9),
+                    ),
+                  if (evento['cantidad'] != null)
+                    _chip(
+                      '${evento['cantidad']} und.',
+                      widget.color,
+                      widget.color.withValues(alpha: .08),
+                    ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                '${evento['usuario']} · ${_fecha(evento['fecha'])}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: Color(0xFF626675),
-                ),
-              ),
               if ((evento['descripcion'] as String? ?? '').isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 3),
                 Text(
                   evento['descripcion'] as String,
-                  style: const TextStyle(fontSize: 14, height: 1.4),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: Color(0xFF1E293B),
+                  ),
                 ),
               ],
               if ((evento['motivo'] as String? ?? '').isNotEmpty &&
                   evento['motivo'] != evento['descripcion']) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   'Motivo: ${evento['motivo']}',
-                  style: const TextStyle(fontSize: 13, height: 1.4),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: Color(0xFF1E293B),
+                  ),
                 ),
               ],
               if (evento['producto'] != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  '${evento['producto']}${evento['lote'] == null ? '' : ' · Lote ${evento['lote']}'}${evento['cantidad'] == null ? '' : ' · ${evento['cantidad']} unidades'}',
-                  style: const TextStyle(fontSize: 12, height: 1.4),
+                  evento['producto'] as String,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: Color(0xFF1E293B),
+                  ),
                 ),
               ],
             ],
           ),
         ),
       ],
-    ],
-  );
+    );
+  }
 }

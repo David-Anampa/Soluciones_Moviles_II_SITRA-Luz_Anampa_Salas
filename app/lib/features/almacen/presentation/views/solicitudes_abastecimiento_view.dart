@@ -28,6 +28,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
   final String? solicitudId;
   final String? estadoInicial;
   final String origenInicial;
+  final bool soloPorCompletarInicial;
   final StockUbicacionesRepository existenciasRepository;
 
   const SolicitudesAbastecimientoView({
@@ -37,6 +38,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
     this.solicitudId,
     this.estadoInicial,
     this.origenInicial = 'SOLICITUD_FARMACIA',
+    this.soloPorCompletarInicial = false,
     this.existenciasRepository = const StockUbicacionesRepository(),
   });
 
@@ -204,6 +206,7 @@ class _SolicitudesAbastecimientoViewState
             child: InkWell(
               onTap: () => setState(() {
                 _filtroEstado = e.$1;
+                _actual.soloPorCompletar = false;
                 _pagina = 0;
               }),
               child: Padding(
@@ -448,6 +451,12 @@ class _SolicitudesAbastecimientoViewState
         for (final filtros in _porOrigen.values) {
           filtros.estado = widget.estadoInicial!;
         }
+      }
+    }
+    if (widget.soloPorCompletarInicial) {
+      for (final filtros in _porOrigen.values) {
+        filtros.estado = 'TODOS';
+        filtros.soloPorCompletar = true;
       }
     }
     _ajustarEstadoEnvios();
@@ -749,6 +758,7 @@ class _SolicitudesAbastecimientoViewState
       if (!_incluyeOrigen(s)) {
         return false;
       }
+      if (_actual.soloPorCompletar && !s.esEnCurso) return false;
       if (_actual.turno != 'TODOS' && s.turno != _actual.turno) {
         return false;
       }
@@ -822,6 +832,27 @@ class _SolicitudesAbastecimientoViewState
             icono: Icons.inventory_2_outlined,
           ),
           const SizedBox(height: 12),
+          if (_actual.soloPorCompletar)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                children: [
+                  InputChip(
+                    avatar: Icon(
+                      Icons.pending_actions_rounded,
+                      size: 18,
+                      color: _acento,
+                    ),
+                    label: const Text('Solo pedidos por completar'),
+                    tooltip: 'Incluye pendientes, en preparación y por recibir',
+                    onDeleted: () => setState(() {
+                      _actual.soloPorCompletar = false;
+                      _pagina = 0;
+                    }),
+                  ),
+                ],
+              ),
+            ),
           _tarjetasEstados(candidatas),
           const SizedBox(height: 20),
           const FranjaPedidos(
@@ -1023,15 +1054,40 @@ class _SolicitudesAbastecimientoViewState
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                OutlinedButton.icon(
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _acento,
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: pagina == 0
                       ? null
                       : () => setState(() => _pagina = pagina - 1),
                   icon: const Icon(Icons.chevron_left_rounded),
                   label: const Text('Anterior'),
                 ),
-                Text('Página ${pagina + 1} de $paginas'),
-                OutlinedButton.icon(
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _acento.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Página ${pagina + 1} de $paginas',
+                    style: TextStyle(
+                      color: _acento,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _acento,
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: pagina + 1 >= paginas
                       ? null
                       : () => setState(() => _pagina = pagina + 1),
@@ -2599,6 +2655,7 @@ class _SolicitudesAbastecimientoViewState
 
 /// Independent query state for each origin, retained on refresh and tab changes.
 class _FiltrosAbastecimiento {
+  bool soloPorCompletar = false;
   String estado,
       busqueda = '',
       turno = 'TODOS',

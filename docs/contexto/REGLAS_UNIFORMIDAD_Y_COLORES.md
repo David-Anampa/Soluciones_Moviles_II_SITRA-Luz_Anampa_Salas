@@ -1,5 +1,41 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Puntos 2 y 3 implementados — 01/12/2026
+
+Corrección del usuario sobre punto 2: además de revisar los eventos, uniformizar
+el historial de abastecimiento con el de fichas de Farmacia. Usar icono circular,
+título y fecha, responsable en etiqueta neutra, lote/cantidad en etiquetas y
+descripción/motivo debajo, con separadores finos en lugar de tarjetas grandes.
+Conservar colores semánticos de rechazo, reintegro y recepción y el acento del
+detalle para los demás eventos. No cambia la consulta ni inventa roles históricos.
+
+Punto 3: en el inicio de Farmacia la cuarta tarjeta se llama Total pendiente y
+suma Pendientes + En preparación + Por recibir, de solicitudes de Farmacia y
+envíos directos de Almacén. Excluye completados, cancelados y rechazados; cuenta
+todos los meses. Sustituye el total histórico de ajustes anteriores. Al pulsarla,
+las dos pestañas abren con Solo pedidos por completar, indicado mediante una
+etiqueta de filtro que se puede quitar. No reintroducir la séptima tarjeta En curso.
+Seleccionar una tarjeta de estado o limpiar filtros vuelve al filtrado ordinario
+de la pestaña; no cambia estados reales ni oculta el acceso a históricos. El menú
+normal Solicitudes y recepción conserva su comportamiento previo.
+Verificado con flutter analyze; revisión funcional/visual a cargo del usuario.
+Siguientes pendientes: controles de fechas uniformes y selector mensual sincronizado
+con consulta del período en servidor. Mantener inicio global de pendientes.
+
+Punto 2 revisado por código el 01/12: el historial de abastecimiento consulta
+eventos auditados de registro, preparación, despacho, recepción, cancelación,
+rechazo, devoluciones y diferencias/conciliaciones vinculadas. Presenta usuario,
+fecha Perú, descripción, motivo y producto/lote/cantidad cuando constan. No crea
+eventos de estados que el pedido no recorrió. La petición original de este punto
+era comprobar ese comportamiento; no requiere rediseño ni cambio del flujo.
+Esta revisión no constituye una prueba funcional nueva. Próximo paso pendiente:
+punto 3, resumen del inicio limitado a trabajo por completar de todos los meses.
+
+Paginación del listado de abastecimiento: Anterior / Siguiente sólidos del color
+principal del módulo, texto e iconos blancos (verde en Farmacia); conservar estados
+deshabilitados en los extremos. Página N de X en etiqueta pastel, texto fuerte del
+mismo acento a 14 px y negrita. Ajustar filas al ancho sin cortar controles.
+
 Tarjetas de Solicitudes y recepción: código en etiqueta sólida del mismo color
 que el icono de la tarjeta, con texto blanco y sin cortar el código. La acción
 visible se llama Ver detalle e historial, conservando su destino y permisos.
