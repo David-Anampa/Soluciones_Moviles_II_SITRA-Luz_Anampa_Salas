@@ -1,3 +1,5 @@
+import '../../../../core/widgets/panel_filtros_pedidos.dart';
+import '../../../../core/widgets/paginacion_pedidos.dart';
 import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/filtros_fecha_pedidos.dart';
 import '../../../../core/widgets/nombre_producto_laboratorio.dart';
@@ -834,142 +836,149 @@ class _SolicitudesAbastecimientoViewState
             ),
           _tarjetasEstados(candidatas),
           const SizedBox(height: 20),
-          const FranjaPedidos(
-            titulo: 'Buscar pedidos',
-            icono: Icons.manage_search_rounded,
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _buscar,
-            onChanged: (v) => setState(() {
-              _actual.busqueda = v;
-              _pagina = 0;
-            }),
-            decoration: const InputDecoration(
-              labelText: 'Buscar código o usuario',
-              prefixIcon: Icon(Icons.search_rounded),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SelectorCatalogo(
-            compacto: true,
-            value: _actual.turno,
-            mostrarBorde: true,
-            decoration: const InputDecoration(
-              labelText: 'Turno',
-              prefixIcon: Icon(Icons.wb_twilight_rounded),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'TODOS', child: Text('Todos los turnos')),
-              DropdownMenuItem(value: 'DIA', child: Text('Día')),
-              DropdownMenuItem(value: 'TARDE', child: Text('Tarde')),
-              DropdownMenuItem(value: 'NOCHE', child: Text('Noche')),
-            ],
-            onChanged: (v) => setState(() {
-              _actual.turno = v ?? 'TODOS';
-              _pagina = 0;
-            }),
-          ),
-          const SizedBox(height: 10),
-          SelectorCatalogo(
-            compacto: true,
-            value: _actual.laboratorio,
-            mostrarBorde: true,
-            decoration: const InputDecoration(
-              labelText: 'Laboratorio',
-              prefixIcon: Icon(Icons.science_outlined),
-            ),
-            items: [
-              const DropdownMenuItem(
-                value: 'TODOS',
-                child: Text('Todos los laboratorios'),
+          PanelFiltrosPedidos(
+            children: [
+              const FranjaPedidos(
+                titulo: 'Buscar pedidos',
+                icono: Icons.manage_search_rounded,
               ),
-              for (final lab in labs)
-                DropdownMenuItem(value: lab.key, child: Text(lab.value)),
-            ],
-            onChanged: (v) => setState(() {
-              _actual.laboratorio = v ?? 'TODOS';
-              _pagina = 0;
-            }),
-          ),
-          const SizedBox(height: 10),
-          if (_origen == 'SOLICITUD_FARMACIA') ...[
-            SelectorCatalogo(
-              compacto: true,
-              value: _actual.justificacion,
-              mostrarBorde: true,
-              decoration: const InputDecoration(
-                labelText: 'Justificación',
-                prefixIcon: Icon(Icons.assignment_outlined),
-              ),
-              items: [
-                const DropdownMenuItem(
-                  value: 'TODAS',
-                  child: Text('Todas las justificaciones'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _buscar,
+                onChanged: (v) => setState(() {
+                  _actual.busqueda = v;
+                  _pagina = 0;
+                }),
+                decoration: const InputDecoration(
+                  labelText: 'Buscar código o usuario',
+                  prefixIcon: Icon(Icons.search_rounded),
                 ),
-                for (final j in justificaciones)
+              ),
+              const SizedBox(height: 10),
+              SelectorCatalogo(
+                compacto: true,
+                value: _actual.turno,
+                mostrarBorde: true,
+                decoration: const InputDecoration(
+                  labelText: 'Turno',
+                  prefixIcon: Icon(Icons.wb_twilight_rounded),
+                ),
+                items: const [
                   DropdownMenuItem(
-                    value: j,
-                    child: Text(switch (j) {
-                      'STOCK_CERO' => 'Stock cero',
-                      'RELLENAR_STOCK' => 'Reposición de stock',
-                      _ => j,
-                    }),
+                    value: 'TODOS',
+                    child: Text('Todos los turnos'),
                   ),
-              ],
-              onChanged: (v) => setState(() {
-                _actual.justificacion = v ?? 'TODAS';
-                _pagina = 0;
-              }),
-            ),
-            const SizedBox(height: 10),
-          ] else ...[
-            SelectorCatalogo(
-              compacto: true,
-              value: _actual.modalidad,
-              mostrarBorde: true,
-              decoration: const InputDecoration(
-                labelText: 'Modalidad',
-                prefixIcon: Icon(Icons.route_outlined),
+                  DropdownMenuItem(value: 'DIA', child: Text('Día')),
+                  DropdownMenuItem(value: 'TARDE', child: Text('Tarde')),
+                  DropdownMenuItem(value: 'NOCHE', child: Text('Noche')),
+                ],
+                onChanged: (v) => setState(() {
+                  _actual.turno = v ?? 'TODOS';
+                  _pagina = 0;
+                }),
               ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'TODAS',
-                  child: Text('Entrega y recojo'),
+              const SizedBox(height: 10),
+              SelectorCatalogo(
+                compacto: true,
+                value: _actual.laboratorio,
+                mostrarBorde: true,
+                decoration: const InputDecoration(
+                  labelText: 'Laboratorio',
+                  prefixIcon: Icon(Icons.science_outlined),
                 ),
-                DropdownMenuItem(
-                  value: 'ENTREGA',
-                  child: Text('Almacén entrega'),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'TODOS',
+                    child: Text('Todos los laboratorios'),
+                  ),
+                  for (final lab in labs)
+                    DropdownMenuItem(value: lab.key, child: Text(lab.value)),
+                ],
+                onChanged: (v) => setState(() {
+                  _actual.laboratorio = v ?? 'TODOS';
+                  _pagina = 0;
+                }),
+              ),
+              const SizedBox(height: 10),
+              if (_origen == 'SOLICITUD_FARMACIA') ...[
+                SelectorCatalogo(
+                  compacto: true,
+                  value: _actual.justificacion,
+                  mostrarBorde: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Justificación',
+                    prefixIcon: Icon(Icons.assignment_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'TODAS',
+                      child: Text('Todas las justificaciones'),
+                    ),
+                    for (final j in justificaciones)
+                      DropdownMenuItem(
+                        value: j,
+                        child: Text(switch (j) {
+                          'STOCK_CERO' => 'Stock cero',
+                          'RELLENAR_STOCK' => 'Reposición de stock',
+                          _ => j,
+                        }),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _actual.justificacion = v ?? 'TODAS';
+                    _pagina = 0;
+                  }),
                 ),
-                DropdownMenuItem(
-                  value: 'RECOJO',
-                  child: Text('Farmacia recoge'),
+                const SizedBox(height: 10),
+              ] else ...[
+                SelectorCatalogo(
+                  compacto: true,
+                  value: _actual.modalidad,
+                  mostrarBorde: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Modalidad',
+                    prefixIcon: Icon(Icons.route_outlined),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'TODAS',
+                      child: Text('Entrega y recojo'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'ENTREGA',
+                      child: Text('Almacén entrega'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'RECOJO',
+                      child: Text('Farmacia recoge'),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _actual.modalidad = v ?? 'TODAS';
+                    _pagina = 0;
+                  }),
                 ),
+                const SizedBox(height: 10),
               ],
-              onChanged: (v) => setState(() {
-                _actual.modalidad = v ?? 'TODAS';
-                _pagina = 0;
-              }),
-            ),
-            const SizedBox(height: 10),
-          ],
-          FiltrosFechaPedidos(
-            inicio: _fechaInicio,
-            fin: _fechaFin,
-            color: _acento,
-            onInicio: (fecha) => setState(() {
-              _fechaInicio = fecha;
-              _pagina = 0;
-            }),
-            onFin: (fecha) => setState(() {
-              _fechaFin = fecha;
-              _pagina = 0;
-            }),
-            onLimpiar: () => setState(() {
-              _buscar.clear();
-              _porOrigen[_origen] = _FiltrosAbastecimiento();
-              _pagina = 0;
-            }),
+              FiltrosFechaPedidos(
+                inicio: _fechaInicio,
+                fin: _fechaFin,
+                color: _acento,
+                onInicio: (fecha) => setState(() {
+                  _fechaInicio = fecha;
+                  _pagina = 0;
+                }),
+                onFin: (fecha) => setState(() {
+                  _fechaFin = fecha;
+                  _pagina = 0;
+                }),
+                onLimpiar: () => setState(() {
+                  _buscar.clear();
+                  _porOrigen[_origen] = _FiltrosAbastecimiento();
+                  _pagina = 0;
+                }),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Text(
@@ -1013,52 +1022,16 @@ class _SolicitudesAbastecimientoViewState
             ),
           if (filtradas.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _acento,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: pagina == 0
-                      ? null
-                      : () => setState(() => _pagina = pagina - 1),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  label: const Text('Anterior'),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _acento.withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Página ${pagina + 1} de $paginas',
-                    style: TextStyle(
-                      color: _acento,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _acento,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: pagina + 1 >= paginas
-                      ? null
-                      : () => setState(() => _pagina = pagina + 1),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  label: const Text('Siguiente'),
-                ),
-              ],
+            PaginacionPedidos(
+              paginaActual: pagina + 1,
+              totalPaginas: paginas,
+              color: _acento,
+              onAnterior: pagina == 0
+                  ? null
+                  : () => setState(() => _pagina = pagina - 1),
+              onSiguiente: pagina + 1 >= paginas
+                  ? null
+                  : () => setState(() => _pagina = pagina + 1),
             ),
           ],
         ],

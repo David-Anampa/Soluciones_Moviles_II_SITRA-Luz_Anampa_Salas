@@ -1,5 +1,19 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Panel de filtros y paginación en una fila — 01/12/2026
+
+PanelFiltrosPedidos contiene el encabezado Buscar pedidos, buscador, comboboxes,
+fechas y Limpiar en un box blanco con relleno 16, borde suave y radio 16. Reutilizar
+en Solicitudes y recepción / Abastecimiento y Atender pedidos de áreas. Mantener
+separación visible 10 entre campos y quitar altura extra reservada por los
+selectores de fichas (mínimo 48, dejando crecer textos largos), para igualar los
+espacios con abastecimiento. No alterar formularios de registro por este ajuste.
+PaginacionPedidos unifica ambos listados: Anterior, Página N de X y Siguiente
+siempre en una fila, con controles flexibles, botones sólidos del acento de módulo
+y contador pastel. En ancho muy reducido o texto ampliado, botones con flechas y
+ayuda accesible para mantener fila y legibilidad. No reducir la escala de texto,
+ni cambiar consultas/páginas/estados deshabilitados en los extremos.
+
 ## Corrección visual de filtros y fechas — 01/12/2026
 
 En las tres vistas del punto 4, la fecha usa etiqueta flotante gris sobre el borde,

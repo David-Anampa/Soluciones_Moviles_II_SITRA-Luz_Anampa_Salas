@@ -1,3 +1,5 @@
+import '../../../../core/widgets/panel_filtros_pedidos.dart';
+import '../../../../core/widgets/paginacion_pedidos.dart';
 import '../../../../core/utils/fecha_peru.dart';
 import '../../../../core/widgets/filtros_fecha_pedidos.dart';
 import 'dart:async';
@@ -361,27 +363,19 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 10),
-      AccionesAdaptables(
-        acciones: [
-          OutlinedButton.icon(
-            onPressed: _cargando || _desde == 0
-                ? null
-                : () => _aplicarFiltros(
-                    _filtros,
-                    desde: (_desde - _tamanoPagina).clamp(0, _desde),
-                  ),
-            icon: const Icon(Icons.chevron_left_rounded),
-            label: const Text('Anterior'),
-          ),
-          FilledButton.icon(
-            onPressed: _cargando || _desde + _fichasFiltradas.length >= _total
-                ? null
-                : () =>
-                      _aplicarFiltros(_filtros, desde: _desde + _tamanoPagina),
-            icon: const Icon(Icons.chevron_right_rounded),
-            label: const Text('Siguiente'),
-          ),
-        ],
+      PaginacionPedidos(
+        paginaActual: _desde ~/ _tamanoPagina + 1,
+        totalPaginas: (_total / _tamanoPagina).ceil(),
+        color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
+        onAnterior: _cargando || _desde == 0
+            ? null
+            : () => _aplicarFiltros(
+                _filtros,
+                desde: (_desde - _tamanoPagina).clamp(0, _desde),
+              ),
+        onSiguiente: _cargando || _desde + _fichasFiltradas.length >= _total
+            ? null
+            : () => _aplicarFiltros(_filtros, desde: _desde + _tamanoPagina),
       ),
     ],
   );
@@ -532,278 +526,257 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         ? _filtros.area
         : 'TODAS';
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const FranjaPedidos(
-            titulo: 'Buscar pedidos',
-            icono: Icons.filter_alt_outlined,
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _busquedaCtrl,
-            enabled: _contexto != null,
-            onChanged: _programarBusqueda,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (val) =>
-                _aplicarFiltros(_filtros.copyWith(busqueda: val)),
-            decoration: InputDecoration(
-              labelText: 'Buscar pedido',
-              hintText: 'N.º de ficha, paciente o profesional',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _busquedaCtrl.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Limpiar búsqueda',
-                      onPressed: () {
-                        _busquedaCtrl.clear();
-                        _aplicarFiltros(_filtros.copyWith(busqueda: ''));
-                      },
-                      icon: const Icon(Icons.clear_rounded),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, limites) {
-              final columnas = DisenoAdaptable.columnasFormulario(
-                context,
-                limites.maxWidth,
-                anchoMinimo: 220,
-              );
-              final ancho = columnas == 1
-                  ? limites.maxWidth
-                  : (limites.maxWidth - 10) / 2;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  SizedBox(
-                    width: ancho,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 64),
-                      child: SelectorCatalogo(
-                        compacto: true,
-                        key: ValueKey('filtro-area-$areaVisible'),
-                        value: areaVisible,
-                        decoration: const InputDecoration(
-                          labelText: 'Área clínica',
-                          prefixIcon: Icon(Icons.apartment_rounded),
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 'TODAS',
-                            child: Text('Todas las áreas autorizadas'),
-                          ),
-                          ...areas.map(
-                            (a) => DropdownMenuItem(
-                              value: a.codigo,
-                              child: Text(
-                                a.nombre,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: _contexto == null
-                            ? null
-                            : (val) {
-                                if (val != null) {
-                                  _aplicarFiltros(_filtros.copyWith(area: val));
-                                }
-                              },
-                      ),
-                    ),
+    return PanelFiltrosPedidos(
+      children: [
+        const FranjaPedidos(
+          titulo: 'Buscar pedidos',
+          icono: Icons.filter_alt_outlined,
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _busquedaCtrl,
+          enabled: _contexto != null,
+          onChanged: _programarBusqueda,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (val) =>
+              _aplicarFiltros(_filtros.copyWith(busqueda: val)),
+          decoration: InputDecoration(
+            labelText: 'Buscar pedido',
+            hintText: 'N.º de ficha, paciente o profesional',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: _busquedaCtrl.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Limpiar búsqueda',
+                    onPressed: () {
+                      _busquedaCtrl.clear();
+                      _aplicarFiltros(_filtros.copyWith(busqueda: ''));
+                    },
+                    icon: const Icon(Icons.clear_rounded),
                   ),
-                  SizedBox(
-                    width: ancho,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 64),
-                      child: SelectorCatalogo(
-                        compacto: true,
-                        value: _filtros.estado,
-                        key: ValueKey('filtro-estado-${_filtros.estado}'),
-                        decoration: const InputDecoration(
-                          labelText: 'Estado',
-                          prefixIcon: Icon(Icons.filter_alt_outlined),
-                          border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, limites) {
+            final columnas = DisenoAdaptable.columnasFormulario(
+              context,
+              limites.maxWidth,
+              anchoMinimo: 220,
+            );
+            final ancho = columnas == 1
+                ? limites.maxWidth
+                : (limites.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: ancho,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SelectorCatalogo(
+                      compacto: true,
+                      key: ValueKey('filtro-area-$areaVisible'),
+                      value: areaVisible,
+                      decoration: const InputDecoration(
+                        labelText: 'Área clínica',
+                        prefixIcon: Icon(Icons.apartment_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'TODAS',
+                          child: Text('Todas las áreas autorizadas'),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'TODOS',
-                            child: Text('Todos los estados'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'SOLICITADO',
-                            child: Text('Solicitado'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'EN_ATENCION',
+                        ...areas.map(
+                          (a) => DropdownMenuItem(
+                            value: a.codigo,
                             child: Text(
-                              'En atención (solicitados y en preparación)',
+                              a.nombre,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          DropdownMenuItem(
-                            value: 'EN_PREPARACION',
-                            child: Text('En preparación'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'LISTO_PARA_RECOJO',
-                            child: Text('Listo para recojo'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'ENTREGADO',
-                            child: Text('Entregado'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'CANCELADO',
-                            child: Text('Anulado'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            _aplicarFiltros(_filtros.copyWith(estado: val));
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: ancho,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 64),
-                      child: SelectorCatalogo(
-                        compacto: true,
-                        value: _filtros.tipoFicha,
-                        key: ValueKey('filtro-tipo-${_filtros.tipoFicha}'),
-                        decoration: const InputDecoration(
-                          labelText: 'Formato de ficha',
-                          prefixIcon: Icon(Icons.assignment_outlined),
-                          border: OutlineInputBorder(),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'TODOS',
-                            child: Text('General y Neonatología'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'GENERAL',
-                            child: Text('Ficha General'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'NEONATOLOGIA',
-                            child: Text('Ficha Neonatología'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            _aplicarFiltros(_filtros.copyWith(tipoFicha: val));
-                          }
-                        },
-                      ),
+                      ],
+                      onChanged: _contexto == null
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                _aplicarFiltros(_filtros.copyWith(area: val));
+                              }
+                            },
                     ),
                   ),
-                  SizedBox(
-                    width: ancho,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 64),
-                      child: SelectorCatalogo(
-                        compacto: true,
-                        value: _filtros.prioridad,
-                        decoration: const InputDecoration(
-                          labelText: 'Prioridad',
-                          prefixIcon: Icon(Icons.flag_outlined),
-                          border: OutlineInputBorder(),
+                ),
+                SizedBox(
+                  width: ancho,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SelectorCatalogo(
+                      compacto: true,
+                      value: _filtros.estado,
+                      key: ValueKey('filtro-estado-${_filtros.estado}'),
+                      decoration: const InputDecoration(
+                        labelText: 'Estado',
+                        prefixIcon: Icon(Icons.filter_alt_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'TODOS',
+                          child: Text('Todos los estados'),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'TODAS',
-                            child: Text('Todas'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'URGENTE',
-                            child: Text('Urgente'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'NORMAL',
-                            child: Text('Normal'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            _aplicarFiltros(_filtros.copyWith(prioridad: val));
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: ancho,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 64),
-                      child: SelectorCatalogo(
-                        compacto: true,
-                        value: _filtros.turno,
-                        decoration: const InputDecoration(
-                          labelText: 'Turno',
-                          prefixIcon: Icon(Icons.schedule_rounded),
-                          border: OutlineInputBorder(),
+                        DropdownMenuItem(
+                          value: 'SOLICITADO',
+                          child: Text('Solicitado'),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'TODOS',
-                            child: Text('Todos'),
+                        DropdownMenuItem(
+                          value: 'EN_ATENCION',
+                          child: Text(
+                            'En atención (solicitados y en preparación)',
                           ),
-                          DropdownMenuItem(value: 'DIA', child: Text('Día')),
-                          DropdownMenuItem(
-                            value: 'TARDE',
-                            child: Text('Tarde'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'NOCHE',
-                            child: Text('Noche'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            _aplicarFiltros(_filtros.copyWith(turno: val));
-                          }
-                        },
-                      ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'EN_PREPARACION',
+                          child: Text('En preparación'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'LISTO_PARA_RECOJO',
+                          child: Text('Listo para recojo'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'ENTREGADO',
+                          child: Text('Entregado'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'CANCELADO',
+                          child: Text('Anulado'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          _aplicarFiltros(_filtros.copyWith(estado: val));
+                        }
+                      },
                     ),
                   ),
-                ],
-              );
-            },
+                ),
+                SizedBox(
+                  width: ancho,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SelectorCatalogo(
+                      compacto: true,
+                      value: _filtros.tipoFicha,
+                      key: ValueKey('filtro-tipo-${_filtros.tipoFicha}'),
+                      decoration: const InputDecoration(
+                        labelText: 'Formato de ficha',
+                        prefixIcon: Icon(Icons.assignment_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'TODOS',
+                          child: Text('General y Neonatología'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'GENERAL',
+                          child: Text('Ficha General'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'NEONATOLOGIA',
+                          child: Text('Ficha Neonatología'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          _aplicarFiltros(_filtros.copyWith(tipoFicha: val));
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: ancho,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SelectorCatalogo(
+                      compacto: true,
+                      value: _filtros.prioridad,
+                      decoration: const InputDecoration(
+                        labelText: 'Prioridad',
+                        prefixIcon: Icon(Icons.flag_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'TODAS', child: Text('Todas')),
+                        DropdownMenuItem(
+                          value: 'URGENTE',
+                          child: Text('Urgente'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'NORMAL',
+                          child: Text('Normal'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          _aplicarFiltros(_filtros.copyWith(prioridad: val));
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: ancho,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SelectorCatalogo(
+                      compacto: true,
+                      value: _filtros.turno,
+                      decoration: const InputDecoration(
+                        labelText: 'Turno',
+                        prefixIcon: Icon(Icons.schedule_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'TODOS', child: Text('Todos')),
+                        DropdownMenuItem(value: 'DIA', child: Text('Día')),
+                        DropdownMenuItem(value: 'TARDE', child: Text('Tarde')),
+                        DropdownMenuItem(value: 'NOCHE', child: Text('Noche')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          _aplicarFiltros(_filtros.copyWith(turno: val));
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        FiltrosFechaPedidos(
+          inicio: _filtros.fechaInicio,
+          fin: _filtros.fechaFin,
+          color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
+          habilitado: _contexto != null,
+          onInicio: (fecha) => _aplicarFiltros(
+            fecha == null
+                ? _filtros.copyWith(limpiarFechaInicio: true)
+                : _filtros.copyWith(fechaInicio: fecha),
           ),
-          const SizedBox(height: 10),
-          FiltrosFechaPedidos(
-            inicio: _filtros.fechaInicio,
-            fin: _filtros.fechaFin,
-            color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
-            habilitado: _contexto != null,
-            onInicio: (fecha) => _aplicarFiltros(
-              fecha == null
-                  ? _filtros.copyWith(limpiarFechaInicio: true)
-                  : _filtros.copyWith(fechaInicio: fecha),
-            ),
-            onFin: (fecha) => _aplicarFiltros(
-              fecha == null
-                  ? _filtros.copyWith(limpiarFechaFin: true)
-                  : _filtros.copyWith(fechaFin: fecha),
-            ),
-            onLimpiar: _limpiarFiltros,
+          onFin: (fecha) => _aplicarFiltros(
+            fecha == null
+                ? _filtros.copyWith(limpiarFechaFin: true)
+                : _filtros.copyWith(fechaFin: fecha),
           ),
-        ],
-      ),
+          onLimpiar: _limpiarFiltros,
+        ),
+      ],
     );
   }
 
