@@ -130,11 +130,11 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: [
         if (showMenu)
           IconButton(
-            tooltip: 'Menú de módulos',
+            tooltip: 'Volver al menú de administración',
             onPressed: () => context.go('/admin'),
-            icon: const Icon(
+            icon: Icon(
               Icons.grid_view_rounded,
-              color: Color(0xFFC62828),
+              color: roleColor,
               size: 22,
             ),
           ),

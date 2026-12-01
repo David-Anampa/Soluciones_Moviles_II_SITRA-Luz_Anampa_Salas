@@ -1,5 +1,16 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Regreso al menú de Administración — 01/12/2026
+
+Los accesos del menú administrativo abren con push, conservando Administración
+debajo: Atrás regresa sin cerrar sesión. En las cabeceras de Farmacia, Almacén,
+Enfermería y Jefatura, el administrador conserva el icono de cuadrícula con ayuda
+Volver al menú de administración; funciona también si entró directamente al módulo
+sin una pantalla anterior. El icono toma el color del módulo abierto y no aparece
+a usuarios de otros roles. No cambiar la identidad ni los permisos al navegar.
+Las confirmaciones de cambios pendientes de los formularios siguen vigentes;
+no añadir accesos que salten esas confirmaciones desde formularios.
+
 ## Historial personal y fechas — 01/12/2026
 
 Farmacia: botón Mi historial de fichas; pestañas Registradas por mí / Atendidas

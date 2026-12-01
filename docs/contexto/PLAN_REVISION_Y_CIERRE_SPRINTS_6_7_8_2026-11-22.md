@@ -907,6 +907,16 @@ y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
 
+**Navegación administrativa, 01/12/2026:** los accesos de Administración conservan
+el menú anterior con push. Atrás vuelve al menú; las cuatro cabeceras de módulos
+mantienen la cuadrícula Volver al menú de administración, incluso en entrada
+directa sin pila. Solo se muestra a Administración, con el color del módulo.
+Cuatro pruebas de navegación aprobadas con menú y cabecera reales en rutas de
+prueba: cuatro módulos, flecha en gestión, entrada directa y ocultación a Farmacia.
+Sesión/rol conservados, sin ejecutar cierre de sesión ni operaciones de negocio.
+Análisis Flutter sin observaciones. Evidencia externa:
+`C:/Users/ASUS/Documents/Codex/2026-10-25/empe/work/admin_regreso_modulos_resultado.txt`.
+
 **Ampliación del 01/12/2026:** Farmacia cuenta con Mi historial de fichas,
 solo consulta, pestañas personales Registradas por mí / Atendidas por mí y filtros
 del listado existente. Alcance por actor validado en servidor; incluye participación

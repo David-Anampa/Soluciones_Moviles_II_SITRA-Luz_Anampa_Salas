@@ -57,7 +57,8 @@ class AdminDashboardView extends StatelessWidget {
               color: _red,
               nombre: module.name,
               icono: module.icon,
-              onTap: () => context.go(module.route),
+              // Conservar el menú para volver con Atrás sin cerrar la sesión.
+              onTap: () => context.push(module.route),
             ),
         ],
       ),
