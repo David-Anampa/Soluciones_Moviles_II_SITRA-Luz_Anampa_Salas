@@ -1107,23 +1107,28 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                [
-                                  item.unidad,
-                                  if (item.precioUnitarioAplicado != null)
-                                    'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'
-                                  else if (item.precioKairosAplicado != null)
-                                    'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
-                                  if ((item.porcentajeDescuentoAplicado ?? 0) >
-                                      0)
-                                    'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
-                                ].join(' · '),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
+                              if (item.precioUnitarioAplicado != null ||
+                                  item.precioKairosAplicado != null ||
+                                  (item.porcentajeDescuentoAplicado ?? 0) >
+                                      0) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  [
+                                    if (item.precioUnitarioAplicado != null)
+                                      'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'
+                                    else if (item.precioKairosAplicado != null)
+                                      'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
+                                    if ((item.porcentajeDescuentoAplicado ??
+                                            0) >
+                                        0)
+                                      'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

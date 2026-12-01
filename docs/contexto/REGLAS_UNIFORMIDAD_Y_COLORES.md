@@ -1,5 +1,21 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+Tarjetas de Solicitudes y recepción: código en etiqueta sólida del mismo color
+que el icono de la tarjeta, con texto blanco y sin cortar el código. La acción
+visible se llama Ver detalle e historial, conservando su destino y permisos.
+Aplicar en el listado compartido de abastecimiento con el acento del módulo.
+
+Etiqueta de laboratorio: sustituir el pastel con borde suave por fondo sólido
+del color principal del detalle y texto blanco, manteniendo tamaño 12 y ajuste
+de nombres largos. Aplicar mediante NombreProductoLaboratorio en ambos detalles;
+no fijar verde si el área/origen que determina la vista usa otro color.
+
+Aclaración visual posterior: quitar también la unidad suelta (ej. frascos) debajo
+del nombre/laboratorio en el detalle de fichas. Ese dato no era presentación,
+pero repetía visualmente su contenido. Mantener precios/descuentos cuando consten
+y omitir por completo la fila secundaria si no hay datos de precio que mostrar.
+No cambiar unidad almacenada ni cantidades.
+
 ## Notas compactas y nombre compartido — 01/12/2026
 
 Última petición: sustituir por completo las notas de fondo verde y marco naranja,

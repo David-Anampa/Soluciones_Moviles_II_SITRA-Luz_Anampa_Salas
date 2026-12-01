@@ -25,18 +25,17 @@ class NombreProductoLaboratorio extends StatelessWidget {
               constraints: BoxConstraints(maxWidth: limites.maxWidth),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: .08),
+                color: color,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: color.withValues(alpha: .18)),
               ),
               child: Text(
                 laboratorio?.trim().isNotEmpty == true
                     ? laboratorio!.trim()
                     : 'Laboratorio no registrado',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: color,
+                  color: Colors.white,
                 ),
               ),
             ),

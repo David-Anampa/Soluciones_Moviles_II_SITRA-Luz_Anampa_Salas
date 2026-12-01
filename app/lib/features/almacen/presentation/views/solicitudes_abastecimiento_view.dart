@@ -342,11 +342,25 @@ class _SolicitudesAbastecimientoViewState
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  item.codigo,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _acento,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      item.codigo,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -402,7 +416,7 @@ class _SolicitudesAbastecimientoViewState
           FilledButton.icon(
             onPressed: () => _verPedido(item),
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Ver pedido'),
+            label: const Text('Ver detalle e historial'),
           ),
         ],
       ),
