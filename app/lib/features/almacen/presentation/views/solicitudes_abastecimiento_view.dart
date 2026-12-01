@@ -25,6 +25,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
   final bool soloLectura;
   final String? solicitudId;
   final String? estadoInicial;
+  final String origenInicial;
   final StockUbicacionesRepository existenciasRepository;
 
   const SolicitudesAbastecimientoView({
@@ -33,6 +34,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
     this.soloLectura = false,
     this.solicitudId,
     this.estadoInicial,
+    this.origenInicial = 'SOLICITUD_FARMACIA',
     this.existenciasRepository = const StockUbicacionesRepository(),
   });
 
@@ -94,9 +96,12 @@ class _SolicitudesAbastecimientoViewState
   final _buscar = TextEditingController();
   String _origen = 'SOLICITUD_FARMACIA';
   final _porOrigen = <String, _FiltrosAbastecimiento>{
+    'TODOS': _FiltrosAbastecimiento(),
     'SOLICITUD_FARMACIA': _FiltrosAbastecimiento(estado: 'PENDIENTES'),
     'TRASLADO_ALMACEN': _FiltrosAbastecimiento(),
   };
+  bool _incluyeOrigen(PedidoAbastecimientoEntity p) =>
+      _origen == 'TODOS' || p.iniciativa == _origen;
   _FiltrosAbastecimiento get _actual => _porOrigen[_origen]!;
   DateTime? get _fechaInicio => _actual.inicio;
   set _fechaInicio(DateTime? v) => _actual.inicio = v;
@@ -111,8 +116,17 @@ class _SolicitudesAbastecimientoViewState
     setState(() {
       _actual.busqueda = _buscar.text;
       _origen = origen;
+      _ajustarEstadoEnvios();
       _buscar.text = _actual.busqueda;
     });
+  }
+
+  void _ajustarEstadoEnvios() {
+    if (_origen == 'TRASLADO_ALMACEN' &&
+        !const {'TODOS', 'LISTO', 'COMPLETADOS'}.contains(_actual.estado)) {
+      _actual.estado = 'TODOS';
+      _actual.pagina = 0;
+    }
   }
 
   bool _coincideEstado(PedidoAbastecimientoEntity s, String filtro) =>
@@ -130,6 +144,8 @@ class _SolicitudesAbastecimientoViewState
     anchoMinimo: 145,
     acciones: [
       for (final o in [
+        if (widget.esModoFarmacia)
+          ('TODOS', 'Todos', Icons.folder_copy_outlined),
         (
           'SOLICITUD_FARMACIA',
           'Solicitudes de Farmacia',
@@ -163,12 +179,15 @@ class _SolicitudesAbastecimientoViewState
     children: [
       for (final e in [
         ('TODOS', 'Total', Icons.folder_copy_outlined),
-        ('EN_CURSO', 'En curso', Icons.pending_actions_rounded),
-        ('PENDIENTES', 'Pendientes', Icons.mark_email_unread_outlined),
-        ('EN_PREPARACION', 'En preparación', Icons.inventory_2_outlined),
+        if (_origen != 'TRASLADO_ALMACEN') ...[
+          ('EN_CURSO', 'En curso', Icons.pending_actions_rounded),
+          ('PENDIENTES', 'Pendientes', Icons.mark_email_unread_outlined),
+          ('EN_PREPARACION', 'En preparación', Icons.inventory_2_outlined),
+        ],
         ('LISTO', 'Por recibir', Icons.local_shipping_outlined),
         ('COMPLETADOS', 'Completados', Icons.verified_outlined),
-        ('ARCHIVADOS', 'Archivados', Icons.archive_outlined),
+        if (_origen != 'TRASLADO_ALMACEN')
+          ('ARCHIVADOS', 'Archivados', Icons.archive_outlined),
       ])
         Semantics(
           button: true,
@@ -397,6 +416,10 @@ class _SolicitudesAbastecimientoViewState
   @override
   void initState() {
     super.initState();
+    if (_porOrigen.containsKey(widget.origenInicial) &&
+        (widget.origenInicial != 'TODOS' || widget.esModoFarmacia)) {
+      _origen = widget.origenInicial;
+    }
     if (widget.soloLectura) _porOrigen['SOLICITUD_FARMACIA']!.estado = 'TODOS';
     if (const {
       'TODOS',
@@ -407,8 +430,9 @@ class _SolicitudesAbastecimientoViewState
       'COMPLETADOS',
       'ARCHIVADOS',
     }.contains(widget.estadoInicial)) {
-      _porOrigen['SOLICITUD_FARMACIA']!.estado = widget.estadoInicial!;
+      _actual.estado = widget.estadoInicial!;
     }
+    _ajustarEstadoEnvios();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _actualizar();
     });
@@ -705,14 +729,20 @@ class _SolicitudesAbastecimientoViewState
     }
 
     final candidatas = solicitudes.where((s) {
-      if (s.iniciativa != _origen) {
+      if (!_incluyeOrigen(s)) {
         return false;
       }
       if (_actual.turno != 'TODOS' && s.turno != _actual.turno) {
         return false;
       }
-      if (_actual.justificacion != 'TODAS' &&
+      if (_origen == 'SOLICITUD_FARMACIA' &&
+          _actual.justificacion != 'TODAS' &&
           s.justificacion != _actual.justificacion) {
+        return false;
+      }
+      if (_origen != 'SOLICITUD_FARMACIA' &&
+          _actual.modalidad != 'TODAS' &&
+          s.modalidadEntrega != _actual.modalidad) {
         return false;
       }
       if (_actual.laboratorio != 'TODOS' &&
@@ -737,7 +767,7 @@ class _SolicitudesAbastecimientoViewState
         .where((s) => _coincideEstado(s, _filtroEstado))
         .toList();
     final laboratorios = <String, String>{};
-    for (final pedido in solicitudes.where((s) => s.iniciativa == _origen)) {
+    for (final pedido in solicitudes.where(_incluyeOrigen)) {
       for (final i in pedido.items) {
         final nombre = i.laboratorio.trim();
         if (nombre.isNotEmpty) {
@@ -751,10 +781,7 @@ class _SolicitudesAbastecimientoViewState
     final labs = laboratorios.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
     final justificaciones =
-        solicitudes
-            .where((s) => s.iniciativa == _origen)
-            .map((s) => s.justificacion)
-            .toSet()
+        solicitudes.where(_incluyeOrigen).map((s) => s.justificacion).toSet()
           ..addAll(['STOCK_CERO', 'RELLENAR_STOCK']);
     if (_actual.justificacion != 'TODAS') {
       justificaciones.add(_actual.justificacion);
@@ -838,34 +865,64 @@ class _SolicitudesAbastecimientoViewState
             }),
           ),
           const SizedBox(height: 12),
-          SelectorCatalogo(
-            value: _actual.justificacion,
-            mostrarBorde: true,
-            decoration: const InputDecoration(
-              labelText: 'Justificación',
-              prefixIcon: Icon(Icons.assignment_outlined),
-            ),
-            items: [
-              const DropdownMenuItem(
-                value: 'TODAS',
-                child: Text('Todas las justificaciones'),
+          if (_origen == 'SOLICITUD_FARMACIA') ...[
+            SelectorCatalogo(
+              value: _actual.justificacion,
+              mostrarBorde: true,
+              decoration: const InputDecoration(
+                labelText: 'Justificación',
+                prefixIcon: Icon(Icons.assignment_outlined),
               ),
-              for (final j in justificaciones)
-                DropdownMenuItem(
-                  value: j,
-                  child: Text(switch (j) {
-                    'STOCK_CERO' => 'Stock cero',
-                    'RELLENAR_STOCK' => 'Reposición de stock',
-                    _ => j,
-                  }),
+              items: [
+                const DropdownMenuItem(
+                  value: 'TODAS',
+                  child: Text('Todas las justificaciones'),
                 ),
-            ],
-            onChanged: (v) => setState(() {
-              _actual.justificacion = v ?? 'TODAS';
-              _pagina = 0;
-            }),
-          ),
-          const SizedBox(height: 12),
+                for (final j in justificaciones)
+                  DropdownMenuItem(
+                    value: j,
+                    child: Text(switch (j) {
+                      'STOCK_CERO' => 'Stock cero',
+                      'RELLENAR_STOCK' => 'Reposición de stock',
+                      _ => j,
+                    }),
+                  ),
+              ],
+              onChanged: (v) => setState(() {
+                _actual.justificacion = v ?? 'TODAS';
+                _pagina = 0;
+              }),
+            ),
+            const SizedBox(height: 12),
+          ] else ...[
+            SelectorCatalogo(
+              value: _actual.modalidad,
+              mostrarBorde: true,
+              decoration: const InputDecoration(
+                labelText: 'Modalidad',
+                prefixIcon: Icon(Icons.route_outlined),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'TODAS',
+                  child: Text('Entrega y recojo'),
+                ),
+                DropdownMenuItem(
+                  value: 'ENTREGA',
+                  child: Text('Almacén entrega'),
+                ),
+                DropdownMenuItem(
+                  value: 'RECOJO',
+                  child: Text('Farmacia recoge'),
+                ),
+              ],
+              onChanged: (v) => setState(() {
+                _actual.modalidad = v ?? 'TODAS';
+                _pagina = 0;
+              }),
+            ),
+            const SizedBox(height: 12),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -2442,7 +2499,8 @@ class _FiltrosAbastecimiento {
       busqueda = '',
       turno = 'TODOS',
       laboratorio = 'TODOS',
-      justificacion = 'TODAS';
+      justificacion = 'TODAS',
+      modalidad = 'TODAS';
   DateTime? inicio, fin;
   int pagina = 0;
   _FiltrosAbastecimiento({this.estado = 'TODOS'});

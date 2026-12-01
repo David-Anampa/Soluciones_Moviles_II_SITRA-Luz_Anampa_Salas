@@ -109,12 +109,16 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     );
   }
 
-  Future<void> _abrirMisSolicitudes({String? estadoInicial}) async {
+  Future<void> _abrirMisSolicitudes({
+    String? estadoInicial,
+    String origenInicial = 'SOLICITUD_FARMACIA',
+  }) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SolicitudesAbastecimientoView(
           esModoFarmacia: true,
           estadoInicial: estadoInicial,
+          origenInicial: origenInicial,
         ),
       ),
     );
@@ -127,10 +131,15 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     final almacenVM = context.watch<AlmacenViewModel>();
     final state = almacenVM.state;
 
-    // Las áreas se resumen arriba; aquí solo solicitudes de Farmacia a Almacén.
+    // Abastecimiento: solicitudes de Farmacia y envíos iniciados por Almacén.
     final pedidos = state is AlmacenLoaded
         ? state.solicitudes
-              .where((s) => s.iniciativa == 'SOLICITUD_FARMACIA')
+              .where(
+                (s) => const {
+                  'SOLICITUD_FARMACIA',
+                  'TRASLADO_ALMACEN',
+                }.contains(s.iniciativa),
+              )
               .toList()
         : null;
     String contar(bool Function(PedidoAbastecimientoEntity) coincide) =>
@@ -278,7 +287,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                   // Métricas de atención
                   const CabeceraMenu(
                     color: AppColors.almacenColor,
-                    titulo: 'Pedidos a Almacén',
+                    titulo: 'Pedidos con Almacén',
                     icono: Icons.inventory_2_outlined,
                   ),
                   const SizedBox(height: 12),
@@ -290,8 +299,10 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         title: 'Pendientes',
                         value: contar((s) => s.esPendiente),
                         icon: Icons.mark_email_unread_outlined,
-                        onTap: () =>
-                            _abrirMisSolicitudes(estadoInicial: 'PENDIENTES'),
+                        onTap: () => _abrirMisSolicitudes(
+                          estadoInicial: 'PENDIENTES',
+                          origenInicial: 'TODOS',
+                        ),
                       ),
                       _buildMetricCard(
                         title: 'En preparación',
@@ -299,6 +310,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                         icon: Icons.inventory_2_outlined,
                         onTap: () => _abrirMisSolicitudes(
                           estadoInicial: 'EN_PREPARACION',
+                          origenInicial: 'TODOS',
                         ),
                       ),
                       _buildMetricCard(
@@ -307,16 +319,20 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                           (s) => s.esListo && !s.confirmadoFarmacia,
                         ),
                         icon: Icons.local_shipping_outlined,
-                        onTap: () =>
-                            _abrirMisSolicitudes(estadoInicial: 'LISTO'),
+                        onTap: () => _abrirMisSolicitudes(
+                          estadoInicial: 'LISTO',
+                          origenInicial: 'TODOS',
+                        ),
                       ),
                       _buildMetricCard(
                         title: 'Total en curso',
                         value: contar((s) => s.esEnCurso),
                         icon: Icons.folder_copy_outlined,
                         destacado: true,
-                        onTap: () =>
-                            _abrirMisSolicitudes(estadoInicial: 'EN_CURSO'),
+                        onTap: () => _abrirMisSolicitudes(
+                          estadoInicial: 'EN_CURSO',
+                          origenInicial: 'TODOS',
+                        ),
                       ),
                     ],
                   ),
@@ -412,10 +428,11 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     bool destacado = false,
   }) {
     const color = AppColors.almacenColor;
+    final tinta = destacado ? Colors.white : color;
     return Semantics(
       button: true,
       child: Material(
-        color: destacado ? color.withValues(alpha: .12) : AppColors.surface,
+        color: destacado ? color : AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: color.withValues(alpha: .20)),
@@ -423,49 +440,69 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .10),
-                        borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            children: [
+              if (destacado)
+                Positioned(
+                  right: -14,
+                  top: -6,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Icon(
+                        icon,
+                        size: 108,
+                        color: Colors.white.withValues(alpha: .14),
                       ),
-                      child: Icon(icon, color: color, size: 22),
                     ),
-                    const Spacer(),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: color,
-                      size: 20,
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: tinta.withValues(
+                              alpha: destacado ? .18 : .10,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(icon, color: tinta, size: 22),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: tinta,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: tinta,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: destacado ? Colors.white : AppColors.textPrimary,
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

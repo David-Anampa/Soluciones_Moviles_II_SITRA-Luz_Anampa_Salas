@@ -1,5 +1,22 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Corrección del resumen de abastecimiento — 01/12/2026
+
+Sustituye la restricción a solicitudes y el total pastel de la sección anterior:
+Pedidos con Almacén en Farmacia cuenta SOLICITUD_FARMACIA y TRASLADO_ALMACEN.
+Total en curso conserva la suma Pendientes + En preparación + Por recibir de
+ambas iniciativas. Su tarjeta usa naranja sólido, letras/iconos blancos y marca
+de fondo blanca tenue, como la inversión de Total de áreas. No cambiar fuentes.
+Cada acceso abre Solicitudes y recepción, pestaña Todos, con el estado elegido.
+Todos se añade solo en Farmacia; conserva las dos pestañas por origen y filtros
+independientes en cada una. No cambiar roles ni permisos por este acceso combinado.
+En Envíos de Almacén, los únicos estados son Total, Por recibir y Completados:
+el envío directo ya se crea despachado. Quitar Pendientes, En preparación, En curso
+y Archivados de esa pestaña. Quitar filtro Justificación y usar Modalidad Entrega /
+Recojo; conservar turno (sí se registra), laboratorio, código/usuario y fechas de
+envío. Ignorar filtros ocultos y normalizar estados incompatibles para no ocultar
+envíos inadvertidamente. Las solicitudes mantienen sus filtros y estados anteriores.
+
 ## Farmacia: accesos a sus pedidos a Almacén — 01/12/2026
 
 Retirar el aviso Recepción de Almacén / Revisar recepción debajo de las tarjetas
