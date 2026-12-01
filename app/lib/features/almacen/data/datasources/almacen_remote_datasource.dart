@@ -294,14 +294,20 @@ class AlmacenRemoteDataSource {
   /// HU-030: Obtiene la lista de solicitudes de abastecimiento enviadas por Farmacia.
   Future<List<PedidoAbastecimientoModel>> getSolicitudesAbastecimiento() async {
     try {
-      final response = await _supabase
-          .from('pedidos_abastecimiento')
-          .select(
-            '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
-          )
-          .order('fecha_solicitud', ascending: false);
+      final data = <dynamic>[];
+      for (var desde = 0; ; desde += 200) {
+        final response = await _supabase
+            .from('pedidos_abastecimiento')
+            .select(
+              '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
+            )
+            .order('fecha_solicitud', ascending: false)
+            .order('id')
+            .range(desde, desde + 199);
+        data.addAll(response);
+        if (response.length < 200) break;
+      }
 
-      final List<dynamic> data = response as List<dynamic>;
       return data
           .map(
             (item) =>

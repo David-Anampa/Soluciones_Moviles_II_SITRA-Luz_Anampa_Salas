@@ -292,7 +292,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                       ),
                       BotonModulo(
                         color: AppColors.almacenColor,
-                        nombre: 'Atender solicitudes de Farmacia',
+                        nombre: 'Abastecer a Farmacia',
                         icono: Icons.inventory_2_outlined,
                         onTap: _abrirSolicitudesAbastecimiento,
                       ),

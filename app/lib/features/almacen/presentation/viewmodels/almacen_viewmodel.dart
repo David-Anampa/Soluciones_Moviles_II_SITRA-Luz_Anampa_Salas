@@ -16,12 +16,14 @@ class AlmacenViewModel extends ChangeNotifier {
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
+  String? ultimoPedidoCreadoId;
   int _loadRevision = 0;
   int _sesionRevision = 0;
   String? _solicitudPendienteId, _solicitudPendienteDatos;
 
   /// HU-002: Invalida datos y respuestas pendientes del usuario anterior.
   void limpiarSesion() {
+    ultimoPedidoCreadoId = null;
     _sesionRevision++;
     _loadRevision++;
     _state = const AlmacenInitial();
@@ -301,7 +303,7 @@ class AlmacenViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _repository.crearPedidoAbastecimiento(
+      final creado = await _repository.crearPedidoAbastecimiento(
         areaDestino: areaDestino,
         turno: turno,
         justificacion: justificacion,
@@ -312,6 +314,8 @@ class AlmacenViewModel extends ChangeNotifier {
         modalidadEntrega: modalidadEntrega,
       );
       if (sesionRevision != _sesionRevision) return false;
+
+      ultimoPedidoCreadoId = creado.id;
 
       // Solo limpiar el intento completado, sin afectar una sesión nueva.
       if (_solicitudPendienteId == intentoId) {

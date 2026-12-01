@@ -876,6 +876,9 @@ No cerrar ese punto por haber aprobado transporte/redirección.
   manteniendo tamaño de letra y límite de 500 caracteres.
 - [x] Seguir preparando: icono, fondo pastel y borde visible del área solicitante
   en ambas confirmaciones, conservando las cantidades sin guardarlas.
+- [x] Corrección visual posterior: ocultar Ahora / Al marcar listo cuando el
+  pedido ya está Listo, Recibido o Cancelado. La proyección solo aparece mientras
+  se permite editar la preparación; se conservan las existencias y lotes reales.
 - [x] Recepción: resumen breve con unidades totales destacadas y número de
   productos con cantidad positiva; identidad del receptor y aclaración de que
   no descuenta otra vez. Automatizado el caso 51 unidades / 3 productos,
@@ -903,6 +906,38 @@ Evidencia complementaria fuera del proyecto:
 y `ajustes_recepcion_tono_resultado.txt` en la misma carpeta.
 
 ## 6. Sprint 8 — desarrollo y aceptación
+
+**Preparación de interfaces de abastecimiento, 30/11/2026:** implementado listado
+compacto unificado de solicitudes/envíos, origen, búsqueda, fechas y páginas de diez
+tarjetas; Ver pedido abre detalle independiente. Envíos iniciados por Almacén
+abren su detalle al registrarse. Modalidad decidida por Almacén con acción final
+Entrega/Recojo; rechazo conserva motivo y permisos/auditoría existentes. Contador
+de cantidades compartido con Farmacia y panel compacto de existencias por ubicación.
+La consulta de existencias de Farmacia usa su RPC por ubicación, no el inventario
+del ViewModel de Almacén, que solo contiene esa ubicación. Proyección clínica
+oculta después de marcar listo. Sin nuevas migraciones ni cambios de reglas de stock.
+
+La consulta de solicitudes recorre páginas del servidor para evitar truncamiento;
+la búsqueda y paginación visual operan sobre esa colección cargada. No equivale a
+un listado que consulte solo resúmenes y descargue cada detalle bajo demanda;
+esa optimización puede abordarse si el historial crece. No declarar por estos
+ajustes terminado HU-025 ni el dashboard. Ver acuerdos en REGLAS_UNIFORMIDAD_Y_COLORES.md.
+
+Verificación de estos cambios: `flutter analyze --no-pub` sin observaciones y
+12 pruebas dirigidas de interfaz aprobadas con datos simulados (cuatro de
+abastecimiento y ocho regresiones de preparación/recepción). Pruebas fuera del
+proyecto: `abastecimiento_resumen_test.dart` y `abastecimiento_uniformidad_resultado.txt`
+en `C:/Users/ASUS/Documents/Codex/2026-10-25/empe/work/`. No se registraron pedidos
+ni movimientos reales para probar el diseño. Aceptación visual del usuario pendiente.
+
+**Acuerdo de recarga, 30/11/2026:** conservar el botón y consultar al volver a
+abrir la vista, sin actualización continua mientras se usa. Recargar conserva
+búsqueda, filtros y fechas; Limpiar filtros es independiente. Los formularios
+conservan lo escrito y sus confirmaciones de cambios pendientes. Gestionar
+inventario consulta al abrir aunque exista una carga anterior; Kardex conserva
+el lote seleccionado aun si deja de aparecer entre los movimientos consultados.
+Esto no completa la actualización conjunta de resumen/historial de HU-025 ni
+aprueba la reorganización de las vistas de Almacén, que se debatirá después.
 
 ### HU-025 — Kardex por producto
 

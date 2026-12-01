@@ -31,7 +31,8 @@ class _GestionInventarioAlmacenViewState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final vm = context.read<AlmacenViewModel>();
-      if (vm.state is AlmacenInitial) vm.cargarInventario();
+      // Al volver a abrir la vista consultar datos actuales, sin reiniciar filtros.
+      if (vm.state is! AlmacenLoading) vm.cargarInventario();
     });
   }
 

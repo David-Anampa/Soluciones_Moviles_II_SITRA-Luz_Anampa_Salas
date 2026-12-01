@@ -1,5 +1,44 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Abastecimiento y existencias — 30/11/2026
+
+Almacén: acceso Abastecer a Farmacia, listado Abastecimiento de Farmacia.
+Solicitudes de Farmacia y envíos iniciados por Almacén comparten historial,
+diferenciados por origen. Tarjetas breves con código, estado, origen, persona,
+fecha/hora, turno, productos/unidades y Ver pedido. Detalle independiente con
+productos y acciones; no desplegar el detalle completo en cada tarjeta.
+Conservar filtros por estado; búsqueda automática por código/persona, origen,
+fechas y páginas de diez tarjetas. Recargar conserva filtros; Limpiar filtros
+restablece también el estado Todos. El detalle abierto desde aviso usa el mismo
+componente. Los envíos propios conducen al detalle tras registrarse.
+
+Tomar pedido → Preparar despacho. Almacén elige la modalidad: Farmacia recoge
+activa Marcar listo para recojo; Almacén entrega activa Confirmar despacho.
+Después Farmacia confirma la recepción física. Rechazar solicitud permanece con
+motivo obligatorio y auditoría; conservar los permisos existentes de Almacén y
+Administración. No introducir estados ni cambiar el momento del movimiento de stock.
+
+Reutilizar ExistenciasProducto: rectángulo pastel de dos filas, dividido entre
+Farmacia y Almacén; icono/título arriba y cantidad debajo. Proyección solo en la
+ubicación que entrega mientras se prepara; no aumentar Farmacia antes de recibir.
+Solicitado permanece como etiqueta; el contador editable usa CantidadProducto,
+como las fichas. Preparado/Despachado se muestra como etiqueta tras confirmar.
+En el pedido clínico usar el color del área solicitante; en abastecimiento naranja
+de Almacén o verde de Farmacia según módulo. Cero es un saldo real, nunca una
+sustitución de un error de consulta. No volver a introducir botones rojos/azules
+fijos en acciones operativas. Conservar colores semánticos necesarios para errores.
+
+## Recarga de consultas — acuerdo del 30/11/2026
+
+Conservar el botón de recarga y consultar datos actuales al volver a abrir una
+vista de consulta. No añadir recargas continuas mientras el usuario la utiliza.
+Recargar conserva búsqueda, filtros, fechas y posición cuando sea posible;
+Limpiar filtros es una acción separada. Si un filtro deja de tener coincidencias,
+mostrar el resultado vacío sin ampliarlo silenciosamente a todos los registros.
+En formularios conservar lo escrito; no recargar ni borrar campos automáticamente.
+Las confirmaciones de cambios pendientes ya existentes siguen vigentes.
+Este acuerdo sustituye la propuesta de actualización continua debatida para Sprint 8.
+
 Acuerdos del usuario consolidados el **24/11/2026**. Consultar antes de cualquier
 cambio de interfaz. Este documento registra el diseño que debe conservarse;
 no certifica que todas las pantallas heredadas ya lo cumplan.
@@ -654,6 +693,14 @@ independientemente de filtros/página.
 
 
 ## Preparación y recepción — acuerdo del 30/11/2026
+
+La proyección Ahora / Al marcar listo se muestra solo mientras se puede editar
+la preparación. Ocultarla en Listo, Recibido y Cancelado: no simular un segundo
+descuento sobre las existencias actuales. Los lotes descontados siguen visibles.
+Para la próxima uniformización de abastecimiento: existencias en un único
+rectángulo compacto de dos filas, dividido en dos columnas Farmacia / Almacén,
+con iconos y cantidades legibles. La acción principal debe distinguir entrega
+y recojo; Rechazar solicitud conserva justificación y validación de permisos.
 
 Quitar Guardar avance: acción principal evoluciona Iniciar preparación → Marcar
 listo para recojo; después, solo el área dispone de Confirmar recepción.

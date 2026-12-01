@@ -1,3 +1,4 @@
+import '../../../../core/widgets/existencias_producto.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../domain/confirmacion_kit_ficha.dart';
 import '../widgets/resumen_confirmacion_kit.dart';
@@ -14,7 +15,7 @@ import '../../domain/entities/ficha_catalogo_entities.dart';
 import '../../domain/ficha_validadores.dart';
 
 /// Vista de detalle completo, preparación en Farmacia, despacho parcial por ítem,
-/// confirmación de entrega con descuento único por lote FEFO, anulación con motivo/contra-asiento
+/// salida FEFO al marcar listo, recepción sin segundo descuento y anulación justificada
 /// e historial cronológico de auditoría (HU-007, HU-008, HU-009, HU-010 y HU-011).
 class FichaDetalleAtencionView extends StatefulWidget {
   final String fichaId;
@@ -997,117 +998,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
 
   Widget _buildNotaModoPreparacion(FichaRegistrada ficha) {
     return MensajesApp.nota(
-      'Ajusta la cantidad a preparar de cada producto. Si será menor que la solicitada, incluido cero, indica la justificación. Preparar no descuenta ni reserva stock; el descuento ocurre al confirmar la entrega.',
+      'Ajusta la cantidad a preparar de cada producto. Si es menor o mayor que la solicitada, indica la justificación. El descuento ocurre al marcar listo para recojo; recibir no vuelve a descontar.',
       tipo: TipoMensaje.informacion,
-    );
-  }
-
-  Widget _buildProyeccionStock(
-    FichaRegistradaItem item,
-    int cantidad,
-    TemaArea tema,
-  ) {
-    final faltante = cantidad - item.farmaciaDisponible;
-    Widget cuadro(
-      String titulo,
-      String valor,
-      IconData icono, {
-      bool alerta = false,
-    }) {
-      final color = alerta
-          ? MensajesApp.color(TipoMensaje.advertencia)
-          : tema.principal;
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: alerta
-              ? MensajesApp.fondo(TipoMensaje.advertencia)
-              : tema.suave,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: .16)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Positioned(
-              right: -8,
-              bottom: -10,
-              child: ExcludeSemantics(
-                child: Icon(
-                  icono,
-                  size: 76,
-                  color: color.withValues(alpha: .09),
-                ),
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(titulo, style: const TextStyle(fontSize: 12)),
-                const SizedBox(height: 8),
-                Text(
-                  valor,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, limites) {
-            final columnas = DisenoAdaptable.columnasFormulario(
-              context,
-              limites.maxWidth,
-              anchoMinimo: 125,
-            );
-            final ancho = columnas == 1
-                ? limites.maxWidth
-                : (limites.maxWidth - 10) / 2;
-            return Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                SizedBox(
-                  width: ancho,
-                  child: cuadro(
-                    'Ahora',
-                    '${item.farmaciaDisponible}',
-                    Icons.inventory_2_outlined,
-                  ),
-                ),
-                SizedBox(
-                  width: ancho,
-                  child: cuadro(
-                    'Al marcar listo',
-                    faltante > 0
-                        ? 'Faltan $faltante'
-                        : 'Quedarían ${-faltante}',
-                    faltante > 0
-                        ? Icons.warning_amber_rounded
-                        : Icons.outbox_outlined,
-                    alerta: faltante > 0,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Estimación del stock disponible de Farmacia al marcar listo para recojo.',
-          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        ),
-      ],
     );
   }
 
@@ -1247,24 +1139,18 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                 colorTexto: tema.principal,
                                 colorFondo: tema.suave,
                               ),
-                            if (ficha.estado != 'ENTREGADO' &&
-                                ficha.estado != 'CANCELADO') ...[
-                              _ChipEtiqueta(
-                                texto:
-                                    'Stock actual en Farmacia: ${item.farmaciaDisponible}',
-                                colorTexto: tema.principal,
-                                colorFondo: tema.suave,
-                              ),
-                              _ChipEtiqueta(
-                                texto:
-                                    'Stock en Almacén: ${item.almacenDisponible ?? 0}',
-                                colorTexto: tema.principal,
-                                colorFondo: tema.suave,
-                              ),
-                            ],
                           ],
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    ExistenciasProducto(
+                      farmacia: item.farmaciaDisponible,
+                      almacen: item.almacenDisponible ?? 0,
+                      color: tema.principal,
+                      farmaciaPrevista: puedeEditar
+                          ? item.farmaciaDisponible - cantDespachada
+                          : null,
                     ),
                     if (puedeEditar) ...[
                       const SizedBox(height: 10),
@@ -1279,7 +1165,6 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                         onChanged: (n) => _cambiarCantidadItem(item.id, n),
                       ),
                       const SizedBox(height: 12),
-                      _buildProyeccionStock(item, cantDespachada, tema),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _obsItemCtrls[item.id],
@@ -1345,10 +1230,6 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                           ],
                         ),
                       ],
-                    ] else if (ficha.estado != 'ENTREGADO' &&
-                        ficha.estado != 'CANCELADO') ...[
-                      const SizedBox(height: 12),
-                      _buildProyeccionStock(item, cantDespachada, tema),
                     ],
                     if (!puedeEditar &&
                         (item.observacionItem ?? '').trim().isNotEmpty) ...[

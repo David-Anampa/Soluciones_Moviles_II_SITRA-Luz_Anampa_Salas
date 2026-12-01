@@ -1,3 +1,8 @@
+import '../../data/repositories/stock_ubicaciones_repository.dart';
+import '../../domain/entities/stock_ubicacion_entity.dart';
+import '../../../../core/widgets/existencias_producto.dart';
+import '../../../../core/widgets/producto_editable.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'dart:math';
@@ -15,11 +20,13 @@ import 'diferencias_abastecimiento_view.dart';
 class SolicitudesAbastecimientoView extends StatefulWidget {
   final bool esModoFarmacia;
   final String? solicitudId;
+  final StockUbicacionesRepository existenciasRepository;
 
   const SolicitudesAbastecimientoView({
     super.key,
     this.esModoFarmacia = false,
     this.solicitudId,
+    this.existenciasRepository = const StockUbicacionesRepository(),
   });
 
   @override
@@ -30,29 +37,213 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
 class _SolicitudesAbastecimientoViewState
     extends State<SolicitudesAbastecimientoView> {
   String? _solicitudEnfocada;
+  Map<String, StockUbicacionEntity> _stock = {};
+  bool _cargandoStock = true;
+  String? _errorStock;
+
+  Future<void> _cargarStock() async {
+    try {
+      final datos = await widget.existenciasRepository.cargar();
+      if (mounted) {
+        setState(() {
+          _stock = {for (final p in datos) p.id: p};
+          _errorStock = null;
+          _cargandoStock = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorStock = 'No se pudieron actualizar las existencias.';
+          _cargandoStock = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _actualizar() async {
+    await Future.wait([
+      context.read<AlmacenViewModel>().cargarInventario(),
+      _cargarStock(),
+    ]);
+  }
+
+  Widget _existencias(String id, {int? cantidad}) {
+    if (_cargandoStock) return const Text('Consultando existencias…');
+    if (_errorStock != null) return Text(_errorStock!);
+    final producto = _stock[id];
+    if (producto == null) {
+      return const Text('Existencias no disponibles para este producto.');
+    }
+    return ExistenciasProducto(
+      farmacia: producto.farmacia,
+      almacen: producto.almacen,
+      color: _acento,
+      almacenPrevisto: cantidad == null ? null : producto.almacen - cantidad,
+    );
+  }
+
+  final _buscar = TextEditingController();
+  String _origen = 'TODOS';
+  DateTime? _fechaInicio, _fechaFin;
+  int _pagina = 0;
+  static const _porPagina = 10;
+
   @override
-  void initState() {
-    super.initState();
-    _solicitudEnfocada = widget.solicitudId;
-    if (_solicitudEnfocada != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.read<AlmacenViewModel>().cargarInventario();
+  void dispose() {
+    _buscar.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fecha(bool inicio) async {
+    final fecha = await showDatePicker(
+      context: context,
+      initialDate: (inicio ? _fechaInicio : _fechaFin) ?? DateTime.now(),
+      firstDate: inicio ? DateTime(2020) : (_fechaInicio ?? DateTime(2020)),
+      lastDate: inicio ? (_fechaFin ?? DateTime(2100)) : DateTime(2100),
+      builder: (ctx, child) => Theme(data: _temaPedidos(ctx), child: child!),
+    );
+    if (fecha != null && mounted) {
+      setState(() {
+        if (inicio) {
+          _fechaInicio = fecha;
+        } else {
+          _fechaFin = fecha;
+        }
+        _pagina = 0;
       });
     }
   }
 
+  Future<void> _verPedido(PedidoAbastecimientoEntity item) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SolicitudesAbastecimientoView(
+          esModoFarmacia: widget.esModoFarmacia,
+          solicitudId: item.id,
+          existenciasRepository: widget.existenciasRepository,
+        ),
+      ),
+    );
+  }
+
+  String _etiquetaEstado(PedidoAbastecimientoEntity item) =>
+      switch (item.estado) {
+        'PENDIENTE' => 'Pendiente',
+        'EN_PREPARACION' => 'En preparación',
+        'LISTO' =>
+          item.modalidadEntrega == 'RECOJO'
+              ? 'Listo para recojo'
+              : 'Enviado a Farmacia',
+        'COMPLETADO' => 'Completado',
+        'CANCELADO' => 'Cancelado',
+        'RECHAZADO' => 'Rechazado',
+        _ => item.estado,
+      };
+
+  Widget _resumen(PedidoAbastecimientoEntity item) {
+    final envio = item.iniciativa == 'TRASLADO_ALMACEN';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _acento.withValues(alpha: .2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                envio
+                    ? Icons.local_shipping_outlined
+                    : Icons.receipt_long_outlined,
+                color: _acento,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  item.codigo,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Chip(label: Text(_etiquetaEstado(item))),
+              Chip(
+                label: Text(
+                  envio ? 'Envío de Almacén' : 'Solicitud de Farmacia',
+                ),
+              ),
+            ],
+          ),
+          _datoPedido(
+            Icons.person_outline_rounded,
+            envio ? 'Enviado por' : 'Solicitado por',
+            item.solicitanteNombre,
+          ),
+          _datoPedido(
+            Icons.schedule_rounded,
+            'Fecha y hora',
+            _fechaHora(
+              envio
+                  ? item.fechaDespacho ?? item.fechaSolicitud
+                  : item.fechaSolicitud,
+            ),
+          ),
+          _datoPedido(Icons.wb_twilight_rounded, 'Turno', switch (item.turno) {
+            'DIA' => 'Día',
+            'TARDE' => 'Tarde',
+            'NOCHE' => 'Noche',
+            _ => item.turno,
+          }),
+          const SizedBox(height: 6),
+          Text(
+            '${item.items.length} productos · ${envio ? item.items.fold<int>(0, (n, i) => n + i.cantidadDespachada) : item.totalUnidadesSolicitadas} unidades ${envio ? 'enviadas' : 'solicitadas'}',
+            style: const TextStyle(fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => _verPedido(item),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Ver pedido'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _solicitudEnfocada = widget.solicitudId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _actualizar();
+    });
+  }
+
   Color get _acento =>
       TemaPedidos.colorRol(widget.esModoFarmacia ? 'FARMACIA' : 'ALMACEN');
-  static const _rojo = Color(0xFFC62828);
-  static const _rojoSuave = Color(0xFFFFEBEE);
+  Color get _rojo => _acento;
+  Color get _rojoSuave => _acento.withValues(alpha: .08);
   static const _grisFondo = Color(0xFFF4F6FB);
   static const _grisBorde = Color(0xFFE5E7EB);
   static const _blanco = Colors.white;
   static const _texto = Color(0xFF27272A);
   static const _textoSecundario = Color(0xFF6B7280);
-  static const _azulMarino = Color(0xFF1A3A6B);
+  Color get _azulMarino => _acento;
   final Map<String, GlobalKey> _filtroKeys = {
     for (final estado in [
+      'TODOS',
       'PENDIENTES',
       'EN CURSO',
       'COMPLETADOS',
@@ -88,7 +279,7 @@ class _SolicitudesAbastecimientoViewState
           surface: _blanco,
           surfaceTint: Colors.transparent,
           onSurface: _texto,
-          error: _rojo,
+          error: const Color(0xFFC62828),
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: botones.copyWith(
@@ -101,7 +292,7 @@ class _SolicitudesAbastecimientoViewState
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: botones.copyWith(
-            foregroundColor: const WidgetStatePropertyAll(_rojo),
+            foregroundColor: WidgetStatePropertyAll(_rojo),
             side: const WidgetStatePropertyAll(
               BorderSide(color: Color(0xFFEF9A9A)),
             ),
@@ -136,22 +327,22 @@ class _SolicitudesAbastecimientoViewState
           ),
           labelStyle: const TextStyle(fontSize: 13, color: _textoSecundario),
           hintStyle: const TextStyle(fontSize: 13, color: _textoSecundario),
-          errorStyle: const TextStyle(fontSize: 12, color: _rojo),
+          errorStyle: TextStyle(fontSize: 12, color: _rojo),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: _grisBorde),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _rojo, width: 1.5),
+            borderSide: BorderSide(color: _rojo, width: 1.5),
           ),
           errorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _rojo),
+            borderSide: BorderSide(color: _rojo),
           ),
           focusedErrorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _rojo, width: 1.5),
+            borderSide: BorderSide(color: _rojo, width: 1.5),
           ),
         ),
       ),
@@ -190,7 +381,9 @@ class _SolicitudesAbastecimientoViewState
               Text(
                 widget.esModoFarmacia
                     ? 'Solicitudes y recepción'
-                    : 'Solicitudes de Farmacia',
+                    : widget.solicitudId != null
+                    ? 'Detalle del abastecimiento'
+                    : 'Abastecimiento de Farmacia',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -205,10 +398,14 @@ class _SolicitudesAbastecimientoViewState
           elevation: 0,
           actions: [
             IconButton(
+              tooltip: 'Actualizar',
+              onPressed: vm.isSaving ? null : _actualizar,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton(
               tooltip: 'Diferencias e historial',
               icon: const Icon(Icons.fact_check_outlined),
               onPressed: () async {
-                final vm = context.read<AlmacenViewModel>();
                 await Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => DiferenciasAbastecimientoView(
@@ -216,7 +413,7 @@ class _SolicitudesAbastecimientoViewState
                     ),
                   ),
                 );
-                if (mounted) await vm.cargarInventario();
+                if (mounted) await _actualizar();
               },
             ),
           ],
@@ -285,9 +482,51 @@ class _SolicitudesAbastecimientoViewState
     Color themeColor,
   ) {
     final solicitudes = loaded.solicitudes;
+    if (widget.solicitudId != null) {
+      final encontrados = solicitudes.where((s) => s.id == widget.solicitudId);
+      return RefreshIndicator(
+        onRefresh: _actualizar,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: encontrados.isEmpty
+              ? [
+                  const Text(
+                    'No se encontró el pedido. Actualiza para volver a consultar.',
+                  ),
+                ]
+              : [
+                  _buildSolicitudCard(
+                    context,
+                    encontrados.first,
+                    loaded,
+                    isSaving,
+                    numero: 1,
+                  ),
+                ],
+        ),
+      );
+    }
 
     final filtradas = solicitudes.where((s) {
       if (_solicitudEnfocada != null) return s.id == _solicitudEnfocada;
+      if (_origen != 'TODOS' && s.iniciativa != _origen) return false;
+      final texto = _buscar.text.trim().toLowerCase();
+      if (!('${s.codigo} ${s.solicitanteNombre}'.toLowerCase().contains(
+        texto,
+      ))) {
+        return false;
+      }
+      final fecha = s.iniciativa == 'TRASLADO_ALMACEN'
+          ? s.fechaDespacho ?? s.fechaSolicitud
+          : s.fechaSolicitud;
+      final local = fecha.toLocal();
+      if (_fechaInicio != null && local.isBefore(_fechaInicio!)) return false;
+      if (_fechaFin != null &&
+          !local.isBefore(_fechaFin!.add(const Duration(days: 1)))) {
+        return false;
+      }
+
       if (_filtroEstado == 'PENDIENTES') return s.esPendiente;
       if (_filtroEstado == 'EN CURSO') {
         return s.esEnPreparacion || (s.esListo && !s.confirmadoFarmacia);
@@ -297,9 +536,15 @@ class _SolicitudesAbastecimientoViewState
       return true;
     }).toList();
 
+    final paginas = max(1, (filtradas.length / _porPagina).ceil());
+    final pagina = min(_pagina, paginas - 1);
+    final visibles = filtradas
+        .skip(pagina * _porPagina)
+        .take(_porPagina)
+        .toList();
     return RefreshIndicator(
       color: themeColor,
-      onRefresh: () => context.read<AlmacenViewModel>().cargarInventario(),
+      onRefresh: _actualizar,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 100),
         children: [
@@ -317,6 +562,7 @@ class _SolicitudesAbastecimientoViewState
               spacing: 8,
               runSpacing: 8,
               children: [
+                _buildFilterChip('TODOS', 'Todos', _acento),
                 _buildFilterChip('PENDIENTES', 'Pendientes', _acento),
                 _buildFilterChip('EN CURSO', 'En curso', _acento),
                 _buildFilterChip('COMPLETADOS', 'Completados', _acento),
@@ -339,6 +585,84 @@ class _SolicitudesAbastecimientoViewState
             ),
             const SizedBox(height: 12),
           ],
+          TextField(
+            controller: _buscar,
+            onChanged: (_) => setState(() => _pagina = 0),
+            decoration: const InputDecoration(
+              labelText: 'Buscar código o usuario',
+              prefixIcon: Icon(Icons.search_rounded),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SelectorCatalogo(
+            value: _origen,
+            mostrarBorde: true,
+            decoration: const InputDecoration(
+              labelText: 'Origen',
+              prefixIcon: Icon(Icons.swap_horiz_rounded),
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'TODOS',
+                child: Text('Solicitudes y envíos'),
+              ),
+              DropdownMenuItem(
+                value: 'SOLICITUD_FARMACIA',
+                child: Text('Solicitudes de Farmacia'),
+              ),
+              DropdownMenuItem(
+                value: 'TRASLADO_ALMACEN',
+                child: Text('Envíos de Almacén'),
+              ),
+            ],
+            onChanged: (v) => setState(() {
+              _origen = v ?? 'TODOS';
+              _pagina = 0;
+            }),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _fecha(true),
+                icon: const Icon(Icons.date_range_rounded),
+                label: Text(
+                  _fechaInicio == null
+                      ? 'Fecha de inicio'
+                      : _fechaHora(_fechaInicio).split(' • ').first,
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _fecha(false),
+                icon: const Icon(Icons.event_rounded),
+                label: Text(
+                  _fechaFin == null
+                      ? 'Fecha de fin'
+                      : _fechaHora(_fechaFin).split(' • ').first,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  _buscar.clear();
+                  _origen = 'TODOS';
+                  _filtroEstado = 'TODOS';
+                  _fechaInicio = null;
+                  _fechaFin = null;
+                  _pagina = 0;
+                }),
+                icon: const Icon(Icons.filter_alt_off_rounded),
+                label: const Text('Limpiar filtros'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '${filtradas.length} pedidos encontrados',
+            style: const TextStyle(fontSize: 14),
+          ),
+          const SizedBox(height: 12),
           // 2. Lista de Solicitudes
           if (filtradas.isEmpty)
             Container(
@@ -367,19 +691,37 @@ class _SolicitudesAbastecimientoViewState
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: filtradas.length,
+              itemCount: visibles.length,
               separatorBuilder: (_, __) => const SizedBox(height: 16),
               itemBuilder: (context, index) {
-                final item = filtradas[index];
-                return _buildSolicitudCard(
-                  context,
-                  item,
-                  loaded,
-                  isSaving,
-                  numero: index + 1,
-                );
+                return _resumen(visibles[index]);
               },
             ),
+          if (filtradas.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: pagina == 0
+                      ? null
+                      : () => setState(() => _pagina = pagina - 1),
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  label: const Text('Anterior'),
+                ),
+                Text('Página ${pagina + 1} de $paginas'),
+                OutlinedButton.icon(
+                  onPressed: pagina + 1 >= paginas
+                      ? null
+                      : () => setState(() => _pagina = pagina + 1),
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  label: const Text('Siguiente'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -406,6 +748,7 @@ class _SolicitudesAbastecimientoViewState
     if (!mounted) return;
     setState(() {
       _filtroEstado = estado;
+      _pagina = 0;
       _solicitudEnfocada = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -797,6 +1140,8 @@ class _SolicitudesAbastecimientoViewState
                       it.cantidadDevuelta,
                       devolucion: true,
                     ),
+                  const SizedBox(height: 10),
+                  _existencias(it.medicamentoId),
                 ],
               ),
             ),
@@ -878,10 +1223,10 @@ class _SolicitudesAbastecimientoViewState
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  const Icon(Icons.verified_rounded, color: _rojo, size: 16),
+                  Icon(Icons.verified_rounded, color: _rojo, size: 16),
                   Text(
                     'Recepción completada el ${item.fechaCompletado?.day ?? ""}/${item.fechaCompletado?.month ?? ""}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: _rojo,
                       fontWeight: FontWeight.w600,
@@ -912,7 +1257,7 @@ class _SolicitudesAbastecimientoViewState
                           ? null
                           : () => _mostrarDialogoDespacho(item, loaded),
                       icon: const Icon(Icons.local_shipping_rounded, size: 18),
-                      label: const Text('Atender y despachar'),
+                      label: const Text('Preparar despacho'),
                     ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
@@ -928,7 +1273,9 @@ class _SolicitudesAbastecimientoViewState
             ] else if (esListo && !item.confirmadoFarmacia)
               _aviso(
                 Icons.hourglass_top_rounded,
-                'Pedido despachado',
+                item.modalidadEntrega == 'RECOJO'
+                    ? 'Listo para recojo'
+                    : 'Pedido enviado',
                 'Esperando la confirmación de recepción física de Farmacia.',
                 _rojo,
               )
@@ -939,10 +1286,10 @@ class _SolicitudesAbastecimientoViewState
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  const Icon(Icons.verified_rounded, color: _rojo, size: 16),
+                  Icon(Icons.verified_rounded, color: _rojo, size: 16),
                   Text(
                     'Completado bilateralmente el ${item.fechaCompletado?.day}/${item.fechaCompletado?.month}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       color: _rojo,
                       fontWeight: FontWeight.w600,
@@ -970,7 +1317,7 @@ class _SolicitudesAbastecimientoViewState
           titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
           contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          title: const Row(
+          title: Row(
             children: [
               Icon(Icons.inventory_2_outlined, color: _rojo),
               SizedBox(width: 10),
@@ -1193,7 +1540,7 @@ class _SolicitudesAbastecimientoViewState
               ),
               title: Row(
                 children: [
-                  const Icon(Icons.fact_check_outlined, color: _rojo),
+                  Icon(Icons.fact_check_outlined, color: _rojo),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
@@ -1217,7 +1564,7 @@ class _SolicitudesAbastecimientoViewState
                       children: [
                         Text(
                           item.codigo,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _rojo,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1492,6 +1839,8 @@ class _SolicitudesAbastecimientoViewState
       return;
     }
     if (resultado == true && mounted) {
+      await _cargarStock();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1528,7 +1877,7 @@ class _SolicitudesAbastecimientoViewState
     final notas = TextEditingController();
     final form = GlobalKey<FormState>();
     final vm = context.read<AlmacenViewModel>();
-    String modalidad = 'RECOJO';
+    String modalidad = item.modalidadEntrega ?? 'RECOJO';
     bool guardando = false;
     bool hayFaltantes = item.items.any(
       (it) => disponible(it.medicamentoId) < it.cantidadSolicitada,
@@ -1554,7 +1903,7 @@ class _SolicitudesAbastecimientoViewState
             ),
             title: Row(
               children: [
-                const Icon(Icons.local_shipping_outlined, color: _rojo),
+                Icon(Icons.local_shipping_outlined, color: _rojo),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
@@ -1575,7 +1924,7 @@ class _SolicitudesAbastecimientoViewState
                     children: [
                       Text(
                         item.codigo,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _rojo,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1616,40 +1965,30 @@ class _SolicitudesAbastecimientoViewState
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Solicitado: ${it.cantidadSolicitada} • Disponible: ${disponible(it.medicamentoId)}',
+                                'Solicitado: ${it.cantidadSolicitada}',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: _textoSecundario,
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              TextFormField(
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: _texto,
+                              CantidadProducto(
+                                cantidad:
+                                    int.tryParse(cantidades[it.id]!.text) ?? 0,
+                                minimo: 0,
+                                maximo: disponible(it.medicamentoId),
+                                color: _acento,
+                                habilitada: !guardando,
+                                etiqueta: 'Cantidad a despachar',
+                                onChanged: (n) => actualizar(
+                                  () => cantidades[it.id]!.text = '$n',
                                 ),
-                                controller: cantidades[it.id],
-                                enabled: !guardando,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'Unidades a despachar',
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: _grisBorde,
-                                    ),
-                                  ),
-                                  isDense: false,
-                                ),
-                                validator: (texto) {
-                                  final valor = int.tryParse(texto ?? '');
-                                  if (valor == null ||
-                                      valor < 0 ||
-                                      valor > disponible(it.medicamentoId)) {
-                                    return 'Ingrese de 0 a ${disponible(it.medicamentoId)} unidades.';
-                                  }
-                                  return null;
-                                },
+                              ),
+                              const SizedBox(height: 10),
+                              _existencias(
+                                it.medicamentoId,
+                                cantidad:
+                                    int.tryParse(cantidades[it.id]!.text) ?? 0,
                               ),
                             ],
                           ),
@@ -1773,8 +2112,17 @@ class _SolicitudesAbastecimientoViewState
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.local_shipping_outlined, size: 18),
-                  label: const Text('Confirmar despacho'),
+                      : Icon(
+                          modalidad == 'RECOJO'
+                              ? Icons.inventory_2_outlined
+                              : Icons.local_shipping_outlined,
+                          size: 18,
+                        ),
+                  label: Text(
+                    modalidad == 'RECOJO'
+                        ? 'Marcar listo para recojo'
+                        : 'Confirmar despacho',
+                  ),
                   onPressed: guardando
                       ? null
                       : () async {
@@ -1832,6 +2180,8 @@ class _SolicitudesAbastecimientoViewState
       controller.dispose();
     }
     if (resultado == true && mounted) {
+      await _cargarStock();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text(

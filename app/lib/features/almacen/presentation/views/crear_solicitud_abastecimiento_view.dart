@@ -1,3 +1,4 @@
+import 'solicitudes_abastecimiento_view.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
@@ -162,7 +163,17 @@ class _CrearSolicitudAbastecimientoViewState
           ),
         ),
       );
-      Navigator.of(context).pop(true);
+      final creadoId = vm.ultimoPedidoCreadoId;
+      if (_envio && creadoId != null) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<bool>(
+            builder: (_) =>
+                SolicitudesAbastecimientoView(solicitudId: creadoId),
+          ),
+        );
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } else {
       setState(
         () => _error = vm.errorMessage ?? 'No se pudo registrar la operación.',

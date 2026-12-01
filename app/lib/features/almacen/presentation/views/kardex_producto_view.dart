@@ -19,7 +19,7 @@ class _KardexProductoViewState extends State<KardexProductoView> {
   final _buscar = TextEditingController();
   final _repositorio = FichasRepository();
   List<MovimientoKardexContratoHu025> _movimientos = [];
-  String? _error, _lote;
+  String? _error, _lote, _etiquetaLote;
   String _naturaleza = 'Todos';
   bool _cargando = true;
   int _limite = 150;
@@ -49,7 +49,6 @@ class _KardexProductoViewState extends State<KardexProductoView> {
       if (!mounted) return;
       setState(() {
         _movimientos = datos;
-        if (!datos.any((m) => _claveLote(m) == _lote)) _lote = null;
       });
     } catch (e) {
       if (mounted) {
@@ -90,6 +89,10 @@ class _KardexProductoViewState extends State<KardexProductoView> {
     for (final m in _movimientos) {
       final clave = _claveLote(m);
       if (clave != null) lotes[clave] = m.numeroLote ?? 'Lote sin número';
+    }
+    // Recargar no equivale a limpiar el filtro, aunque el lote salga de la página.
+    if (_lote != null) {
+      lotes.putIfAbsent(_lote!, () => _etiquetaLote ?? 'Lote seleccionado');
     }
     final consulta = _buscar.text.trim().toLowerCase();
     final visibles = _movimientos.where((m) {
@@ -187,7 +190,10 @@ class _KardexProductoViewState extends State<KardexProductoView> {
                               child: Text(lote.value),
                             ),
                         ],
-                        onChanged: (valor) => setState(() => _lote = valor),
+                        onChanged: (valor) => setState(() {
+                          _lote = valor;
+                          _etiquetaLote = lotes[valor];
+                        }),
                       ),
                       Text(
                         '${visibles.length} de ${_movimientos.length} movimientos consultados. Más recientes primero.',
