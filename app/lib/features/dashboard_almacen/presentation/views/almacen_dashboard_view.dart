@@ -3,7 +3,6 @@ import '../../../../core/widgets/avisos_pendientes.dart';
 import 'gestion_inventario_almacen_view.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
-import '../../../almacen/presentation/views/diferencias_abastecimiento_view.dart';
 import '../../../almacen/presentation/views/ingresos_correcciones_view.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -14,7 +13,6 @@ import '../../../almacen/presentation/views/ingreso_lote_view.dart';
 import '../../../almacen/presentation/views/escaner_gtin_view.dart';
 import '../../../almacen/presentation/views/registro_medicamento_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/stock_ubicaciones_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 
 class AlmacenDashboardView extends StatefulWidget {
@@ -55,14 +53,6 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => IngresoLoteView(catalogo: loaded.catalogo),
-      ),
-    );
-  }
-
-  void _abrirStockUbicaciones() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const StockUbicacionesView(puedeEnviar: true),
       ),
     );
   }
@@ -287,12 +277,6 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                       ),
                       BotonModulo(
                         color: AppColors.almacenColor,
-                        nombre: 'Consultar existencias',
-                        icono: Icons.warehouse_outlined,
-                        onTap: _abrirStockUbicaciones,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
                         nombre: 'Ingresos y correcciones',
                         icono: Icons.receipt_long_outlined,
                         onTap: () async {
@@ -304,17 +288,6 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                           );
                           if (mounted) await vm.cargarInventario();
                         },
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Resolver diferencias',
-                        icono: Icons.fact_check_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const DiferenciasAbastecimientoView(),
-                          ),
-                        ),
                       ),
                       BotonModulo(
                         color: AppColors.almacenColor,

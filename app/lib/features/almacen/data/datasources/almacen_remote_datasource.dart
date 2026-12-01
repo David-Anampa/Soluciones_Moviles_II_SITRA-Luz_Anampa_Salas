@@ -40,6 +40,7 @@ class AlmacenRemoteDataSource {
     required String justificacion,
     required String notas,
     required Map<String, int> items,
+    Map<String, String> secciones = const {},
     String? solicitudId,
     bool iniciadoPorAlmacen = false,
     String modalidadEntrega = 'ENTREGA',
@@ -51,9 +52,7 @@ class AlmacenRemoteDataSource {
     }
     try {
       final response = await _supabase.rpc(
-        iniciadoPorAlmacen
-            ? 'iniciar_traslado_almacen'
-            : 'crear_pedido_abastecimiento',
+        'crear_abastecimiento_secciones',
         params: {
           'p_solicitud_id': solicitudId ?? generarSolicitudId(),
           'p_area_destino': areaDestino,
@@ -61,7 +60,9 @@ class AlmacenRemoteDataSource {
           'p_justificacion': justificacion,
           'p_notas': notas,
           'p_items': items,
-          if (iniciadoPorAlmacen) 'p_modalidad': modalidadEntrega,
+          'p_secciones': secciones,
+          'p_iniciado_por_almacen': iniciadoPorAlmacen,
+          'p_modalidad': modalidadEntrega,
         },
       );
       return PedidoAbastecimientoModel.fromMap(
@@ -70,7 +71,7 @@ class AlmacenRemoteDataSource {
     } on PostgrestException catch (e) {
       if (e.code == 'PGRST202' || e.code == '42883') {
         throw const AlmacenException(
-          'Falta aplicar la migración de abastecimiento atómico HU-029/HU-030.',
+          'Falta actualizar el registro de abastecimiento en el servidor.',
         );
       }
       throw AlmacenException(e.message);

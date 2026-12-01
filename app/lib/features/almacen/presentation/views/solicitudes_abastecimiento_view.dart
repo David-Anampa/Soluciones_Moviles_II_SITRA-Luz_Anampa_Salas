@@ -16,6 +16,7 @@ import '../states/almacen_state.dart';
 import '../viewmodels/almacen_viewmodel.dart';
 import 'crear_solicitud_abastecimiento_view.dart';
 import 'diferencias_abastecimiento_view.dart';
+import '../widgets/historial_pedido_abastecimiento.dart';
 
 /// HU-029 / HU-030: Visualización, despacho y seguimiento de solicitudes de abastecimiento.
 /// Utilizable tanto por Almacén General (HU-030) como por Farmacia Central.
@@ -40,6 +41,7 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
 
 class _SolicitudesAbastecimientoViewState
     extends State<SolicitudesAbastecimientoView> {
+  int _revisionHistorial = 0;
   Map<String, StockUbicacionEntity> _stock = {};
   bool _cargandoStock = true;
   String? _errorStock;
@@ -69,6 +71,7 @@ class _SolicitudesAbastecimientoViewState
       context.read<AlmacenViewModel>().cargarInventario(),
       _cargarStock(),
     ]);
+    if (mounted) setState(() => _revisionHistorial++);
   }
 
   Widget _existencias(String id, {int? cantidad}) {
@@ -468,8 +471,8 @@ class _SolicitudesAbastecimientoViewState
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: botones.copyWith(
             foregroundColor: WidgetStatePropertyAll(_rojo),
-            side: const WidgetStatePropertyAll(
-              BorderSide(color: Color(0xFFEF9A9A)),
+            side: WidgetStatePropertyAll(
+              BorderSide(color: _acento.withValues(alpha: .30)),
             ),
           ),
         ),
@@ -537,6 +540,9 @@ class _SolicitudesAbastecimientoViewState
     final state = vm.state;
 
     final themeColor = _acento;
+    final pedidoDetalle = state is AlmacenLoaded
+        ? state.solicitudes.where((p) => p.id == widget.solicitudId).firstOrNull
+        : null;
 
     return Theme(
       data: _temaPedidos(context),
@@ -545,20 +551,18 @@ class _SolicitudesAbastecimientoViewState
         appBar: AppBar(
           toolbarHeight: DisenoAdaptable.altoCabecera(
             context,
-            base: kToolbarHeight,
+            base: widget.solicitudId == null ? kToolbarHeight : 72,
           ),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.soloLectura
-                    ? widget.solicitudId == null
-                          ? 'Historial de Almacén'
-                          : 'Detalle del abastecimiento'
+                widget.solicitudId != null
+                    ? 'Detalle de pedido'
+                    : widget.soloLectura
+                    ? 'Historial de Almacén'
                     : widget.esModoFarmacia
                     ? 'Solicitudes y recepción'
-                    : widget.solicitudId != null
-                    ? 'Detalle del abastecimiento'
                     : 'Abastecimiento de Farmacia',
                 style: const TextStyle(
                   fontSize: 18,
@@ -566,6 +570,12 @@ class _SolicitudesAbastecimientoViewState
                   color: Colors.white,
                 ),
               ),
+              if (widget.solicitudId != null)
+                Text(
+                  pedidoDetalle?.codigo ?? 'Consultando pedido…',
+                  style: const TextStyle(fontSize: 12, color: Colors.white),
+                  maxLines: 2,
+                ),
             ],
           ),
           backgroundColor: themeColor,
@@ -1006,6 +1016,68 @@ class _SolicitudesAbastecimientoViewState
     ),
   );
 
+  Widget _cabeceraDetalle(String titulo, IconData icono) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: CabeceraMenu(titulo: titulo, icono: icono, color: _acento),
+  );
+
+  List<Widget> _productosSeccion(
+    List<PedidoAbastecimientoItemEntity> items,
+    String categoria,
+    String titulo,
+    IconData icono,
+  ) {
+    final productos = items.where((i) => i.categoriaItem == categoria).toList();
+    if (productos.isEmpty) return [];
+    return [
+      _cabeceraDetalle('$titulo (${productos.length})', icono),
+      for (final it in productos)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _acento.withValues(alpha: .04),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _acento.withValues(alpha: .15)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                it.nombreMedicamento,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: _texto,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                it.laboratorio.isEmpty
+                    ? 'Laboratorio no registrado'
+                    : it.laboratorio,
+                style: const TextStyle(fontSize: 12, color: _textoSecundario),
+              ),
+              const SizedBox(height: 10),
+              _cantidadPedido('Solicitado', it.cantidadSolicitada),
+              if (it.cantidadDespachada > 0)
+                _cantidadPedido('Despachado', it.cantidadDespachada),
+              if (it.cantidadDevuelta > 0)
+                _cantidadPedido(
+                  'Devuelto a Almacén',
+                  it.cantidadDevuelta,
+                  devolucion: true,
+                ),
+              const SizedBox(height: 10),
+              _existencias(it.medicamentoId),
+            ],
+          ),
+        ),
+    ];
+  }
+
   /// Numera la posición en el filtro actual sin cambiar el código ni el ID del pedido.
   Widget _buildSolicitudCard(
     BuildContext context,
@@ -1064,6 +1136,7 @@ class _SolicitudesAbastecimientoViewState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _cabeceraDetalle('Datos del pedido', Icons.receipt_long_outlined),
           // Código y estado ocupan filas independientes para evitar recortes.
           Row(
             children: [
@@ -1275,65 +1348,17 @@ class _SolicitudesAbastecimientoViewState
           const Divider(height: 1),
           const SizedBox(height: 12),
 
-          // Lista de ítems solicitados
-          const Text(
-            'Medicamentos Solicitados:',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: _texto,
-            ),
+          ..._productosSeccion(
+            item.items,
+            'MEDICAMENTO',
+            'Medicamentos',
+            Icons.medication_outlined,
           ),
-          const SizedBox(height: 6),
-
-          ...item.items.map(
-            (it) => Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _grisBorde.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    it.nombreMedicamento,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: _texto,
-                      height: 1.4,
-                    ),
-                  ),
-                  if (it.formaFarmaceutica?.isNotEmpty ?? false) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      it.formaFarmaceutica!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: _textoSecundario,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  _cantidadPedido('Solicitado', it.cantidadSolicitada),
-                  if (item.esListo || item.esCompletado)
-                    _cantidadPedido('Despachado', it.cantidadDespachada),
-                  if (it.cantidadRecibida != null)
-                    _cantidadPedido('Aceptado', it.cantidadRecibida!),
-                  if (it.cantidadDevuelta > 0)
-                    _cantidadPedido(
-                      'Devuelto',
-                      it.cantidadDevuelta,
-                      devolucion: true,
-                    ),
-                  const SizedBox(height: 10),
-                  _existencias(it.medicamentoId),
-                ],
-              ),
-            ),
+          ..._productosSeccion(
+            item.items,
+            'DISPOSITIVO_MEDICO',
+            'Insumos',
+            Icons.medical_services_outlined,
           ),
 
           const SizedBox(height: 20),
@@ -1342,6 +1367,9 @@ class _SolicitudesAbastecimientoViewState
             const SizedBox(height: 16),
           ],
 
+          if (!widget.soloLectura &&
+              (esPendiente || esEnPreparacion || esListo))
+            _cabeceraDetalle('Atender pedido', Icons.inventory_2_outlined),
           if (!widget.soloLectura) ...[
             // Acciones en modo Farmacia
             if (widget.esModoFarmacia) ...[
@@ -1494,6 +1522,13 @@ class _SolicitudesAbastecimientoViewState
                 ),
             ],
           ],
+          const SizedBox(height: 20),
+          _cabeceraDetalle('Historial del pedido', Icons.history_rounded),
+          HistorialPedidoAbastecimiento(
+            pedidoId: item.id,
+            revision: _revisionHistorial,
+            color: _acento,
+          ),
         ],
       ),
     );

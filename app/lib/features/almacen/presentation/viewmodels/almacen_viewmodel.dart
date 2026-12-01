@@ -278,6 +278,7 @@ class AlmacenViewModel extends ChangeNotifier {
     required String justificacion,
     required String notas,
     required Map<String, int> items,
+    Map<String, String> secciones = const {},
     bool iniciadoPorAlmacen = false,
     String modalidadEntrega = 'ENTREGA',
   }) async {
@@ -292,6 +293,9 @@ class AlmacenViewModel extends ChangeNotifier {
       'iniciadoPorAlmacen': iniciadoPorAlmacen,
       'modalidad': iniciadoPorAlmacen ? modalidadEntrega : null,
       'items': {for (final id in ordenados) id: items[id]},
+      'secciones': {
+        for (final id in ordenados) id: secciones[id] ?? 'MEDICAMENTO',
+      },
     });
     if (_solicitudPendienteDatos != datos) {
       _solicitudPendienteDatos = datos;
@@ -309,6 +313,7 @@ class AlmacenViewModel extends ChangeNotifier {
         justificacion: justificacion,
         notas: notas,
         items: items,
+        secciones: secciones,
         solicitudId: intentoId,
         iniciadoPorAlmacen: iniciadoPorAlmacen,
         modalidadEntrega: modalidadEntrega,

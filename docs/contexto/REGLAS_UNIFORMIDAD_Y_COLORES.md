@@ -1,5 +1,27 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Detalle de abastecimiento y menú de Almacén — 01/12/2026
+
+Cabecera Detalle de pedido con su código debajo para conservar legibilidad móvil.
+Detalle compartido por Almacén, Farmacia y Jefatura: Datos del pedido, Medicamentos,
+Insumos, Atender pedido cuando corresponde e Historial del pedido. Franjas con icono
+y texto blanco, tarjetas suaves y acento del origen (Farmacia verde / envío propio
+de Almacén naranja), conservando permisos y modo de solo consulta. Cada producto
+presenta nombre completo y laboratorio pequeño; quitar la presentación repetida.
+La sección se elige por producto en el formulario de solicitud/envío y se conserva
+en el pedido, no en el catálogo. Los anteriores permanecen en Medicamentos porque
+no guardaban esa distinción. No inferirla por palabras del nombre.
+La nueva RPC crear_abastecimiento_secciones envuelve las operaciones existentes en
+la misma transacción; respeta idempotencia e incluye las secciones en la firma local
+del intento. Secciones distintas no reutilizan una misma clave. No modifica el flujo
+de stock. Historial muestra eventos reales de auditoría, incluidas diferencias y
+conciliaciones vinculadas, con responsable, fecha Perú, motivo y lote si constan.
+Quitar exclusivamente del menú de Almacén Consultar existencias y Resolver diferencias.
+Conservar Ingresos y correcciones y Gestionar inventario. Las funciones y otros
+accesos a existencias/diferencias no se eliminan; abastecimiento mantiene su acceso
+a reportes. No implementar ni reorganizar Kardex todavía.
+Migración: migracion_detalle_abastecimiento_2026_12_01.sql, aplicada en Supabase.
+
 ## Enfermería: pedidos por área — 01/12/2026
 
 Sustituir el aviso aislado Pedidos listos para recoger por Pedidos de mis áreas,

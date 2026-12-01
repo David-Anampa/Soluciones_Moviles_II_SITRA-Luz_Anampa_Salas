@@ -10,6 +10,7 @@ import '../widgets/stock_presentacion.dart';
 class RevisionEnvioFarmaciaView extends StatefulWidget {
   final Map<StockUbicacionEntity, int> productos;
   final String modalidad, turno, justificacion, motivo;
+  final Map<String, String> secciones;
   const RevisionEnvioFarmaciaView({
     super.key,
     required this.productos,
@@ -17,6 +18,7 @@ class RevisionEnvioFarmaciaView extends StatefulWidget {
     required this.turno,
     required this.justificacion,
     required this.motivo,
+    this.secciones = const {},
   });
   @override
   State<RevisionEnvioFarmaciaView> createState() =>
@@ -203,6 +205,12 @@ class _RevisionEnvioFarmaciaState extends State<RevisionEnvioFarmaciaView> {
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
+                          ),
+                          Text(
+                            widget.secciones[e.key.id] == 'DISPOSITIVO_MEDICO'
+                                ? 'Insumos'
+                                : 'Medicamentos',
+                            style: const TextStyle(fontSize: 12, color: _color),
                           ),
                           if (e.key.laboratorio.isNotEmpty)
                             Text(
