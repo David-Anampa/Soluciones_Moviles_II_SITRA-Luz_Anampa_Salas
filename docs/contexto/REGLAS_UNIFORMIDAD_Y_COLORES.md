@@ -1,5 +1,39 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Revisión por pasos: punto 1 — 01/12/2026
+
+Implementado, pendiente de comprobación visual del usuario: en el detalle de
+abastecimiento, nombre completo y laboratorio forman una oración Nombre -
+Laboratorio, con ajuste natural de líneas y laboratorio pequeño; no separarlos
+en dos bloques. Solicitado: N und. es una etiqueta completa verde de Farmacia.
+Notas dentro de Datos del pedido usan un recuadro verde pastel con marco naranja
+(excepción explícita del usuario), campos Área, responsable de la acción,
+justificación/nota/observación y Fecha y hora de Perú. En rechazo: Área Almacén,
+Rechazado por, Justificación, Fecha y hora; después de las notas previas del pedido.
+Aplicar estructura a notas iniciales, despacho, cancelación y recepción cuando
+existan. Mostrar identidades reales; si faltan responsable o fecha históricos,
+indicarlo. La consulta incorpora el nombre del responsable de recepción mediante
+la relación existente, sin migración ni cambio de acciones o permisos.
+
+Secuencia acordada: revisar este punto antes de continuar. Pendiente para los
+siguientes pasos: total del inicio como trabajo por completar (Pendientes + En
+preparación + Por recibir de ambos orígenes, excluyendo completados, cancelados y
+rechazados); controles compartidos de inicio/fin y Limpiar; selector de meses
+disponibles, mes actual por defecto y rango personalizado sincronizado; consulta
+del período en servidor. Aprobado: los resúmenes/avisos del inicio siempre incluyen
+pendientes de todos los meses; el filtro mensual solo limita los listados. No
+implementar esos pasos hasta avanzar con el usuario.
+
+## Estados de solicitudes simplificados — 01/12/2026
+
+Quitar el grupo En curso del listado de abastecimiento. En Solicitudes de Farmacia
+mostrar seis tarjetas: Total, Pendientes, En preparación, Por recibir, Completados
+y Cancelados. Este último sustituye el nombre visible Archivados y conserva su
+agrupación de cancelaciones y rechazos, distinguidos en cada registro/detalle.
+Total cuenta exclusivamente la pestaña abierta, aplicando los demás filtros de
+búsqueda pero sin limitarse al estado seleccionado. Envíos de Almacén conserva
+únicamente Total, Por recibir y Completados. Esto no cambia estados de negocio.
+
 ## Dos pestañas y total histórico de abastecimiento — 01/12/2026
 
 Última corrección: quitar la pestaña combinada Todos. Mantener exclusivamente

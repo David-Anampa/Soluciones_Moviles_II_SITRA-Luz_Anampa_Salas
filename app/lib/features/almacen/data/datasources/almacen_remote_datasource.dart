@@ -300,7 +300,7 @@ class AlmacenRemoteDataSource {
         final response = await _supabase
             .from('pedidos_abastecimiento')
             .select(
-              '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), responsable_almacen:profiles!pedidos_abastecimiento_responsable_almacen_id_fkey(nombre), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
+              '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), responsable_almacen:profiles!pedidos_abastecimiento_responsable_almacen_id_fkey(nombre), responsable_farmacia:profiles!pedidos_abastecimiento_responsable_farmacia_id_fkey(nombre), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
             )
             .order('fecha_solicitud', ascending: false)
             .order('id')

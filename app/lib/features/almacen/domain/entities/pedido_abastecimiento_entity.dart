@@ -43,6 +43,7 @@ class PedidoAbastecimientoEntity {
   final String? responsableAlmacenId;
   final String? responsableAlmacenNombre;
   final String? responsableFarmaciaId;
+  final String? responsableFarmaciaNombre;
 
   final String areaOrigen;
   final String areaDestino;
@@ -87,6 +88,7 @@ class PedidoAbastecimientoEntity {
     this.responsableAlmacenId,
     this.responsableAlmacenNombre,
     this.responsableFarmaciaId,
+    this.responsableFarmaciaNombre,
     this.areaOrigen = 'FARMACIA',
     this.areaDestino = 'ALMACEN',
     this.estado = 'PENDIENTE',

@@ -1,4 +1,5 @@
 import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/repositories/stock_ubicaciones_repository.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
@@ -131,7 +132,6 @@ class _SolicitudesAbastecimientoViewState
       switch (filtro) {
         'PENDIENTES' => s.esPendiente,
         'EN_PREPARACION' => s.esEnPreparacion,
-        'EN_CURSO' => s.esEnCurso,
         'LISTO' => s.esListo && !s.confirmadoFarmacia,
         'COMPLETADOS' => s.esCompletado,
         'ARCHIVADOS' => s.esCancelado || s.esRechazado,
@@ -176,14 +176,13 @@ class _SolicitudesAbastecimientoViewState
       for (final e in [
         ('TODOS', 'Total', Icons.folder_copy_outlined),
         if (_origen != 'TRASLADO_ALMACEN') ...[
-          ('EN_CURSO', 'En curso', Icons.pending_actions_rounded),
           ('PENDIENTES', 'Pendientes', Icons.mark_email_unread_outlined),
           ('EN_PREPARACION', 'En preparación', Icons.inventory_2_outlined),
         ],
         ('LISTO', 'Por recibir', Icons.local_shipping_outlined),
         ('COMPLETADOS', 'Completados', Icons.verified_outlined),
         if (_origen != 'TRASLADO_ALMACEN')
-          ('ARCHIVADOS', 'Archivados', Icons.archive_outlined),
+          ('ARCHIVADOS', 'Cancelados', Icons.cancel_outlined),
       ])
         Semantics(
           button: true,
@@ -420,7 +419,6 @@ class _SolicitudesAbastecimientoViewState
       'TODOS',
       'PENDIENTES',
       'EN_PREPARACION',
-      'EN_CURSO',
       'LISTO',
       'COMPLETADOS',
       'ARCHIVADOS',
@@ -466,7 +464,6 @@ class _SolicitudesAbastecimientoViewState
   }
 
   Color get _rojo => _acento;
-  Color get _rojoSuave => _acento.withValues(alpha: .08);
   static const _grisFondo = Color(0xFFF4F6FB);
   static const _grisBorde = Color(0xFFE5E7EB);
   static const _blanco = Colors.white;
@@ -1093,6 +1090,57 @@ class _SolicitudesAbastecimientoViewState
     ),
   );
 
+  Widget _notaPedido({
+    required String area,
+    required String etiquetaUsuario,
+    required String? usuario,
+    required String texto,
+    required DateTime? fecha,
+    String etiquetaTexto = 'Justificación',
+  }) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: AppColors.farmaciaColor.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AppColors.almacenColor.withValues(alpha: .55)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _campoNota('Área', area),
+        const SizedBox(height: 8),
+        _campoNota(
+          etiquetaUsuario,
+          usuario?.trim().isNotEmpty == true
+              ? usuario!.trim()
+              : 'Usuario no disponible',
+        ),
+        const SizedBox(height: 8),
+        _campoNota(etiquetaTexto, texto.trim()),
+        const SizedBox(height: 8),
+        _campoNota(
+          'Fecha y hora',
+          fecha == null ? 'Sin fecha registrada' : _fechaHora(fecha),
+        ),
+      ],
+    ),
+  );
+
+  Widget _campoNota(String etiqueta, String valor) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '$etiqueta: ',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        TextSpan(text: valor),
+      ],
+    ),
+    style: const TextStyle(fontSize: 13, height: 1.45, color: _texto),
+  );
+
   Widget _cabeceraDetalle(String titulo, IconData icono) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: CabeceraMenu(titulo: titulo, icono: icono, color: _acento),
@@ -1121,8 +1169,21 @@ class _SolicitudesAbastecimientoViewState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                it.nombreMedicamento,
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: it.nombreMedicamento),
+                    TextSpan(
+                      text:
+                          ' - ${it.laboratorio.trim().isEmpty ? "Laboratorio no registrado" : it.laboratorio.trim()}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: _textoSecundario,
+                      ),
+                    ),
+                  ],
+                ),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -1130,15 +1191,28 @@ class _SolicitudesAbastecimientoViewState
                   height: 1.4,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                it.laboratorio.isEmpty
-                    ? 'Laboratorio no registrado'
-                    : it.laboratorio,
-                style: const TextStyle(fontSize: 12, color: _textoSecundario),
-              ),
               const SizedBox(height: 10),
-              _cantidadPedido('Solicitado', it.cantidadSolicitada),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.farmaciaColor.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Solicitado: ${it.cantidadSolicitada} und.',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.farmaciaColor,
+                    ),
+                  ),
+                ),
+              ),
               if (it.cantidadDespachada > 0)
                 _cantidadPedido('Despachado', it.cantidadDespachada),
               if (it.cantidadDevuelta > 0)
@@ -1321,78 +1395,55 @@ class _SolicitudesAbastecimientoViewState
                 : 'Reposición de stock',
           ),
 
-          if (item.notas != null && item.notas!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _grisFondo,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '${item.iniciativa == 'TRASLADO_ALMACEN' ? 'Motivo del envío' : 'Nota de Farmacia'}: ${item.notas}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  color: _textoSecundario,
-                ),
-              ),
+          if (item.notas?.trim().isNotEmpty ?? false)
+            _notaPedido(
+              area: item.iniciativa == 'TRASLADO_ALMACEN'
+                  ? 'Almacén'
+                  : 'Farmacia',
+              etiquetaUsuario: 'Registrado por',
+              usuario: item.solicitanteNombre,
+              etiquetaTexto: item.iniciativa == 'TRASLADO_ALMACEN'
+                  ? 'Justificación'
+                  : 'Nota',
+              texto: item.notas!,
+              fecha: item.fechaSolicitud,
             ),
-          ],
-
-          if (item.motivoCancelacion != null &&
-              item.motivoCancelacion!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _grisFondo,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: _grisBorde),
-              ),
-              child: Text(
-                'Cancelado por ${item.canceladoPorNombre ?? "Farmacia"}\n${item.motivoCancelacion}\n${_fechaHora(item.fechaCancelacion)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _textoSecundario,
-                ),
-              ),
+          if ((item.notasAlmacen?.trim().isNotEmpty ?? false) &&
+              (item.iniciativa != 'TRASLADO_ALMACEN' ||
+                  item.notasAlmacen!.trim() != item.notas?.trim()))
+            _notaPedido(
+              area: 'Almacén',
+              etiquetaUsuario: 'Despachado por',
+              usuario: item.responsableAlmacenNombre,
+              etiquetaTexto: 'Nota de despacho',
+              texto: item.notasAlmacen!,
+              fecha: item.fechaDespacho ?? item.fechaListo,
             ),
-          ],
-
-          if (item.motivoRechazo != null && item.motivoRechazo!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _rojoSuave,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFFCDD2)),
-              ),
-              child: Text(
-                'Rechazado por ${item.rechazadoPorNombre ?? "Almacén"}\n${item.motivoRechazo}\n${_fechaHora(item.fechaRechazo)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _rojo,
-                ),
-              ),
+          if (item.motivoCancelacion?.trim().isNotEmpty ?? false)
+            _notaPedido(
+              area: 'Farmacia',
+              etiquetaUsuario: 'Cancelado por',
+              usuario: item.canceladoPorNombre,
+              texto: item.motivoCancelacion!,
+              fecha: item.fechaCancelacion,
             ),
-          ],
-
-          if (item.observacionRecepcion != null) ...[
-            const SizedBox(height: 8),
-            _aviso(
-              Icons.assignment_return_rounded,
-              'Recepción con observación',
-              item.observacionRecepcion!,
-              _rojo,
+          if (item.motivoRechazo?.trim().isNotEmpty ?? false)
+            _notaPedido(
+              area: 'Almacén',
+              etiquetaUsuario: 'Rechazado por',
+              usuario: item.rechazadoPorNombre,
+              texto: item.motivoRechazo!,
+              fecha: item.fechaRechazo,
             ),
-          ],
+          if (item.observacionRecepcion?.trim().isNotEmpty ?? false)
+            _notaPedido(
+              area: 'Farmacia',
+              etiquetaUsuario: 'Recibido por',
+              usuario: item.responsableFarmaciaNombre,
+              etiquetaTexto: 'Observación de recepción',
+              texto: item.observacionRecepcion!,
+              fecha: item.fechaConfirmacionFarmacia ?? item.fechaCompletado,
+            ),
           if (item.modalidadEntrega != null) ...[
             const SizedBox(height: 8),
             Row(
