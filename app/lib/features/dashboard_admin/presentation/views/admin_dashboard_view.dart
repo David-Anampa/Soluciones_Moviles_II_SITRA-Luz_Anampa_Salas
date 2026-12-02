@@ -45,11 +45,11 @@ class AdminDashboardView extends StatelessWidget {
     String titulo,
     IconData icono,
     List<_Module> modules,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  ) => SeccionMenu(
+    titulo: titulo,
+    icono: icono,
+    color: _red,
     children: [
-      CabeceraMenu(titulo: titulo, icono: icono, color: _red),
-      const SizedBox(height: 16),
       CuadriculaPanel(
         children: [
           for (final module in modules)

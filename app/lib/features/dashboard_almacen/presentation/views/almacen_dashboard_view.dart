@@ -175,130 +175,132 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                   const SizedBox(height: 20),
 
                   // 2. MÉTRICAS OPERATIVAS REALES DE ALMACÉN
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.almacenColor,
                     titulo: 'Estado del Almacén General',
                     icono: Icons.warehouse_outlined,
+
+                    children: [
+                      if (state is AlmacenLoaded) ...[
+                        CuadriculaPanel(
+                          esResumen: true,
+                          children: [
+                            _buildMetricCard(
+                              title: 'Total Unidades',
+                              value: '${state.totalUnidades}',
+                              subtitle: 'Físico en Almacén',
+                              icon: Icons.inventory_rounded,
+                              color: AppColors.almacenColor,
+                            ),
+                            _buildMetricCard(
+                              title: 'Lotes Registrados',
+                              value: '${state.inventario.length}',
+                              subtitle: 'Lotes únicos',
+                              icon: Icons.numbers_rounded,
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        CuadriculaPanel(
+                          esResumen: true,
+                          children: [
+                            _buildMetricCard(
+                              title: 'Alertas FEFO',
+                              value: '${state.lotesCriticos}',
+                              subtitle: 'Vence < 30 días',
+                              icon: Icons.warning_amber_rounded,
+                              color: state.lotesCriticos > 0
+                                  ? AppColors.error
+                                  : AppColors.success,
+                            ),
+                            _buildMetricCard(
+                              title: 'Cadena de Frío',
+                              value: '${state.articulosCadenaFrio}',
+                              subtitle: '2.0 °C a 8.0 °C',
+                              icon: Icons.ac_unit_rounded,
+                              color: Colors.teal,
+                            ),
+                          ],
+                        ),
+                      ] else if (state is AlmacenLoading) ...[
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(
+                              color: AppColors.almacenColor,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const Text('Sin datos disponibles'),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 12),
-
-                  if (state is AlmacenLoaded) ...[
-                    CuadriculaPanel(
-                      esResumen: true,
-                      children: [
-                        _buildMetricCard(
-                          title: 'Total Unidades',
-                          value: '${state.totalUnidades}',
-                          subtitle: 'Físico en Almacén',
-                          icon: Icons.inventory_rounded,
-                          color: AppColors.almacenColor,
-                        ),
-                        _buildMetricCard(
-                          title: 'Lotes Registrados',
-                          value: '${state.inventario.length}',
-                          subtitle: 'Lotes únicos',
-                          icon: Icons.numbers_rounded,
-                          color: AppColors.primary,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    CuadriculaPanel(
-                      esResumen: true,
-                      children: [
-                        _buildMetricCard(
-                          title: 'Alertas FEFO',
-                          value: '${state.lotesCriticos}',
-                          subtitle: 'Vence < 30 días',
-                          icon: Icons.warning_amber_rounded,
-                          color: state.lotesCriticos > 0
-                              ? AppColors.error
-                              : AppColors.success,
-                        ),
-                        _buildMetricCard(
-                          title: 'Cadena de Frío',
-                          value: '${state.articulosCadenaFrio}',
-                          subtitle: '2.0 °C a 8.0 °C',
-                          icon: Icons.ac_unit_rounded,
-                          color: Colors.teal,
-                        ),
-                      ],
-                    ),
-                  ] else if (state is AlmacenLoading) ...[
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(
-                          color: AppColors.almacenColor,
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    const Text('Sin datos disponibles'),
-                  ],
-
                   const SizedBox(height: 24),
 
                   // 3. ACCIONES RÁPIDAS
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.almacenColor,
                     titulo: 'Operaciones de Almacén',
                     icono: Icons.inventory_2_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
                     children: [
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Registrar medicamento',
-                        icono: Icons.medication_outlined,
-                        onTap: _abrirRegistroMedicamento,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Escanear medicamento',
-                        icono: Icons.qr_code_scanner_rounded,
-                        onTap: _abrirEscanerCamara,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Ingresar lote',
-                        icono: Icons.playlist_add_rounded,
-                        onTap: state is AlmacenLoaded
-                            ? () => _abrirIngresoLote(state)
-                            : null,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Abastecimiento de Farmacia',
-                        icono: Icons.inventory_2_outlined,
-                        onTap: _abrirSolicitudesAbastecimiento,
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Ingresos y correcciones',
-                        icono: Icons.receipt_long_outlined,
-                        onTap: () async {
-                          final vm = context.read<AlmacenViewModel>();
-                          await Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const IngresosCorreccionesView(),
-                            ),
-                          );
-                          if (mounted) await vm.cargarInventario();
-                        },
-                      ),
-                      BotonModulo(
-                        color: AppColors.almacenColor,
-                        nombre: 'Gestionar inventario',
-                        icono: Icons.inventory_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const GestionInventarioAlmacenView(),
+                      CuadriculaPanel(
+                        children: [
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Registrar medicamento',
+                            icono: Icons.medication_outlined,
+                            onTap: _abrirRegistroMedicamento,
                           ),
-                        ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Escanear medicamento',
+                            icono: Icons.qr_code_scanner_rounded,
+                            onTap: _abrirEscanerCamara,
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Ingresar lote',
+                            icono: Icons.playlist_add_rounded,
+                            onTap: state is AlmacenLoaded
+                                ? () => _abrirIngresoLote(state)
+                                : null,
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Abastecimiento de Farmacia',
+                            icono: Icons.inventory_2_outlined,
+                            onTap: _abrirSolicitudesAbastecimiento,
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Ingresos y correcciones',
+                            icono: Icons.receipt_long_outlined,
+                            onTap: () async {
+                              final vm = context.read<AlmacenViewModel>();
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const IngresosCorreccionesView(),
+                                ),
+                              );
+                              if (mounted) await vm.cargarInventario();
+                            },
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Gestionar inventario',
+                            icono: Icons.inventory_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const GestionInventarioAlmacenView(),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

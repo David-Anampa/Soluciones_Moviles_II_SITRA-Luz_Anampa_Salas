@@ -1,3 +1,4 @@
+import 'panel_filtros_pedidos.dart';
 import '../services/notification_service.dart';
 import '../theme/tema_area.dart';
 import '../theme/app_theme.dart';
@@ -198,24 +199,21 @@ class _AvisosPendientesState extends State<AvisosPendientes>
     if (farmacia && !_consultado) {
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: SeccionMenu(
+          titulo: 'Solicitudes pendientes',
+          icono: Icons.notifications_active_outlined,
+          color: widget.color,
+          accion: const IconButton(
+            onPressed: null,
+            disabledColor: Colors.white54,
+            tooltip: 'Consultando pendientes',
+            icon: Icon(Icons.refresh_rounded, size: 22),
+          ),
           children: [
-            CabeceraMenu(
-              titulo: 'Solicitudes pendientes',
-              icono: Icons.notifications_active_outlined,
-              color: widget.color,
-            ),
-            const SizedBox(height: 14),
-            Container(
+            ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 178),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: widget.color.withValues(alpha: .22)),
-              ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   CircularProgressIndicator(color: widget.color),
@@ -242,217 +240,202 @@ class _AvisosPendientesState extends State<AvisosPendientes>
       cantidad: pendientesFarmacia.fold<int>(0, (s, g) => s + g.cantidad),
       urgentes: pendientesFarmacia.fold<int>(0, (s, g) => s + g.urgentes),
     );
-    final contenido = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: widget.color.withValues(alpha: .22)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!farmacia && !almacen)
-            Row(
-              children: [
-                Icon(
-                  Icons.notifications_active_outlined,
-                  color: widget.color,
-                  size: 24,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    widget.ambito == 'ENFERMERIA'
-                        ? 'Pedidos listos para recoger'
-                        : 'Solicitudes pendientes',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF262630),
-                    ),
+    final contenido = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!farmacia && !almacen)
+          Row(
+            children: [
+              Icon(
+                Icons.notifications_active_outlined,
+                color: widget.color,
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  widget.ambito == 'ENFERMERIA'
+                      ? 'Pedidos listos para recoger'
+                      : 'Solicitudes pendientes',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF262630),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Actualizar pendientes',
-                  onPressed: _cargando ? null : _cargar,
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                ),
-              ],
-            ),
-          if (_total > 0 && !farmacia && !almacen)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 8),
-              child: Text(
-                '$_total ${_total == 1 ? "solicitud en total" : "solicitudes en total"}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: widget.color,
-                ),
+              ),
+              IconButton(
+                tooltip: 'Actualizar pendientes',
+                onPressed: _cargando ? null : _cargar,
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+        if (_total > 0 && !farmacia && !almacen)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            child: Text(
+              '$_total ${_total == 1 ? "solicitud en total" : "solicitudes en total"}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: widget.color,
               ),
             ),
-          if (_error)
-            TextButton.icon(
-              onPressed: _cargando ? null : _cargar,
-              icon: const Icon(Icons.sync_problem_rounded),
-              label: Text(
-                _total > 0
-                    ? 'Datos previos · Volver a actualizar'
-                    : 'No se pudieron consultar pendientes. Reintentar',
-              ),
+          ),
+        if (_error)
+          TextButton.icon(
+            onPressed: _cargando ? null : _cargar,
+            icon: const Icon(Icons.sync_problem_rounded),
+            label: Text(
+              _total > 0
+                  ? 'Datos previos · Volver a actualizar'
+                  : 'No se pudieron consultar pendientes. Reintentar',
             ),
-          if (farmacia && areas.isNotEmpty) ...[
-            CuadriculaPanel(
-              esResumen: true,
-              children: [
-                for (final grupo in areas)
-                  TarjetaPendientesArea(
-                    codigo: grupo.areaCodigo,
-                    nombre: grupo.areaNombre,
-                    urgentes: grupo.urgentes,
-                    normales: grupo.normales,
-                    color: _coloresAreas[grupo.areaCodigo] ?? widget.color,
-                    onAbrir: _abriendo || grupo.cantidad == 0
-                        ? null
-                        : () => _abrir(grupo),
-                  ),
+          ),
+        if (farmacia && areas.isNotEmpty) ...[
+          CuadriculaPanel(
+            esResumen: true,
+            children: [
+              for (final grupo in areas)
                 TarjetaPendientesArea(
-                  codigo: 'TOTAL_AREAS',
-                  nombre: 'Total de áreas',
-                  urgentes: areas.fold<int>(0, (s, g) => s + g.urgentes),
-                  normales: areas.fold<int>(0, (s, g) => s + g.normales),
-                  color: widget.color,
-                  invertida: true,
+                  codigo: grupo.areaCodigo,
+                  nombre: grupo.areaNombre,
+                  urgentes: grupo.urgentes,
+                  normales: grupo.normales,
+                  color: _coloresAreas[grupo.areaCodigo] ?? widget.color,
+                  onAbrir: _abriendo || grupo.cantidad == 0
+                      ? null
+                      : () => _abrir(grupo),
                 ),
-              ],
-            ),
-          ],
-          if (almacen)
-            TarjetaPendientesArea(
-              codigo: 'FARMACIA',
-              nombre: 'Farmacia',
-              urgentes: 0,
-              normales: 0,
-              cantidadUnica: grupoFarmacia.cantidad,
-              color: AppColors.farmaciaColor,
-              onAbrir: _abriendo || grupoFarmacia.cantidad == 0
-                  ? null
-                  : () => _abrir(grupoFarmacia),
-            ),
-          if (!almacen && !farmacia)
-            for (final grupo in _grupos.where(
-              (g) => !farmacia || g.tipo != 'PEDIDO_CLINICO',
-            ))
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Divider(height: 1, color: Color(0xFFE8E9EF)),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            grupo.areaNombre,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: widget.color,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: widget.color.withValues(alpha: .1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${grupo.cantidad}',
-                            semanticsLabel: '${grupo.cantidad} solicitudes',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: widget.color,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      grupo.descripcion,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF626675),
-                      ),
-                    ),
-                    if (grupo.urgentes > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${grupo.urgentes} ${grupo.urgentes == 1 ? "urgente" : "urgentes"}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFB3261E),
-                          ),
-                        ),
-                      ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _abriendo ? null : () => _abrir(grupo),
-                        iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                        label: Text(
-                          grupo.tipo == 'RECOJO' ||
-                                  grupo.tipo == 'RECEPCION_ALMACEN'
-                              ? 'Revisar recepción'
-                              : 'Ver solicitudes',
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: widget.color,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              TarjetaPendientesArea(
+                codigo: 'TOTAL_AREAS',
+                nombre: 'Total de áreas',
+                urgentes: areas.fold<int>(0, (s, g) => s + g.urgentes),
+                normales: areas.fold<int>(0, (s, g) => s + g.normales),
+                color: widget.color,
+                invertida: true,
               ),
+            ],
+          ),
         ],
-      ),
+        if (almacen)
+          TarjetaPendientesArea(
+            codigo: 'FARMACIA',
+            nombre: 'Farmacia',
+            urgentes: 0,
+            normales: 0,
+            cantidadUnica: grupoFarmacia.cantidad,
+            color: AppColors.farmaciaColor,
+            onAbrir: _abriendo || grupoFarmacia.cantidad == 0
+                ? null
+                : () => _abrir(grupoFarmacia),
+          ),
+        if (!almacen && !farmacia)
+          for (final grupo in _grupos.where(
+            (g) => !farmacia || g.tipo != 'PEDIDO_CLINICO',
+          ))
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 1, color: Color(0xFFE8E9EF)),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          grupo.areaNombre,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: widget.color,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.color.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${grupo.cantidad}',
+                          semanticsLabel: '${grupo.cantidad} solicitudes',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: widget.color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    grupo.descripcion,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF626675),
+                    ),
+                  ),
+                  if (grupo.urgentes > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${grupo.urgentes} ${grupo.urgentes == 1 ? "urgente" : "urgentes"}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB3261E),
+                        ),
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _abriendo ? null : () => _abrir(grupo),
+                      iconAlignment: IconAlignment.end,
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                      label: Text(
+                        grupo.tipo == 'RECOJO' ||
+                                grupo.tipo == 'RECEPCION_ALMACEN'
+                            ? 'Revisar recepción'
+                            : 'Ver solicitudes',
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: widget.color,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      ],
     );
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: farmacia || almacen
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CabeceraMenu(
-                  titulo: 'Solicitudes pendientes',
-                  icono: Icons.notifications_active_outlined,
-                  color: widget.color,
-                  accion: IconButton(
-                    tooltip: 'Actualizar pendientes',
-                    onPressed: _cargando ? null : _cargar,
-                    color: Colors.white,
-                    disabledColor: Colors.white54,
-                    icon: const Icon(Icons.refresh_rounded, size: 22),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                contenido,
-              ],
+          ? SeccionMenu(
+              titulo: 'Solicitudes pendientes',
+              icono: Icons.notifications_active_outlined,
+              color: widget.color,
+              accion: IconButton(
+                tooltip: 'Actualizar pendientes',
+                onPressed: _cargando ? null : _cargar,
+                color: Colors.white,
+                disabledColor: Colors.white54,
+                icon: const Icon(Icons.refresh_rounded, size: 22),
+              ),
+              children: [contenido],
             )
-          : contenido,
+          : PanelFiltrosPedidos(children: [contenido]),
     );
   }
 }

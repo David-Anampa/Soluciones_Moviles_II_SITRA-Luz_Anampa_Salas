@@ -303,128 +303,130 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                   const SizedBox(height: 20),
 
                   // Métricas de atención
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.almacenColor,
                     titulo: 'Pedidos con Almacén',
                     icono: Icons.inventory_2_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
-                    esResumen: true,
                     children: [
-                      _buildMetricCard(
-                        title: 'Pendientes',
-                        value: contar((s) => s.esPendiente),
-                        icon: Icons.mark_email_unread_outlined,
-                        onTap: () =>
-                            _abrirMisSolicitudes(estadoInicial: 'PENDIENTES'),
-                      ),
-                      _buildMetricCard(
-                        title: 'En preparación',
-                        value: contar((s) => s.esEnPreparacion),
-                        icon: Icons.inventory_2_outlined,
-                        onTap: () => _abrirMisSolicitudes(
-                          estadoInicial: 'EN_PREPARACION',
-                        ),
-                      ),
-                      _buildMetricCard(
-                        title: 'Por recibir',
-                        value: contar(
-                          (s) => s.esListo && !s.confirmadoFarmacia,
-                        ),
-                        icon: Icons.local_shipping_outlined,
-                        onTap: () => _abrirMisSolicitudes(
-                          estadoInicial: 'LISTO',
-                          origenInicial: origenPorRecibir,
-                        ),
-                      ),
-                      _buildMetricCard(
-                        title: 'Total pendiente',
-                        value: contar((s) => s.esEnCurso),
-                        icon: Icons.folder_copy_outlined,
-                        destacado: true,
-                        onTap: () => _abrirMisSolicitudes(
-                          soloPorCompletarInicial: true,
-                          origenInicial: origenPorRecibir,
-                        ),
+                      CuadriculaPanel(
+                        esResumen: true,
+                        children: [
+                          _buildMetricCard(
+                            title: 'Pendientes',
+                            value: contar((s) => s.esPendiente),
+                            icon: Icons.mark_email_unread_outlined,
+                            onTap: () => _abrirMisSolicitudes(
+                              estadoInicial: 'PENDIENTES',
+                            ),
+                          ),
+                          _buildMetricCard(
+                            title: 'En preparación',
+                            value: contar((s) => s.esEnPreparacion),
+                            icon: Icons.inventory_2_outlined,
+                            onTap: () => _abrirMisSolicitudes(
+                              estadoInicial: 'EN_PREPARACION',
+                            ),
+                          ),
+                          _buildMetricCard(
+                            title: 'Por recibir',
+                            value: contar(
+                              (s) => s.esListo && !s.confirmadoFarmacia,
+                            ),
+                            icon: Icons.local_shipping_outlined,
+                            onTap: () => _abrirMisSolicitudes(
+                              estadoInicial: 'LISTO',
+                              origenInicial: origenPorRecibir,
+                            ),
+                          ),
+                          _buildMetricCard(
+                            title: 'Total pendiente',
+                            value: contar((s) => s.esEnCurso),
+                            icon: Icons.folder_copy_outlined,
+                            destacado: true,
+                            onTap: () => _abrirMisSolicitudes(
+                              soloPorCompletarInicial: true,
+                              origenInicial: origenPorRecibir,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 24),
 
                   // Acciones directas
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.farmaciaColor,
                     titulo: 'Operaciones de Farmacia',
                     icono: Icons.local_pharmacy_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
                     children: [
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Solicitar a Almacén',
-                        icono: Icons.add_shopping_cart_rounded,
-                        onTap: _abrirCrearSolicitud,
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Solicitudes y recepción',
-                        icono: Icons.download_done_rounded,
-                        onTap: _abrirMisSolicitudes,
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Atender pedidos de áreas',
-                        icono: Icons.fact_check_rounded,
-                        onTap: () => _abrirAtencionFichas(),
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Mi historial de fichas',
-                        icono: Icons.history_rounded,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const HistorialFarmaciaView(),
+                      CuadriculaPanel(
+                        children: [
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Solicitar a Almacén',
+                            icono: Icons.add_shopping_cart_rounded,
+                            onTap: _abrirCrearSolicitud,
                           ),
-                        ),
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Consultar existencias',
-                        icono: Icons.warehouse_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const StockUbicacionesView(
-                              puedeSolicitar: true,
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Solicitudes y recepción',
+                            icono: Icons.download_done_rounded,
+                            onTap: _abrirMisSolicitudes,
+                          ),
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Atender pedidos de áreas',
+                            icono: Icons.fact_check_rounded,
+                            onTap: () => _abrirAtencionFichas(),
+                          ),
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Mi historial de fichas',
+                            icono: Icons.history_rounded,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const HistorialFarmaciaView(),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Consultar kits por área',
-                        icono: Icons.medical_services_outlined,
-                        onTap: () => context.push('/kits?vista=FARMACIA'),
-                      ),
-                      BotonModulo(
-                        color: AppColors.farmaciaColor,
-                        nombre: 'Reportes y diferencias',
-                        icono: Icons.rule_folder_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const DiferenciasAbastecimientoView(
-                              esFarmacia: true,
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Consultar existencias',
+                            icono: Icons.warehouse_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const StockUbicacionesView(
+                                  puedeSolicitar: true,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Consultar kits por área',
+                            icono: Icons.medical_services_outlined,
+                            onTap: () => context.push('/kits?vista=FARMACIA'),
+                          ),
+                          BotonModulo(
+                            color: AppColors.farmaciaColor,
+                            nombre: 'Reportes y diferencias',
+                            icono: Icons.rule_folder_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const DiferenciasAbastecimientoView(
+                                      esFarmacia: true,
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 40),
                 ],
               ),

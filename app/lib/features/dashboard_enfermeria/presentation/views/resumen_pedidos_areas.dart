@@ -25,22 +25,18 @@ class ResumenPedidosAreas extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    child: SeccionMenu(
+      titulo: 'Pedidos de mis áreas',
+      icono: Icons.assignment_outlined,
+      color: AppColors.enfermeriaColor,
+      accion: IconButton(
+        tooltip: 'Actualizar pedidos',
+        onPressed: cargando ? null : onActualizar,
+        color: Colors.white,
+        disabledColor: Colors.white54,
+        icon: const Icon(Icons.refresh_rounded),
+      ),
       children: [
-        CabeceraMenu(
-          titulo: 'Pedidos de mis áreas',
-          icono: Icons.assignment_outlined,
-          color: AppColors.enfermeriaColor,
-          accion: IconButton(
-            tooltip: 'Actualizar pedidos',
-            onPressed: cargando ? null : onActualizar,
-            color: Colors.white,
-            disabledColor: Colors.white54,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ),
-        const SizedBox(height: 14),
         if (cargando && areas.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),

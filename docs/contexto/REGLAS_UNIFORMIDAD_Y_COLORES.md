@@ -1,5 +1,26 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Todas las zonas de los menús dentro de su panel — 01/12/2026
+
+SeccionMenu reutiliza el box blanco compartido y reúne CabeceraMenu, separación
+12 y contenido dentro del mismo marco. Aplicar en los cinco inicios: Administración
+(Administración y Vistas por rol); Farmacia (Solicitudes pendientes, Pedidos con
+Almacén y Operaciones); Almacén (Solicitudes pendientes, Estado y Operaciones);
+Enfermería (Pedidos de mis áreas, Resumen del servicio y Operaciones); Jefatura
+(Consultas de supervisión e Historial y auditoría). También el estado inicial de
+carga de avisos usa esta estructura. Quitar el doble contenedor interior de avisos;
+las tarjetas individuales mantienen su diseño y las cuadrículas dos columnas.
+Conservar colores de cada módulo/área, indicadores semánticos, navegación,
+permisos y contadores. No envolver los banners de bienvenida degradados en otro
+marco ni cambiar las barras superiores. Esta revisión abarca los menús de inicio;
+no afirmar que se revisaron todos los formularios internos de la aplicación.
+
+Estado del abastecimiento también debe estar en su box blanco: incluir encabezado,
+filtro de pendientes cuando corresponda y todas las tarjetas de estado. Usar el
+mismo PanelFiltrosPedidos de Buscar pedidos en Farmacia y Almacén. Bordes de cada
+tarjeta de estado algo más visibles: 1.5 px al 40% del color del módulo y selección
+a 2 px al 90%, conservando fondo pastel e iconos del acento correspondiente.
+
 ## Panel de filtros y paginación en una fila — 01/12/2026
 
 PanelFiltrosPedidos contiene el encabezado Buscar pedidos, buscador, comboboxes,

@@ -275,78 +275,78 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
                   const SizedBox(height: 20),
 
                   // Métricas en tiempo real del servicio
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.enfermeriaColor,
                     titulo: 'Resumen del servicio',
                     icono: Icons.monitor_heart_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
-                    esResumen: true,
                     children: [
-                      _buildMetricCard(
-                        title: 'En Farmacia',
-                        value: '$_itemsDisponiblesFarmacia',
-                        subtitle: 'Productos con stock vigente',
-                        icon: Icons.medical_services_outlined,
-                        color: AppColors.enfermeriaColor,
-                      ),
-                      _buildMetricCard(
-                        title: 'Fichas entregadas',
-                        value: '$_fichasEntregadas',
-                        subtitle: 'Atendidas con lote FEFO',
-                        icon: Icons.verified_outlined,
-                        color: AppColors.success,
+                      CuadriculaPanel(
+                        esResumen: true,
+                        children: [
+                          _buildMetricCard(
+                            title: 'En Farmacia',
+                            value: '$_itemsDisponiblesFarmacia',
+                            subtitle: 'Productos con stock vigente',
+                            icon: Icons.medical_services_outlined,
+                            color: AppColors.enfermeriaColor,
+                          ),
+                          _buildMetricCard(
+                            title: 'Fichas entregadas',
+                            value: '$_fichasEntregadas',
+                            subtitle: 'Atendidas con lote FEFO',
+                            icon: Icons.verified_outlined,
+                            color: AppColors.success,
+                          ),
+                        ],
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 24),
 
                   // Módulos operativos reales
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.enfermeriaColor,
                     titulo: 'Operaciones del área',
                     icono: Icons.medical_services_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
                     children: [
-                      BotonModulo(
-                        color: AppColors.enfermeriaColor,
-                        nombre: 'Registrar pedido',
-                        icono: Icons.assignment_add,
-                        onTap: _abrirNuevaFicha,
-                      ),
-                      BotonModulo(
-                        color: AppColors.enfermeriaColor,
-                        nombre: 'Consultar y recibir pedidos',
-                        icono: Icons.fact_check_rounded,
-                        onTap: () => _abrirListadoFichas(),
-                      ),
-                      BotonModulo(
-                        color: AppColors.enfermeriaColor,
-                        nombre: 'Gestionar kits del área',
-                        icono: Icons.medical_services_outlined,
-                        onTap: () => context.push('/kits?vista=ENFERMERIA'),
-                      ),
-                      BotonModulo(
-                        color: AppColors.enfermeriaColor,
-                        nombre: 'Consultar existencias',
-                        icono: Icons.warehouse_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const StockUbicacionesView(
-                              puedeSolicitar: false,
+                      CuadriculaPanel(
+                        children: [
+                          BotonModulo(
+                            color: AppColors.enfermeriaColor,
+                            nombre: 'Registrar pedido',
+                            icono: Icons.assignment_add,
+                            onTap: _abrirNuevaFicha,
+                          ),
+                          BotonModulo(
+                            color: AppColors.enfermeriaColor,
+                            nombre: 'Consultar y recibir pedidos',
+                            icono: Icons.fact_check_rounded,
+                            onTap: () => _abrirListadoFichas(),
+                          ),
+                          BotonModulo(
+                            color: AppColors.enfermeriaColor,
+                            nombre: 'Gestionar kits del área',
+                            icono: Icons.medical_services_outlined,
+                            onTap: () => context.push('/kits?vista=ENFERMERIA'),
+                          ),
+                          BotonModulo(
+                            color: AppColors.enfermeriaColor,
+                            nombre: 'Consultar existencias',
+                            icono: Icons.warehouse_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const StockUbicacionesView(
+                                  puedeSolicitar: false,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 24),
                 ],
               ),

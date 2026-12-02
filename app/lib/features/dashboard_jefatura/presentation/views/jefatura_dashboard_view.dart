@@ -84,83 +84,90 @@ class JefaturaDashboardView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const CabeceraMenu(
+                SeccionMenu(
                   titulo: 'Consultas de supervisión',
                   icono: Icons.manage_search_rounded,
                   color: AppColors.jefaturaColor,
-                ),
-                const SizedBox(height: 12),
-                CuadriculaPanel(
+
                   children: [
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Supervisar pedidos',
-                      icono: Icons.fact_check_outlined,
-                      onTap: () =>
-                          context.push('/fichas?vista=JEFATURA_FARMACIA'),
-                    ),
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Consultar existencias',
-                      icono: Icons.inventory_2_outlined,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const StockUbicacionesView(),
+                    CuadriculaPanel(
+                      children: [
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Supervisar pedidos',
+                          icono: Icons.fact_check_outlined,
+                          onTap: () =>
+                              context.push('/fichas?vista=JEFATURA_FARMACIA'),
                         ),
-                      ),
-                    ),
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Consultar kits por área',
-                      icono: Icons.medical_services_outlined,
-                      onTap: () =>
-                          context.push('/kits?vista=JEFATURA_FARMACIA'),
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Consultar existencias',
+                          icono: Icons.inventory_2_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const StockUbicacionesView(),
+                            ),
+                          ),
+                        ),
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Consultar kits por área',
+                          icono: Icons.medical_services_outlined,
+                          onTap: () =>
+                              context.push('/kits?vista=JEFATURA_FARMACIA'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 const SizedBox(height: 24),
-                const CabeceraMenu(
+                SeccionMenu(
                   titulo: 'Historial y auditoría',
                   icono: Icons.policy_outlined,
                   color: AppColors.jefaturaColor,
-                ),
-                const SizedBox(height: 12),
-                CuadriculaPanel(
+
                   children: [
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Historial de Almacén',
-                      icono: Icons.local_shipping_outlined,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const SolicitudesAbastecimientoView(
-                            soloLectura: true,
+                    CuadriculaPanel(
+                      children: [
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Historial de Almacén',
+                          icono: Icons.local_shipping_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const SolicitudesAbastecimientoView(
+                                    soloLectura: true,
+                                  ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Reportes y diferencias',
-                      icono: Icons.rule_folder_outlined,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const DiferenciasAbastecimientoView(
-                            soloLectura: true,
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Reportes y diferencias',
+                          icono: Icons.rule_folder_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const DiferenciasAbastecimientoView(
+                                    soloLectura: true,
+                                  ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    BotonModulo(
-                      color: AppColors.jefaturaColor,
-                      nombre: 'Ingresos y correcciones',
-                      icono: Icons.receipt_long_outlined,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              const IngresosCorreccionesView(soloLectura: true),
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Ingresos y correcciones',
+                          icono: Icons.receipt_long_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const IngresosCorreccionesView(
+                                soloLectura: true,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),

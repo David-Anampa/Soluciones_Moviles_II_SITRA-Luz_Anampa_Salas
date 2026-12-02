@@ -201,8 +201,9 @@ class _SolicitudesAbastecimientoViewState
               borderRadius: BorderRadius.circular(12),
               side: BorderSide(
                 color: _acento.withValues(
-                  alpha: _filtroEstado == e.$1 ? .45 : .18,
+                  alpha: _filtroEstado == e.$1 ? .90 : .40,
                 ),
+                width: _filtroEstado == e.$1 ? 2 : 1.5,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -808,33 +809,38 @@ class _SolicitudesAbastecimientoViewState
         children: [
           _pestanas(),
           const SizedBox(height: 20),
-          const FranjaPedidos(
-            titulo: 'Estado del abastecimiento',
-            icono: Icons.inventory_2_outlined,
-          ),
-          const SizedBox(height: 12),
-          if (_actual.soloPorCompletar)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Wrap(
-                children: [
-                  InputChip(
-                    avatar: Icon(
-                      Icons.pending_actions_rounded,
-                      size: 18,
-                      color: _acento,
-                    ),
-                    label: const Text('Solo pedidos por completar'),
-                    tooltip: 'Incluye pendientes, en preparación y por recibir',
-                    onDeleted: () => setState(() {
-                      _actual.soloPorCompletar = false;
-                      _pagina = 0;
-                    }),
-                  ),
-                ],
+          PanelFiltrosPedidos(
+            children: [
+              const FranjaPedidos(
+                titulo: 'Estado del abastecimiento',
+                icono: Icons.inventory_2_outlined,
               ),
-            ),
-          _tarjetasEstados(candidatas),
+              const SizedBox(height: 12),
+              if (_actual.soloPorCompletar)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    children: [
+                      InputChip(
+                        avatar: Icon(
+                          Icons.pending_actions_rounded,
+                          size: 18,
+                          color: _acento,
+                        ),
+                        label: const Text('Solo pedidos por completar'),
+                        tooltip:
+                            'Incluye pendientes, en preparación y por recibir',
+                        onDeleted: () => setState(() {
+                          _actual.soloPorCompletar = false;
+                          _pagina = 0;
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              _tarjetasEstados(candidatas),
+            ],
+          ),
           const SizedBox(height: 20),
           PanelFiltrosPedidos(
             children: [
