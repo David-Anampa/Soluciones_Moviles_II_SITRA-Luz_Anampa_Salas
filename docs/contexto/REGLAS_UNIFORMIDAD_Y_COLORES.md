@@ -1,5 +1,19 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+Iconos de filtros de estado: Atender pedidos de áreas ya tiene el recuadro de
+referencia y se conserva. En Solicitudes y recepción y Abastecimiento de Almacén,
+envolver todos los iconos de estado en recuadro pastel con esquinas redondeadas,
+relleno 9, radio 10 y borde suave del mismo color. Mantener rojo semántico para
+Cancelados/Anuladas, y el acento de módulo para los demás; no modificar filtros.
+
+Estado de pedidos del listado de fichas también debe incluir su franja y todas
+las tarjetas dentro de PanelFiltrosPedidos, igual que Buscar pedidos. Aplicar en
+Atender pedidos de áreas y demás módulos que reutilizan FichasListadoView.
+Cancelados del abastecimiento usa rojo semántico #B71C1C en icono, contador y
+borde, y fondo rojo suave al seleccionarlo, como Anuladas del listado de fichas.
+Conservar agrupación de cancelados/rechazados y permisos; los otros estados
+continúan con el color del módulo.
+
 ## Todas las zonas de los menús dentro de su panel — 01/12/2026
 
 SeccionMenu reutiliza el box blanco compartido y reúne CabeceraMenu, separación

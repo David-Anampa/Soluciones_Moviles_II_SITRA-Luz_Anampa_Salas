@@ -312,12 +312,16 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                       widget.cabecera!,
                       const SizedBox(height: 16),
                     ],
-                    const FranjaPedidos(
-                      titulo: 'Estado de pedidos',
-                      icono: Icons.inbox_outlined,
+                    PanelFiltrosPedidos(
+                      children: [
+                        const FranjaPedidos(
+                          titulo: 'Estado de pedidos',
+                          icono: Icons.inbox_outlined,
+                        ),
+                        const SizedBox(height: 12),
+                        if (_errorCarga == null) _buildResumenEstados(),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    if (_errorCarga == null) _buildResumenEstados(),
                     const SizedBox(height: 14),
                     _buildPanelFiltros(),
                     const SizedBox(height: 14),

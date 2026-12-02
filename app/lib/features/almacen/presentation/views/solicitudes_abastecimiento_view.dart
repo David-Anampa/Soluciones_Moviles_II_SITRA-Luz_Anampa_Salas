@@ -174,6 +174,9 @@ class _SolicitudesAbastecimientoViewState
     ],
   );
 
+  Color _colorFiltroEstado(String estado) =>
+      estado == 'ARCHIVADOS' ? const Color(0xFFB71C1C) : _acento;
+
   Widget _tarjetasEstados(
     List<PedidoAbastecimientoEntity> pedidos,
   ) => CuadriculaPanel(
@@ -195,14 +198,14 @@ class _SolicitudesAbastecimientoViewState
           selected: _filtroEstado == e.$1,
           child: Material(
             color: _filtroEstado == e.$1
-                ? _acento.withValues(alpha: .10)
+                ? _colorFiltroEstado(e.$1).withValues(alpha: .10)
                 : Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
               side: BorderSide(
-                color: _acento.withValues(
-                  alpha: _filtroEstado == e.$1 ? .90 : .40,
-                ),
+                color: _colorFiltroEstado(
+                  e.$1,
+                ).withValues(alpha: _filtroEstado == e.$1 ? .90 : .40),
                 width: _filtroEstado == e.$1 ? 2 : 1.5,
               ),
             ),
@@ -217,7 +220,23 @@ class _SolicitudesAbastecimientoViewState
                 padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    Icon(e.$3, color: _acento, size: 22),
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: _colorFiltroEstado(e.$1).withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _colorFiltroEstado(
+                            e.$1,
+                          ).withValues(alpha: .20),
+                        ),
+                      ),
+                      child: Icon(
+                        e.$3,
+                        color: _colorFiltroEstado(e.$1),
+                        size: 21,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -226,7 +245,7 @@ class _SolicitudesAbastecimientoViewState
                           Text(
                             '${pedidos.where((s) => _coincideEstado(s, e.$1)).length}',
                             style: TextStyle(
-                              color: _acento,
+                              color: _colorFiltroEstado(e.$1),
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                             ),
