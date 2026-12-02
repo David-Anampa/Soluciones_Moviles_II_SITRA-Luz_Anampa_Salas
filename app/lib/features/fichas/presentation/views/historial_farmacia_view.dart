@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/diseno_adaptable.dart';
+import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/repositories/fichas_repository.dart';
 import 'fichas_listado_view.dart';
 
@@ -19,26 +19,36 @@ class _HistorialFarmaciaState extends State<HistorialFarmaciaView> {
   late final _atendidas =
       widget.atendidas ?? FichasRepository(historialFarmacia: 'ATENDIDAS');
 
-  Widget _cabecera() => AccionesAdaptables(
-    anchoMinimo: 145,
-    acciones: [
+  Widget _cabecera() => CuadriculaPanel(
+    esResumen: true,
+    children: [
       for (final p in [
         (0, 'Registradas por mí', Icons.post_add_rounded),
         (1, 'Atendidas por mí', Icons.fact_check_outlined),
       ])
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: _pestana == p.$1
-                ? AppColors.farmaciaColor
-                : AppColors.farmaciaColor.withValues(alpha: .08),
-            foregroundColor: _pestana == p.$1
-                ? Colors.white
-                : AppColors.farmaciaColor,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        Semantics(
+          selected: _pestana == p.$1,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _pestana == p.$1
+                  ? AppColors.farmaciaColor
+                  : AppColors.farmaciaColor.withValues(alpha: .08),
+              foregroundColor: _pestana == p.$1
+                  ? Colors.white
+                  : AppColors.farmaciaColor,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+            ),
+            onPressed: () => setState(() => _pestana = p.$1),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(p.$3),
+                const SizedBox(height: 8),
+                Text(p.$2, textAlign: TextAlign.center),
+              ],
+            ),
           ),
-          onPressed: () => setState(() => _pestana = p.$1),
-          icon: Icon(p.$3),
-          label: Text(p.$2, textAlign: TextAlign.center),
         ),
     ],
   );

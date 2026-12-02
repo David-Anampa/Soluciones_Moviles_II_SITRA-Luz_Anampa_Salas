@@ -24,8 +24,13 @@ class TarjetaPendientesArea extends StatelessWidget {
 
   IconData get _icono {
     if (iconoFondo != null) return iconoFondo!;
-    if (codigo.toUpperCase() == 'FARMACIA') return Icons.local_pharmacy_rounded;
     if (invertida) return Icons.local_pharmacy_rounded;
+    return iconoArea(codigo);
+  }
+
+  /// La misma identidad visual del área en Farmacia y Enfermería.
+  static IconData iconoArea(String codigo) {
+    if (codigo.toUpperCase() == 'FARMACIA') return Icons.local_pharmacy_rounded;
     final area = codigo.toUpperCase();
     if (area.contains('NEONAT')) return Icons.child_care_rounded;
     if (area.contains('HOSPITAL')) return Icons.bed_rounded;

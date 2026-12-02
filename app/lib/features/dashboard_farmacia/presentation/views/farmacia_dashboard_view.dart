@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
-import 'package:go_router/go_router.dart';
-import '../../../almacen/presentation/views/diferencias_abastecimiento_view.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sitra_app_bar.dart';
@@ -428,27 +426,8 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => const StockUbicacionesView(
-                                  puedeSolicitar: true,
+                                  mostrarKardex: false,
                                 ),
-                              ),
-                            ),
-                          ),
-                          BotonModulo(
-                            color: AppColors.farmaciaColor,
-                            nombre: 'Consultar kits por área',
-                            icono: Icons.medical_services_outlined,
-                            onTap: () => context.push('/kits?vista=FARMACIA'),
-                          ),
-                          BotonModulo(
-                            color: AppColors.farmaciaColor,
-                            nombre: 'Reportes y diferencias',
-                            icono: Icons.rule_folder_outlined,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    const DiferenciasAbastecimientoView(
-                                      esFarmacia: true,
-                                    ),
                               ),
                             ),
                           ),

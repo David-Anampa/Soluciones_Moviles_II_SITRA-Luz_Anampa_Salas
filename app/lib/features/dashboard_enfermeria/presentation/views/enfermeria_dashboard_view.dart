@@ -30,8 +30,6 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
   List<ResumenPedidosArea> _resumenAreas = [];
   bool _cargandoAreas = true;
   String? _errorAreas;
-  int _itemsDisponiblesFarmacia = 0;
-  int _fichasEntregadas = 0;
   String? _nombreAreaReal;
 
   int _revisionPush = 0, _revisionConsulta = 0;
@@ -73,33 +71,19 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
     });
     try {
       final ctx = await _fichasRepo.obtenerContexto();
-      final resultados = await Future.wait([
-        _fichasRepo.buscarCatalogoConStock(limite: 300),
-        _fichasRepo.consultarPaginaFichas(
-          limite: 1,
-          filtros: FiltrosListadoFichas(
-            fechaInicio: PeriodoPedidos.mesActual,
-            fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-          ),
-          incluirArrastre: true,
-        ),
-        Future.wait([
-          for (final area in ctx.areas)
-            _fichasRepo.consultarPaginaFichas(
-              filtros: FiltrosListadoFichas(
-                area: area.codigo,
-                fechaInicio: PeriodoPedidos.mesActual,
-                fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-              ),
-              incluirArrastre: true,
-              limite: 1,
+      final porArea = await Future.wait([
+        for (final area in ctx.areas)
+          _fichasRepo.consultarPaginaFichas(
+            filtros: FiltrosListadoFichas(
+              area: area.codigo,
+              fechaInicio: PeriodoPedidos.mesActual,
+              fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
             ),
-        ]),
+            incluirArrastre: true,
+            limite: 1,
+          ),
       ]);
       if (!mounted || revision != _revisionConsulta) return;
-      final stock = resultados[0] as List;
-      final resumen = (resultados[1] as PaginaFichas).resumen;
-      final porArea = resultados[2] as List<PaginaFichas>;
 
       setState(() {
         _cargandoAreas = false;
@@ -110,16 +94,11 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
           for (var i = 0; i < ctx.areas.length; i++)
             (
               area: ctx.areas[i],
-              enAtencion:
-                  (porArea[i].resumen['SOLICITADO'] ?? 0) +
-                  (porArea[i].resumen['EN_PREPARACION'] ?? 0),
+              pendientes: porArea[i].resumen['SOLICITADO'] ?? 0,
+              enPreparacion: porArea[i].resumen['EN_PREPARACION'] ?? 0,
               listas: porArea[i].resumen['LISTO_PARA_RECOJO'] ?? 0,
             ),
         ];
-        _itemsDisponiblesFarmacia = stock
-            .where((m) => (m.farmaciaDisponible as int) > 0)
-            .length;
-        _fichasEntregadas = resumen['ENTREGADO'] ?? 0;
       });
     } catch (_) {
       if (!mounted || revision != _revisionConsulta) return;
@@ -287,36 +266,6 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
 
                   const SizedBox(height: 20),
 
-                  // Métricas en tiempo real del servicio
-                  SeccionMenu(
-                    color: AppColors.enfermeriaColor,
-                    titulo: 'Resumen del servicio',
-                    icono: Icons.monitor_heart_outlined,
-
-                    children: [
-                      CuadriculaPanel(
-                        esResumen: true,
-                        children: [
-                          _buildMetricCard(
-                            title: 'En Farmacia',
-                            value: '$_itemsDisponiblesFarmacia',
-                            subtitle: 'Productos con stock vigente',
-                            icon: Icons.medical_services_outlined,
-                            color: AppColors.enfermeriaColor,
-                          ),
-                          _buildMetricCard(
-                            title: 'Fichas entregadas',
-                            value: '$_fichasEntregadas',
-                            subtitle: 'Atendidas con lote FEFO',
-                            icon: Icons.verified_outlined,
-                            color: AppColors.success,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
                   // Módulos operativos reales
                   SeccionMenu(
                     color: AppColors.enfermeriaColor,
@@ -366,68 +315,6 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildMetricCard({
-    required String title,
-    required String value,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
       ),
     );
   }

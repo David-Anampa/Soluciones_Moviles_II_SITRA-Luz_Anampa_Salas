@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../../core/widgets/menu_modulos.dart';
+import '../../../../core/widgets/tarjeta_pendientes_area.dart';
 import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 
-typedef ResumenPedidosArea = ({AreaFicha area, int enAtencion, int listas});
+typedef ResumenPedidosArea = ({
+  AreaFicha area,
+  int pendientes,
+  int enPreparacion,
+  int listas,
+});
 
 class ResumenPedidosAreas extends StatelessWidget {
   final List<ResumenPedidosArea> areas;
@@ -66,7 +72,10 @@ class ResumenPedidosAreas extends StatelessWidget {
           ),
         CuadriculaPanel(
           esResumen: true,
-          children: [for (final resumen in areas) _tarjeta(resumen)],
+          children: [
+            for (final resumen in areas) _tarjeta(resumen),
+            if (areas.isNotEmpty) _tarjetaTotal(),
+          ],
         ),
       ],
     ),
@@ -88,7 +97,7 @@ class ResumenPedidosAreas extends StatelessWidget {
             right: -12,
             child: ExcludeSemantics(
               child: Icon(
-                Icons.local_hospital_outlined,
+                TarjetaPendientesArea.iconoArea(resumen.area.codigo),
                 size: 100,
                 color: color.withValues(alpha: .07),
               ),
@@ -114,9 +123,19 @@ class ResumenPedidosAreas extends StatelessWidget {
                 const SizedBox(height: 12),
                 _contador(
                   resumen.area,
-                  'En atención',
-                  resumen.enAtencion,
-                  'EN_ATENCION',
+                  'Pendientes',
+                  resumen.pendientes,
+                  'SOLICITADO',
+                  Icons.assignment_outlined,
+                  color,
+                  false,
+                ),
+                const SizedBox(height: 8),
+                _contador(
+                  resumen.area,
+                  'En preparación',
+                  resumen.enPreparacion,
+                  'EN_PREPARACION',
                   Icons.pending_actions_rounded,
                   color,
                   false,
@@ -130,6 +149,71 @@ class ResumenPedidosAreas extends StatelessWidget {
                   Icons.shopping_bag_outlined,
                   color,
                   resumen.listas > 0,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tarjetaTotal() {
+    final total = areas.fold<int>(
+      0,
+      (suma, area) => suma + area.pendientes + area.enPreparacion + area.listas,
+    );
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.enfermeriaColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -8,
+            right: -12,
+            child: ExcludeSemantics(
+              child: Icon(
+                Icons.assignment_turned_in_outlined,
+                size: 110,
+                color: Colors.white.withValues(alpha: .16),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'Total por completar',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '$total',
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Pendientes, en preparación y listos para recoger',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: Colors.white,
+                  ),
                 ),
               ],
             ),
@@ -155,31 +239,26 @@ class ResumenPedidosAreas extends StatelessWidget {
       onTap: () => onAbrir(area.codigo, estado),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Icon(icono, size: 20, color: destacado ? Colors.white : color),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '$cantidad',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: destacado ? Colors.white : color,
-                    ),
-                  ),
+            Icon(icono, size: 18, color: destacado ? Colors.white : color),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                titulo,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: destacado ? Colors.white : color,
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(width: 6),
             Text(
-              titulo,
+              '$cantidad',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
                 color: destacado ? Colors.white : color,
               ),
             ),

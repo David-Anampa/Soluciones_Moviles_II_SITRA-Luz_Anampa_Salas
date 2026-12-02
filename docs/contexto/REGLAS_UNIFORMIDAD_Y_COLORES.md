@@ -1,5 +1,33 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Resúmenes de Almacén y Enfermería — 02/12/2026
+
+Almacén: sustituir Total Unidades por Medicamentos con stock, contando IDs distintos
+con cantidad positiva en ALMACEN; varios lotes del mismo medicamento cuentan una
+vez. Quitar Lotes registrados. Son existencias actuales, no stock histórico del
+mes seleccionado; reconstruir existencias históricas corresponde al futuro Kardex.
+El calendario de actividad no debe presentar el stock actual como histórico.
+Enfermería: quitar Resumen del servicio y las consultas exclusivas para sus tarjetas
+En Farmacia/Fichas entregadas. Conservar Pedidos de mis áreas, una tarjeta por área
+asignada con su nombre, color y contadores propios: Pendientes (SOLICITADO),
+En preparación y Listos para recoger, cada uno abre su área y estado exactos.
+Usar los mismos iconos de área de Farmacia mediante el mapa compartido de
+TarjetaPendientesArea. Añadir al final una tarjeta Total por completar, celeste
+sólido con icono de fondo blanco: suma los tres estados de todas las áreas,
+incluidos los listos para recoger (confirmación explícita del usuario).
+No contar entregados ni anulados; no añadir un total dentro de cada tarjeta de
+área. Con tres áreas son cuatro tarjetas; con otra cantidad, una por área más total.
+
+## Menú de Farmacia: consulta de existencias — 02/12/2026
+
+Quitar los accesos Consultar kits por área y Reportes y diferencias del menú de
+Farmacia. Conservar Consultar existencias como consulta de cantidades por producto
+y ubicación, sin acceso al Kardex ni acciones de registro desde esa vista.
+Solicitar a Almacén conserva su acceso propio. Los demás módulos conservan sus
+accesos actuales hasta revisarlos con el usuario. La corrección justificada desde
+el Kardex de Almacén se trabajará después; no eliminar ahora los mecanismos de
+auditoría ni las validaciones o reportes de recepción existentes.
+
 ## Período general persistente por usuario — 01/12/2026
 
 Una sola selección de mes o rango por cuenta para los listados de pedidos:

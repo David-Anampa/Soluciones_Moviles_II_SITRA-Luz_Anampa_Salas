@@ -198,24 +198,14 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
 
                     children: [
                       if (state is AlmacenLoaded) ...[
-                        CuadriculaPanel(
-                          esResumen: true,
-                          children: [
-                            _buildMetricCard(
-                              title: 'Total Unidades',
-                              value: '${state.totalUnidades}',
-                              subtitle: 'Físico en Almacén',
-                              icon: Icons.inventory_rounded,
-                              color: AppColors.almacenColor,
-                            ),
-                            _buildMetricCard(
-                              title: 'Lotes Registrados',
-                              value: '${state.inventario.length}',
-                              subtitle: 'Lotes únicos',
-                              icon: Icons.numbers_rounded,
-                              color: AppColors.primary,
-                            ),
-                          ],
+                        _buildMetricCard(
+                          title: 'Medicamentos con stock',
+                          value:
+                              '${state.inventario.where((item) => item.areaCodigo == 'ALMACEN' && item.cantidad > 0).map((item) => item.medicamento.id).toSet().length}',
+                          subtitle:
+                              'Medicamentos distintos · existencias actuales',
+                          icon: Icons.medication_outlined,
+                          color: AppColors.almacenColor,
                         ),
                         const SizedBox(height: 12),
                         CuadriculaPanel(
