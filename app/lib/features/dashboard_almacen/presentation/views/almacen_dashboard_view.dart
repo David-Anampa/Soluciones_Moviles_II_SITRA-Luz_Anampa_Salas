@@ -1,3 +1,4 @@
+import '../../../../core/utils/periodo_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import 'gestion_inventario_almacen_view.dart';
@@ -27,7 +28,11 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AlmacenViewModel>().cargarInventario();
+      context.read<AlmacenViewModel>().cargarInventario(
+        pedidosDesde: PeriodoPedidos.mesActual,
+        pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+        incluirArrastre: true,
+      );
     });
   }
 
@@ -35,6 +40,13 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const SolicitudesAbastecimientoView()),
     );
+    if (mounted) {
+      await context.read<AlmacenViewModel>().cargarInventario(
+        pedidosDesde: PeriodoPedidos.mesActual,
+        pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+        incluirArrastre: true,
+      );
+    }
   }
 
   void _abrirEscanerCamara() {
@@ -77,7 +89,11 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
         child: SafeArea(
           child: RefreshIndicator(
             color: AppColors.almacenColor,
-            onRefresh: () => almacenVM.cargarInventario(),
+            onRefresh: () => almacenVM.cargarInventario(
+              pedidosDesde: PeriodoPedidos.mesActual,
+              pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+              incluirArrastre: true,
+            ),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -286,7 +302,15 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                                       const IngresosCorreccionesView(),
                                 ),
                               );
-                              if (mounted) await vm.cargarInventario();
+                              if (mounted) {
+                                await vm.cargarInventario(
+                                  pedidosDesde: PeriodoPedidos.mesActual,
+                                  pedidosHasta: PeriodoPedidos.finMes(
+                                    PeriodoPedidos.mesActual,
+                                  ),
+                                  incluirArrastre: true,
+                                );
+                              }
                             },
                           ),
                           BotonModulo(

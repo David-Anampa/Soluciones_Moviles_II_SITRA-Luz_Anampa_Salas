@@ -1,3 +1,5 @@
+import '../../../../core/utils/periodo_pedidos.dart';
+import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 import '../../../../core/services/notification_service.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
@@ -37,7 +39,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     final revision = NotificationService.instance.revision;
     if (!mounted || revision == _revisionPush) return;
     _revisionPush = revision;
-    context.read<AlmacenViewModel>().cargarInventario();
+    _cargarAbastecimientoInicio();
     _cargarResumenFichas();
   }
 
@@ -55,7 +57,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     _revisionPush = NotificationService.instance.revision;
     NotificationService.instance.addListener(_alNuevoAviso);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AlmacenViewModel>().cargarInventario();
+      _cargarAbastecimientoInicio();
       _cargarResumenFichas();
     });
   }
@@ -63,15 +65,31 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      context.read<AlmacenViewModel>().cargarInventario();
+      _cargarAbastecimientoInicio();
       _cargarResumenFichas();
     }
+  }
+
+  Future<void> _cargarAbastecimientoInicio() async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    await context.read<AlmacenViewModel>().cargarInventario(
+      pedidosDesde: PeriodoPedidos.mesActual,
+      pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+      incluirArrastre: true,
+    );
   }
 
   Future<void> _cargarResumenFichas() async {
     final revision = ++_revisionConsulta;
     try {
-      final pagina = await _fichasRepo.consultarPaginaFichas(limite: 1);
+      final pagina = await _fichasRepo.consultarPaginaFichas(
+        limite: 1,
+        filtros: FiltrosListadoFichas(
+          fechaInicio: PeriodoPedidos.mesActual,
+          fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+        ),
+        incluirArrastre: true,
+      );
       if (!mounted || revision != _revisionConsulta) return;
       final resumen = pagina.resumen;
       setState(() {
@@ -97,7 +115,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
       ),
     );
     if (!mounted) return;
-    context.read<AlmacenViewModel>().cargarInventario();
+    _cargarAbastecimientoInicio();
     _cargarResumenFichas();
   }
 
@@ -124,7 +142,9 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
         ),
       ),
     );
-    if (mounted) await context.read<AlmacenViewModel>().cargarInventario();
+    if (mounted) {
+      await _cargarAbastecimientoInicio();
+    }
   }
 
   @override
@@ -137,10 +157,19 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
     final pedidos = state is AlmacenLoaded
         ? state.solicitudes
               .where(
-                (s) => const {
-                  'SOLICITUD_FARMACIA',
-                  'TRASLADO_ALMACEN',
-                }.contains(s.iniciativa),
+                (s) =>
+                    const {
+                      'SOLICITUD_FARMACIA',
+                      'TRASLADO_ALMACEN',
+                    }.contains(s.iniciativa) &&
+                    PeriodoPedidos.incluye(
+                      s.iniciativa == 'TRASLADO_ALMACEN'
+                          ? s.fechaDespacho ?? s.fechaSolicitud
+                          : s.fechaSolicitud,
+                      s.esEnCurso,
+                      PeriodoPedidos.mesActual,
+                      PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+                    ),
               )
               .toList()
         : null;
@@ -179,7 +208,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
             color: AppColors.farmaciaColor,
             onRefresh: () async {
               await Future.wait([
-                almacenVM.cargarInventario(),
+                _cargarAbastecimientoInicio(),
                 _cargarResumenFichas(),
               ]);
             },

@@ -1,3 +1,5 @@
+import '../../../../core/utils/periodo_pedidos.dart';
+import '../../../../core/widgets/filtro_mes_pedidos.dart';
 import '../../../../core/widgets/panel_filtros_pedidos.dart';
 import '../../../../core/widgets/paginacion_pedidos.dart';
 import '../../../../core/utils/fecha_peru.dart';
@@ -79,10 +81,42 @@ class _SolicitudesAbastecimientoViewState
 
   Future<void> _actualizar() async {
     await Future.wait([
-      context.read<AlmacenViewModel>().cargarInventario(),
+      context.read<AlmacenViewModel>().cargarInventario(
+        pedidosDesde: widget.solicitudId == null
+            ? PeriodoPedidos.limites(_fechaInicio, _fechaFin).inicio
+            : null,
+        pedidosHasta: widget.solicitudId == null
+            ? PeriodoPedidos.limites(_fechaInicio, _fechaFin).fin
+            : null,
+        pedidoId: widget.solicitudId,
+        incluirArrastre:
+            widget.solicitudId == null &&
+            PeriodoPedidos.esMesCompleto(_fechaInicio, _fechaFin),
+      ),
       _cargarStock(),
     ]);
     if (mounted) setState(() => _revisionHistorial++);
+  }
+
+  Future<void> _aplicarPeriodo(DateTime? inicio, DateTime? fin) async {
+    if (inicio == null && fin == null) {
+      inicio = PeriodoPedidos.mesActual;
+      fin = PeriodoPedidos.finMes(inicio);
+    }
+    setState(() {
+      _fechaInicio = inicio;
+      _fechaFin = fin;
+      _pagina = 0;
+    });
+    await _actualizar();
+  }
+
+  Future<void> _limpiarFiltros() async {
+    setState(() {
+      _buscar.clear();
+      _porOrigen[_origen] = _FiltrosAbastecimiento();
+    });
+    await _actualizar();
   }
 
   Widget _existencias(String id, {int? cantidad}) {
@@ -117,13 +151,14 @@ class _SolicitudesAbastecimientoViewState
   String get _filtroEstado => _actual.estado;
   set _filtroEstado(String v) => _actual.estado = v;
 
-  void _cambiarPestana(String origen) {
+  void _cambiarPestana(String origen, {bool recargar = true}) {
     setState(() {
       _actual.busqueda = _buscar.text;
       _origen = origen;
       _ajustarEstadoEnvios();
       _buscar.text = _actual.busqueda;
     });
+    if (recargar) _actualizar();
   }
 
   void _ajustarEstadoEnvios() {
@@ -280,6 +315,7 @@ class _SolicitudesAbastecimientoViewState
         vm.ultimoPedidoCreadoId != anterior) {
       _cambiarPestana(
         widget.esModoFarmacia ? 'SOLICITUD_FARMACIA' : 'TRASLADO_ALMACEN',
+        recargar: false,
       );
       setState(() {
         _filtroEstado = 'TODOS';
@@ -308,6 +344,7 @@ class _SolicitudesAbastecimientoViewState
         ),
       ),
     );
+    if (mounted) await _actualizar();
   }
 
   String _etiquetaEstado(PedidoAbastecimientoEntity item) =>
@@ -649,26 +686,37 @@ class _SolicitudesAbastecimientoViewState
           iconTheme: const IconThemeData(color: Colors.white),
           elevation: 0,
           actions: [
+            if (widget.solicitudId == null)
+              FiltroMesPedidos(
+                inicio: _fechaInicio,
+                fin: _fechaFin,
+                color: _acento,
+                habilitado: !vm.isSaving && state is AlmacenLoaded,
+                cargarMeses: () =>
+                    widget.existenciasRepository.mesesAbastecimiento(_origen),
+                onCambio: _aplicarPeriodo,
+              ),
             IconButton(
               tooltip: 'Actualizar',
               onPressed: vm.isSaving ? null : _actualizar,
               icon: const Icon(Icons.refresh_rounded),
             ),
-            IconButton(
-              tooltip: 'Diferencias e historial',
-              icon: const Icon(Icons.fact_check_outlined),
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => DiferenciasAbastecimientoView(
-                      esFarmacia: widget.esModoFarmacia,
-                      soloLectura: widget.soloLectura,
+            if (!widget.esModoFarmacia)
+              IconButton(
+                tooltip: 'Diferencias e historial',
+                icon: const Icon(Icons.fact_check_outlined),
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => DiferenciasAbastecimientoView(
+                        esFarmacia: widget.esModoFarmacia,
+                        soloLectura: widget.soloLectura,
+                      ),
                     ),
-                  ),
-                );
-                if (mounted) await _actualizar();
-              },
-            ),
+                  );
+                  if (mounted) await _actualizar();
+                },
+              ),
           ],
         ),
         floatingActionButton: widget.solicitudId != null || widget.soloLectura
@@ -708,7 +756,7 @@ class _SolicitudesAbastecimientoViewState
                           Text(state.message, textAlign: TextAlign.center),
                           const SizedBox(height: 12),
                           FilledButton(
-                            onPressed: vm.cargarInventario,
+                            onPressed: _actualizar,
                             child: const Text('Reintentar'),
                           ),
                         ],
@@ -788,7 +836,14 @@ class _SolicitudesAbastecimientoViewState
       final fecha = s.iniciativa == 'TRASLADO_ALMACEN'
           ? s.fechaDespacho ?? s.fechaSolicitud
           : s.fechaSolicitud;
-      if (!FechaPeru.enRango(fecha, _fechaInicio, _fechaFin)) return false;
+      if (!PeriodoPedidos.incluye(
+        fecha,
+        s.esEnCurso,
+        _fechaInicio,
+        _fechaFin,
+      )) {
+        return false;
+      }
       return true;
     }).toList();
     final filtradas = candidatas
@@ -989,19 +1044,9 @@ class _SolicitudesAbastecimientoViewState
                 inicio: _fechaInicio,
                 fin: _fechaFin,
                 color: _acento,
-                onInicio: (fecha) => setState(() {
-                  _fechaInicio = fecha;
-                  _pagina = 0;
-                }),
-                onFin: (fecha) => setState(() {
-                  _fechaFin = fecha;
-                  _pagina = 0;
-                }),
-                onLimpiar: () => setState(() {
-                  _buscar.clear();
-                  _porOrigen[_origen] = _FiltrosAbastecimiento();
-                  _pagina = 0;
-                }),
+                onInicio: (fecha) => _aplicarPeriodo(fecha, _fechaFin),
+                onFin: (fecha) => _aplicarPeriodo(_fechaInicio, fecha),
+                onLimpiar: _limpiarFiltros,
               ),
             ],
           ),
@@ -1720,7 +1765,7 @@ class _SolicitudesAbastecimientoViewState
           _cabeceraDetalle('Historial del pedido', Icons.history_rounded),
           HistorialPedidoAbastecimiento(
             pedidoId: item.id,
-            revision: _revisionHistorial,
+            revision: Object.hash(_revisionHistorial, loaded),
             color: _acento,
           ),
         ],
@@ -2256,7 +2301,7 @@ class _SolicitudesAbastecimientoViewState
     }
     if (abrirReporte && mounted) {
       final registrado = await reportarDiferencia(context, item);
-      if (registrado && mounted) await vm.cargarInventario();
+      if (registrado && mounted) await _actualizar();
       return;
     }
     if (resultado == true && mounted) {
@@ -2626,5 +2671,7 @@ class _FiltrosAbastecimiento {
       modalidad = 'TODAS';
   DateTime? inicio, fin;
   int pagina = 0;
-  _FiltrosAbastecimiento({this.estado = 'TODOS'});
+  _FiltrosAbastecimiento({this.estado = 'TODOS'})
+    : inicio = PeriodoPedidos.mesActual,
+      fin = PeriodoPedidos.finMes(PeriodoPedidos.mesActual);
 }

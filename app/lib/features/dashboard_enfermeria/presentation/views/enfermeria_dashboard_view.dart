@@ -1,3 +1,4 @@
+import '../../../../core/utils/periodo_pedidos.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
 import 'package:flutter/material.dart';
@@ -74,11 +75,23 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
       final ctx = await _fichasRepo.obtenerContexto();
       final resultados = await Future.wait([
         _fichasRepo.buscarCatalogoConStock(limite: 300),
-        _fichasRepo.consultarPaginaFichas(limite: 1),
+        _fichasRepo.consultarPaginaFichas(
+          limite: 1,
+          filtros: FiltrosListadoFichas(
+            fechaInicio: PeriodoPedidos.mesActual,
+            fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+          ),
+          incluirArrastre: true,
+        ),
         Future.wait([
           for (final area in ctx.areas)
             _fichasRepo.consultarPaginaFichas(
-              filtros: FiltrosListadoFichas(area: area.codigo),
+              filtros: FiltrosListadoFichas(
+                area: area.codigo,
+                fechaInicio: PeriodoPedidos.mesActual,
+                fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+              ),
+              incluirArrastre: true,
               limite: 1,
             ),
         ]),

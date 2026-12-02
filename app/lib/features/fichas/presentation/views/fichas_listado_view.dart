@@ -1,3 +1,5 @@
+import '../../../../core/utils/periodo_pedidos.dart';
+import '../../../../core/widgets/filtro_mes_pedidos.dart';
 import '../../../../core/widgets/panel_filtros_pedidos.dart';
 import '../../../../core/widgets/paginacion_pedidos.dart';
 import '../../../../core/utils/fecha_peru.dart';
@@ -64,6 +66,8 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           (widget.areaInicial != null && widget.areaInicial!.trim().isNotEmpty)
           ? widget.areaInicial!.trim()
           : 'TODAS',
+      fechaInicio: PeriodoPedidos.mesActual,
+      fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
       estado:
           (widget.estadoInicial != null &&
               widget.estadoInicial!.trim().isNotEmpty)
@@ -114,7 +118,11 @@ class _FichasListadoViewState extends State<FichasListadoView> {
       }
       final filtros = _filtros.copyWith(area: areaAjustada);
       final pagina = await _repository.consultarPaginaFichas(
-        filtros: filtros,
+        filtros: _paraConsulta(filtros),
+        incluirArrastre: PeriodoPedidos.esMesCompleto(
+          filtros.fechaInicio,
+          filtros.fechaFin,
+        ),
         limite: _tamanoPagina,
       );
       if (!mounted || revision != _revisionConsulta) return;
@@ -134,6 +142,26 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         _cargando = false;
       });
     }
+  }
+
+  FiltrosListadoFichas _paraConsulta(FiltrosListadoFichas filtros) {
+    final rango = PeriodoPedidos.limites(filtros.fechaInicio, filtros.fechaFin);
+    return filtros.copyWith(fechaInicio: rango.inicio, fechaFin: rango.fin);
+  }
+
+  Future<void> _aplicarPeriodo(DateTime? inicio, DateTime? fin) async {
+    if (inicio == null && fin == null) {
+      inicio = PeriodoPedidos.mesActual;
+      fin = PeriodoPedidos.finMes(inicio);
+    }
+    await _aplicarFiltros(
+      _filtros.copyWith(
+        fechaInicio: inicio,
+        fechaFin: fin,
+        limpiarFechaInicio: inicio == null,
+        limpiarFechaFin: fin == null,
+      ),
+    );
   }
 
   void _aplicarPagina(PaginaFichas pagina) {
@@ -156,7 +184,11 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     });
     try {
       final pagina = await _repository.consultarPaginaFichas(
-        filtros: filtros,
+        filtros: _paraConsulta(filtros),
+        incluirArrastre: PeriodoPedidos.esMesCompleto(
+          filtros.fechaInicio,
+          filtros.fechaFin,
+        ),
         desde: desde,
         limite: _tamanoPagina,
       );
@@ -208,7 +240,13 @@ class _FichasListadoViewState extends State<FichasListadoView> {
         (_rolUsuario == 'ENFERMERIA' && (_contexto?.areas.length ?? 0) == 1)
         ? _contexto!.areas.first.codigo
         : 'TODAS';
-    _aplicarFiltros(FiltrosListadoFichas(area: areaInicial));
+    _aplicarFiltros(
+      FiltrosListadoFichas(
+        area: areaInicial,
+        fechaInicio: PeriodoPedidos.mesActual,
+        fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+      ),
+    );
   }
 
   Future<void> _actualizarListado() =>
@@ -243,7 +281,12 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     if (mounted) {
       if (pedidoEnviado == true) _busquedaCtrl.clear();
       await _aplicarFiltros(
-        pedidoEnviado == true ? const FiltrosListadoFichas() : _filtros,
+        pedidoEnviado == true
+            ? FiltrosListadoFichas(
+                fechaInicio: PeriodoPedidos.mesActual,
+                fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+              )
+            : _filtros,
       );
     }
   }
@@ -266,6 +309,10 @@ class _FichasListadoViewState extends State<FichasListadoView> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF6F7FB),
         appBar: AppBar(
+          toolbarHeight: DisenoAdaptable.altoCabecera(
+            context,
+            base: kToolbarHeight,
+          ),
           backgroundColor: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
           foregroundColor: Colors.white,
           title: Text(
@@ -276,8 +323,19 @@ class _FichasListadoViewState extends State<FichasListadoView> {
                     ? 'Pedidos de mis áreas'
                     : 'Atender pedidos de áreas'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            FiltroMesPedidos(
+              inicio: _filtros.fechaInicio,
+              fin: _filtros.fechaFin,
+              color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
+              habilitado: _contexto != null && !_cargando,
+              cargarMeses: () =>
+                  _repository.mesesDisponibles(area: _filtros.area),
+              onCambio: _aplicarPeriodo,
+            ),
             IconButton(
               tooltip: 'Actualizar listado',
               onPressed: _cargando ? null : _actualizarListado,
@@ -768,16 +826,8 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           fin: _filtros.fechaFin,
           color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
           habilitado: _contexto != null,
-          onInicio: (fecha) => _aplicarFiltros(
-            fecha == null
-                ? _filtros.copyWith(limpiarFechaInicio: true)
-                : _filtros.copyWith(fechaInicio: fecha),
-          ),
-          onFin: (fecha) => _aplicarFiltros(
-            fecha == null
-                ? _filtros.copyWith(limpiarFechaFin: true)
-                : _filtros.copyWith(fechaFin: fecha),
-          ),
+          onInicio: (fecha) => _aplicarPeriodo(fecha, _filtros.fechaFin),
+          onFin: (fecha) => _aplicarPeriodo(_filtros.fechaInicio, fecha),
           onLimpiar: _limpiarFiltros,
         ),
       ],

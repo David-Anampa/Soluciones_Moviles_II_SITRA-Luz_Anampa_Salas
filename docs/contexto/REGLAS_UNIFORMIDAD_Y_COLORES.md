@@ -1,5 +1,48 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Punto 5: selector mensual y arrastre inmediato — 01/12/2026
+
+Regla DEFINITIVA aclarada por el usuario: al seleccionar diciembre, listar todos
+sus pedidos más SOLO los pendientes por completar de noviembre. No arrastrar
+octubre ni completados/cancelados/rechazados de noviembre. La misma regla se
+aplica a cada mes elegido y a las tarjetas del inicio respecto al mes real actual.
+Sustituye expresamente los acuerdos anteriores de pendientes de todos los meses.
+
+FiltroMesPedidos aparece a la izquierda de Recargar en los listados de fichas y
+abastecimiento (Farmacia y Almacén); no en el detalle individual. Modal del color
+de la vista, selector compartido Mes y año con meses que tienen registros según
+permisos, más el actual aunque esté vacío. No añadir pestaña Todos ni opción Todos
+los meses. Mes actual por defecto; elegir mes fija primer/último día y vuelve a
+la primera página. Inicio/Fin actualizan la selección automáticamente; si no son
+un mes completo, mostrar Rango personalizado y consultar solo ese rango, sin
+arrastre. Un extremo vacío se acota al mes del otro; quitar ambos o Limpiar filtros
+restablece el mes actual. Conservar los demás filtros al cambiar mes y las fechas
+independientes de cada pestaña. La ayuda del modal informa el mes de pendientes
+incluido. Mantener fecha civil y límites de día en America/Lima.
+
+Filtrar pedidos en servidor antes de transferir páginas. Abastecimiento consulta
+el período elegido más su arrastre y el detalle por ID independientemente del mes;
+los meses disponibles son una consulta agregada sin datos clínicos. Fichas usa
+consultas de período con los permisos y ámbito personal anteriores, incluyendo
+el período también en sus contadores. No modificar cantidades, estados ni auditoría.
+Los resúmenes del inicio se acotan al mes actual y sus pendientes del anterior.
+Evitar que una recarga del inicio de Farmacia, oculto detrás de otra ruta, cambie
+el período del listado activo. Mantener período al refrescar después de acciones
+y restaurarlo al volver del detalle. Refrescar historial con cada detalle recargado.
+
+Quitar el icono Diferencias e historial en Solicitudes y recepción de Farmacia;
+conservar el acceso existente en Almacén y los módulos de reportes independientes.
+Migraciones aplicadas: migracion_periodos_pedidos_2026_12_01.sql y
+migracion_arrastre_mensual_pedidos_2026_12_01.sql. Las firmas previas de consulta
+siguen disponibles; consultas nuevas no amplían roles ni áreas autorizadas.
+Verificación: flutter analyze sin observaciones; ocho comprobaciones escalares
+de SQL correctas (arrastre, estados terminados, mes antiguo, cambio de año y
+medianoche peruana), realizadas fuera del repositorio sin pedidos ficticios ni
+movimientos. Comprobación adicional de solo lectura: contratos JSON de fichas,
+historial personal, abastecimiento y meses disponibles correctos; contexto de
+sesión revertido y ningún pedido modificado. La comprobación visual en la app
+corresponde al usuario.
+
 Iconos de filtros de estado: Atender pedidos de áreas ya tiene el recuadro de
 referencia y se conserva. En Solicitudes y recepción y Abastecimiento de Almacén,
 envolver todos los iconos de estado en recuadro pastel con esquinas redondeadas,
