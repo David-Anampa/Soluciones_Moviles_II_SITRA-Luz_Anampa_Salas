@@ -17,6 +17,9 @@ class AlmacenViewModel extends ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
   String? ultimoPedidoCreadoId;
+  bool _incluirArrastre = false;
+  DateTime? _pedidosDesde, _pedidosHasta;
+  String? _pedidoConsultaId;
   int _loadRevision = 0;
   int _sesionRevision = 0;
   String? _solicitudPendienteId, _solicitudPendienteDatos;
@@ -24,6 +27,10 @@ class AlmacenViewModel extends ChangeNotifier {
   /// HU-002: Invalida datos y respuestas pendientes del usuario anterior.
   void limpiarSesion() {
     ultimoPedidoCreadoId = null;
+    _pedidosDesde = null;
+    _pedidosHasta = null;
+    _pedidoConsultaId = null;
+    _incluirArrastre = false;
     _sesionRevision++;
     _loadRevision++;
     _state = const AlmacenInitial();
@@ -38,7 +45,22 @@ class AlmacenViewModel extends ChangeNotifier {
     : _repository = repository;
 
   /// Carga el inventario y el catálogo de medicamentos desde Supabase
-  Future<void> cargarInventario() async {
+  Future<void> cargarInventario({
+    DateTime? pedidosDesde,
+    DateTime? pedidosHasta,
+    String? pedidoId,
+    bool conservarPeriodo = false,
+    bool incluirArrastre = false,
+  }) async {
+    if (!conservarPeriodo) {
+      _pedidosDesde = pedidosDesde;
+      _pedidosHasta = pedidosHasta;
+      _pedidoConsultaId = pedidoId;
+      _incluirArrastre = incluirArrastre;
+    }
+    final desdeConsulta = _pedidosDesde, hastaConsulta = _pedidosHasta;
+    final idConsulta = _pedidoConsultaId;
+    final arrastreConsulta = _incluirArrastre;
     final revision = ++_loadRevision;
     _state = const AlmacenLoading();
     notifyListeners();
@@ -46,7 +68,12 @@ class AlmacenViewModel extends ChangeNotifier {
     try {
       final inventario = await _repository.getInventarioAlmacen();
       final catalogo = await _repository.getMedicamentos();
-      final solicitudes = await _repository.getSolicitudesAbastecimiento();
+      final solicitudes = await _repository.getSolicitudesAbastecimiento(
+        inicio: desdeConsulta,
+        fin: hastaConsulta,
+        pedidoId: idConsulta,
+        incluirArrastre: arrastreConsulta,
+      );
 
       if (revision != _loadRevision) return;
 
@@ -157,7 +184,7 @@ class AlmacenViewModel extends ChangeNotifier {
       );
 
       // 3. Recargar el inventario
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -212,7 +239,7 @@ class AlmacenViewModel extends ChangeNotifier {
       );
 
       // Recargar catálogo e inventario
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -260,7 +287,7 @@ class AlmacenViewModel extends ChangeNotifier {
         cantidadInicial: cantidadInicial,
       );
 
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -329,7 +356,7 @@ class AlmacenViewModel extends ChangeNotifier {
       }
 
       // Recargar para tener el nuevo pedido
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       if (sesionRevision == _sesionRevision) _errorMessage = e.toString();
@@ -361,7 +388,7 @@ class AlmacenViewModel extends ChangeNotifier {
         motivo: motivo,
       );
 
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -380,7 +407,7 @@ class AlmacenViewModel extends ChangeNotifier {
 
     try {
       await _repository.tomarPedidoAbastecimiento(pedidoId);
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -399,7 +426,7 @@ class AlmacenViewModel extends ChangeNotifier {
 
     try {
       await _repository.marcarPedidoListo(pedidoId, modalidad);
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -418,7 +445,7 @@ class AlmacenViewModel extends ChangeNotifier {
 
     try {
       await _repository.marcarConfirmacionAlmacen(pedidoId);
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -447,7 +474,7 @@ class AlmacenViewModel extends ChangeNotifier {
         modalidadEntrega: modalidadEntrega,
         notasDespacho: notasDespacho,
       );
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -466,7 +493,7 @@ class AlmacenViewModel extends ChangeNotifier {
 
     try {
       await _repository.marcarConfirmacionFarmacia(pedidoId);
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -491,7 +518,7 @@ class AlmacenViewModel extends ChangeNotifier {
         pedidoId: pedidoId,
         motivo: motivo,
       );
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -516,7 +543,7 @@ class AlmacenViewModel extends ChangeNotifier {
         pedidoId: pedidoId,
         motivo: motivo,
       );
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -543,7 +570,7 @@ class AlmacenViewModel extends ChangeNotifier {
         cantidadesAceptadas: cantidadesAceptadas,
         motivoObservacion: motivoObservacion,
       );
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();
@@ -569,7 +596,7 @@ class AlmacenViewModel extends ChangeNotifier {
         notasDespacho: notasDespacho,
       );
 
-      await cargarInventario();
+      await cargarInventario(conservarPeriodo: true);
       return true;
     } catch (e) {
       _errorMessage = e.toString();

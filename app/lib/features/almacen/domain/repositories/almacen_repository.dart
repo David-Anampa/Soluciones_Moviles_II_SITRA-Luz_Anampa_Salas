@@ -94,7 +94,12 @@ abstract class AlmacenRepository {
   });
 
   /// HU-030: Obtiene la lista de solicitudes de abastecimiento enviadas por Farmacia.
-  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento();
+  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  });
 
   /// Pasa el estado a EN_PREPARACION (Almacén toma el pedido)
   Future<void> tomarPedidoAbastecimiento(String pedidoId);

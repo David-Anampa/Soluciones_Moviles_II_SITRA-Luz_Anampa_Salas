@@ -15,6 +15,18 @@ class FichasRepository {
   FichasRepository({SupabaseClient? cliente, this.historialFarmacia})
     : _supabase = cliente ?? Supabase.instance.client;
 
+  Future<List<DateTime>> mesesDisponibles({String? area}) async {
+    final datos = await _supabase.rpc(
+      'meses_disponibles_pedidos',
+      params: {
+        'p_tipo': 'FICHAS',
+        'p_area': area == 'TODAS' ? null : area,
+        'p_historial': historialFarmacia,
+      },
+    );
+    return (datos as List).map((d) => DateTime.parse(d as String)).toList();
+  }
+
   /// Un fallo al refrescar nunca convierte un guardado confirmado en un error.
   Future<ResultadoGuardadoFicha> guardarFichaConActualizacion({
     required String solicitudId,
@@ -145,12 +157,18 @@ class FichasRepository {
     FiltrosListadoFichas filtros = const FiltrosListadoFichas(),
     int desde = 0,
     int limite = 40,
+    bool incluirArrastre = false,
   }) async {
     final respuesta = await _supabase.rpc(
       historialFarmacia == null
-          ? 'consultar_fichas_por_fecha_hu006'
+          ? incluirArrastre
+                ? 'consultar_fichas_periodo_hu006'
+                : 'consultar_fichas_por_fecha_hu006'
+          : incluirArrastre
+          ? 'consultar_historial_farmacia_periodo_hu006'
           : 'consultar_historial_farmacia_hu006',
       params: {
+        if (incluirArrastre) 'p_incluir_arrastre': true,
         if (historialFarmacia != null) 'p_historial': historialFarmacia,
         'p_area': filtros.area == 'TODAS' ? null : filtros.area,
         'p_estado': filtros.estado == 'TODOS' ? null : filtros.estado,

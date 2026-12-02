@@ -183,9 +183,18 @@ class AlmacenRepositoryImpl implements AlmacenRepository {
   }
 
   @override
-  Future<List<PedidoAbastecimientoEntity>>
-  getSolicitudesAbastecimiento() async {
-    return await _dataSource.getSolicitudesAbastecimiento();
+  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  }) async {
+    return await _dataSource.getSolicitudesAbastecimiento(
+      inicio: inicio,
+      fin: fin,
+      pedidoId: pedidoId,
+      incluirArrastre: incluirArrastre,
+    );
   }
 
   @override

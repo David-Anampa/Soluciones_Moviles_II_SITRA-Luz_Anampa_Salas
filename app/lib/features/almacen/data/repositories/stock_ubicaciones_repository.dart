@@ -5,6 +5,14 @@ import '../../domain/entities/stock_ubicacion_entity.dart';
 class StockUbicacionesRepository {
   final SupabaseClient? client;
   const StockUbicacionesRepository({this.client});
+  Future<List<DateTime>> mesesAbastecimiento(String origen) async {
+    final datos = await (client ?? Supabase.instance.client).rpc(
+      'meses_disponibles_pedidos',
+      params: {'p_tipo': 'ABASTECIMIENTO', 'p_origen': origen},
+    );
+    return (datos as List).map((d) => DateTime.parse(d as String)).toList();
+  }
+
   Future<List<StockUbicacionEntity>> cargar({
     bool incluirLaboratorio = false,
   }) async {

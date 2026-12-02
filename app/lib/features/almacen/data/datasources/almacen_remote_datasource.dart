@@ -1,3 +1,4 @@
+import '../../../../core/utils/periodo_pedidos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/solicitud_id.dart';
@@ -293,18 +294,41 @@ class AlmacenRemoteDataSource {
   }
 
   /// HU-030: Obtiene la lista de solicitudes de abastecimiento enviadas por Farmacia.
-  Future<List<PedidoAbastecimientoModel>> getSolicitudesAbastecimiento() async {
+  Future<List<PedidoAbastecimientoModel>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  }) async {
     try {
       final data = <dynamic>[];
       for (var desde = 0; ; desde += 200) {
-        final response = await _supabase
-            .from('pedidos_abastecimiento')
-            .select(
-              '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), responsable_almacen:profiles!pedidos_abastecimiento_responsable_almacen_id_fkey(nombre), responsable_farmacia:profiles!pedidos_abastecimiento_responsable_farmacia_id_fkey(nombre), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
-            )
-            .order('fecha_solicitud', ascending: false)
-            .order('id')
-            .range(desde, desde + 199);
+        final List<dynamic> response;
+        if (inicio != null || fin != null || pedidoId != null) {
+          final rows = await _supabase.rpc(
+            'consultar_abastecimiento_periodo_arrastre',
+            params: {
+              'p_inicio': inicio == null
+                  ? null
+                  : PeriodoPedidos.fechaSql(inicio),
+              'p_fin': fin == null ? null : PeriodoPedidos.fechaSql(fin),
+              'p_pedido_id': pedidoId,
+              'p_incluir_arrastre': incluirArrastre,
+              'p_desde': desde,
+              'p_limite': 200,
+            },
+          );
+          response = List<dynamic>.from(rows as List);
+        } else {
+          response = await _supabase
+              .from('pedidos_abastecimiento')
+              .select(
+                '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), responsable_almacen:profiles!pedidos_abastecimiento_responsable_almacen_id_fkey(nombre), responsable_farmacia:profiles!pedidos_abastecimiento_responsable_farmacia_id_fkey(nombre), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
+              )
+              .order('fecha_solicitud', ascending: false)
+              .order('id')
+              .range(desde, desde + 199);
+        }
         data.addAll(response);
         if (response.length < 200) break;
       }
