@@ -1,3 +1,6 @@
+import '../../../../core/services/periodo_consulta_pedidos.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../../core/widgets/mensajes_app.dart';
 import '../../../../core/utils/periodo_pedidos.dart';
 import '../../../../core/widgets/filtro_mes_pedidos.dart';
 import '../../../../core/widgets/panel_filtros_pedidos.dart';
@@ -55,6 +58,9 @@ class SolicitudesAbastecimientoView extends StatefulWidget {
 class _SolicitudesAbastecimientoViewState
     extends State<SolicitudesAbastecimientoView> {
   int _revisionHistorial = 0;
+  final _periodoUsuario = PeriodoConsultaPedidos.instance;
+  String? _usuarioPeriodo;
+  bool _ignorarPeriodo = false, _periodoPreparado = false;
   Map<String, StockUbicacionEntity> _stock = {};
   bool _cargandoStock = true;
   String? _errorStock;
@@ -98,25 +104,75 @@ class _SolicitudesAbastecimientoViewState
     if (mounted) setState(() => _revisionHistorial++);
   }
 
-  Future<void> _aplicarPeriodo(DateTime? inicio, DateTime? fin) async {
-    if (inicio == null && fin == null) {
-      inicio = PeriodoPedidos.mesActual;
-      fin = PeriodoPedidos.finMes(inicio);
+  Future<void> _inicializarPeriodo() async {
+    if (widget.solicitudId != null) {
+      setState(() => _periodoPreparado = true);
+      await _actualizar();
+      return;
     }
+    try {
+      _usuarioPeriodo = context.read<AuthViewModel>().currentUser?.uid;
+    } catch (_) {
+      _usuarioPeriodo = null;
+    }
+    await _periodoUsuario.prepararUsuario(_usuarioPeriodo);
+    if (!mounted || _periodoUsuario.usuarioId != _usuarioPeriodo) return;
     setState(() {
-      _fechaInicio = inicio;
-      _fechaFin = fin;
-      _pagina = 0;
+      _copiarPeriodo();
+      _periodoPreparado = true;
     });
+    _periodoUsuario.addListener(_alCambiarPeriodo);
     await _actualizar();
   }
 
+  void _copiarPeriodo() {
+    for (final filtros in _porOrigen.values) {
+      filtros.inicio = _periodoUsuario.inicio;
+      filtros.fin = _periodoUsuario.fin;
+      filtros.pagina = 0;
+    }
+  }
+
+  void _alCambiarPeriodo() {
+    if (!mounted ||
+        _ignorarPeriodo ||
+        _periodoUsuario.usuarioId != _usuarioPeriodo) {
+      return;
+    }
+    setState(_copiarPeriodo);
+    if (ModalRoute.of(context)?.isCurrent != false) _actualizar();
+  }
+
+  void _avisarSincronizacion(bool guardado) {
+    if (!guardado && mounted && _periodoUsuario.usuarioId == _usuarioPeriodo) {
+      MensajesApp.mostrar(
+        context,
+        'Período aplicado. No se pudo sincronizar con tu cuenta.',
+      );
+    }
+  }
+
+  Future<void> _aplicarPeriodo(DateTime? inicio, DateTime? fin) async {
+    if (_periodoUsuario.usuarioId != _usuarioPeriodo) return;
+    _avisarSincronizacion(await _periodoUsuario.cambiar(inicio, fin));
+  }
+
   Future<void> _limpiarFiltros() async {
+    if (_periodoUsuario.usuarioId != _usuarioPeriodo) return;
+    _ignorarPeriodo = true;
+    final guardar = _periodoUsuario.cambiar(
+      PeriodoPedidos.mesActual,
+      PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+    );
+    _ignorarPeriodo = false;
     setState(() {
       _buscar.clear();
       _porOrigen[_origen] = _FiltrosAbastecimiento();
+      _copiarPeriodo();
     });
-    await _actualizar();
+    final consultar = _actualizar();
+    _avisarSincronizacion(await guardar);
+    await consultar;
   }
 
   Widget _existencias(String id, {int? cantidad}) {
@@ -143,9 +199,7 @@ class _SolicitudesAbastecimientoViewState
   bool _incluyeOrigen(PedidoAbastecimientoEntity p) => p.iniciativa == _origen;
   _FiltrosAbastecimiento get _actual => _porOrigen[_origen]!;
   DateTime? get _fechaInicio => _actual.inicio;
-  set _fechaInicio(DateTime? v) => _actual.inicio = v;
   DateTime? get _fechaFin => _actual.fin;
-  set _fechaFin(DateTime? v) => _actual.fin = v;
   int get _pagina => _actual.pagina;
   set _pagina(int v) => _actual.pagina = v;
   String get _filtroEstado => _actual.estado;
@@ -329,6 +383,7 @@ class _SolicitudesAbastecimientoViewState
 
   @override
   void dispose() {
+    _periodoUsuario.removeListener(_alCambiarPeriodo);
     _buscar.dispose();
     super.dispose();
   }
@@ -499,7 +554,7 @@ class _SolicitudesAbastecimientoViewState
     }
     _ajustarEstadoEnvios();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _actualizar();
+      if (mounted) _inicializarPeriodo();
     });
   }
 
@@ -691,14 +746,15 @@ class _SolicitudesAbastecimientoViewState
                 inicio: _fechaInicio,
                 fin: _fechaFin,
                 color: _acento,
-                habilitado: !vm.isSaving && state is AlmacenLoaded,
+                habilitado:
+                    _periodoPreparado && !vm.isSaving && state is AlmacenLoaded,
                 cargarMeses: () =>
                     widget.existenciasRepository.mesesAbastecimiento(_origen),
                 onCambio: _aplicarPeriodo,
               ),
             IconButton(
               tooltip: 'Actualizar',
-              onPressed: vm.isSaving ? null : _actualizar,
+              onPressed: vm.isSaving || !_periodoPreparado ? null : _actualizar,
               icon: const Icon(Icons.refresh_rounded),
             ),
             if (!widget.esModoFarmacia)
@@ -724,7 +780,7 @@ class _SolicitudesAbastecimientoViewState
             : FloatingActionButton.extended(
                 backgroundColor: _acento,
                 foregroundColor: Colors.white,
-                onPressed: vm.isSaving ? null : _nuevo,
+                onPressed: vm.isSaving || !_periodoPreparado ? null : _nuevo,
                 icon: Icon(
                   widget.esModoFarmacia
                       ? Icons.add_shopping_cart_rounded
@@ -738,7 +794,9 @@ class _SolicitudesAbastecimientoViewState
           anchoMaximo: 1100,
           padding: EdgeInsets.zero,
           child: SafeArea(
-            child: state is AlmacenLoaded
+            child: !_periodoPreparado
+                ? Center(child: CircularProgressIndicator(color: themeColor))
+                : state is AlmacenLoaded
                 ? _buildBody(context, state, vm.isSaving, themeColor)
                 : state is AlmacenError
                 ? Center(

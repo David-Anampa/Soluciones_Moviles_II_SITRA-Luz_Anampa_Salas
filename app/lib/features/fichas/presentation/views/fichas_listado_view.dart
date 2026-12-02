@@ -1,3 +1,6 @@
+import '../../../../core/services/periodo_consulta_pedidos.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/utils/periodo_pedidos.dart';
 import '../../../../core/widgets/filtro_mes_pedidos.dart';
 import '../../../../core/widgets/panel_filtros_pedidos.dart';
@@ -54,6 +57,9 @@ class _FichasListadoViewState extends State<FichasListadoView> {
   static const int _tamanoPagina = 40;
   List<FichaRegistrada> _fichasFiltradas = const [];
   late FiltrosListadoFichas _filtros;
+  final _periodoUsuario = PeriodoConsultaPedidos.instance;
+  String? _usuarioPeriodo;
+  bool _ignorarPeriodo = false;
 
   bool _cargando = true;
   String? _errorCarga;
@@ -74,14 +80,54 @@ class _FichasListadoViewState extends State<FichasListadoView> {
           ? widget.estadoInicial!.trim().toUpperCase()
           : 'TODOS',
     );
-    _cargarListadoInicial();
+    _inicializarPeriodo();
   }
 
   @override
   void dispose() {
+    _periodoUsuario.removeListener(_alCambiarPeriodo);
     _esperaBusqueda?.cancel();
     _busquedaCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _inicializarPeriodo() async {
+    try {
+      _usuarioPeriodo = context.read<AuthViewModel>().currentUser?.uid;
+    } catch (_) {
+      _usuarioPeriodo = null;
+    }
+    await _periodoUsuario.prepararUsuario(_usuarioPeriodo);
+    if (!mounted || _periodoUsuario.usuarioId != _usuarioPeriodo) return;
+    _filtros = _conPeriodoUsuario(_filtros);
+    _periodoUsuario.addListener(_alCambiarPeriodo);
+    await _cargarListadoInicial();
+  }
+
+  FiltrosListadoFichas _conPeriodoUsuario(FiltrosListadoFichas filtros) =>
+      filtros.copyWith(
+        fechaInicio: _periodoUsuario.inicio,
+        fechaFin: _periodoUsuario.fin,
+        limpiarFechaInicio: _periodoUsuario.inicio == null,
+        limpiarFechaFin: _periodoUsuario.fin == null,
+      );
+
+  void _alCambiarPeriodo() {
+    if (!mounted ||
+        _ignorarPeriodo ||
+        _periodoUsuario.usuarioId != _usuarioPeriodo) {
+      return;
+    }
+    _aplicarFiltros(_conPeriodoUsuario(_filtros));
+  }
+
+  void _avisarSincronizacion(bool guardado) {
+    if (!guardado && mounted && _periodoUsuario.usuarioId == _usuarioPeriodo) {
+      MensajesApp.mostrar(
+        context,
+        'Período aplicado. No se pudo sincronizar con tu cuenta.',
+      );
+    }
   }
 
   String get _rolUsuario => (_contexto?.rol ?? '').toUpperCase();
@@ -150,18 +196,8 @@ class _FichasListadoViewState extends State<FichasListadoView> {
   }
 
   Future<void> _aplicarPeriodo(DateTime? inicio, DateTime? fin) async {
-    if (inicio == null && fin == null) {
-      inicio = PeriodoPedidos.mesActual;
-      fin = PeriodoPedidos.finMes(inicio);
-    }
-    await _aplicarFiltros(
-      _filtros.copyWith(
-        fechaInicio: inicio,
-        fechaFin: fin,
-        limpiarFechaInicio: inicio == null,
-        limpiarFechaFin: fin == null,
-      ),
-    );
+    if (_periodoUsuario.usuarioId != _usuarioPeriodo) return;
+    _avisarSincronizacion(await _periodoUsuario.cambiar(inicio, fin));
   }
 
   void _aplicarPagina(PaginaFichas pagina) {
@@ -234,19 +270,24 @@ class _FichasListadoViewState extends State<FichasListadoView> {
     );
   }
 
-  void _limpiarFiltros() {
+  Future<void> _limpiarFiltros() async {
+    if (_periodoUsuario.usuarioId != _usuarioPeriodo) return;
     _busquedaCtrl.clear();
     final areaInicial =
         (_rolUsuario == 'ENFERMERIA' && (_contexto?.areas.length ?? 0) == 1)
         ? _contexto!.areas.first.codigo
         : 'TODAS';
-    _aplicarFiltros(
-      FiltrosListadoFichas(
-        area: areaInicial,
-        fechaInicio: PeriodoPedidos.mesActual,
-        fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-      ),
+    _ignorarPeriodo = true;
+    final guardar = _periodoUsuario.cambiar(
+      PeriodoPedidos.mesActual,
+      PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
     );
+    _ignorarPeriodo = false;
+    final consultar = _aplicarFiltros(
+      _conPeriodoUsuario(FiltrosListadoFichas(area: areaInicial)),
+    );
+    _avisarSincronizacion(await guardar);
+    await consultar;
   }
 
   Future<void> _actualizarListado() =>
@@ -282,10 +323,7 @@ class _FichasListadoViewState extends State<FichasListadoView> {
       if (pedidoEnviado == true) _busquedaCtrl.clear();
       await _aplicarFiltros(
         pedidoEnviado == true
-            ? FiltrosListadoFichas(
-                fechaInicio: PeriodoPedidos.mesActual,
-                fechaFin: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-              )
+            ? _conPeriodoUsuario(const FiltrosListadoFichas())
             : _filtros,
       );
     }

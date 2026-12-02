@@ -1,5 +1,31 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Período general persistente por usuario — 01/12/2026
+
+Una sola selección de mes o rango por cuenta para los listados de pedidos:
+fichas de áreas, supervisión e historial personal de Farmacia, solicitudes y
+recepción, y abastecimiento de Farmacia. Ambas pestañas de abastecimiento usan
+las mismas fechas. Cambiar el calendario o Inicio/Fin actualiza las demás vistas
+sin cambiar sus filtros propios (estado, área, búsqueda, turno, laboratorio).
+La selección permanece al navegar, cerrar y volver a iniciar sesión; no cambia
+automáticamente al comenzar otro mes. Limpiar filtros restablece el período general
+al mes actual y limpia los otros filtros solo en el listado donde se pulsa.
+
+Guardar por cuenta en Supabase con RPC autenticada y caché local aislada por UID;
+si falla la sincronización, avisar y conservar la selección local para reenviarla
+al volver a cargar la cuenta. No guardar claves ni datos clínicos en esta caché.
+El servidor exige que la cuenta esperada coincida con la sesión para impedir
+guardar una selección pendiente en otra cuenta al cerrar/cambiar de usuario.
+Restaurar antes de consultar el listado; el detalle por ID no depende del período.
+No prometer sincronización instantánea entre dispositivos: la cuenta se restaura
+al iniciar sesión/abrir la app; dentro de la misma sesión las vistas sí se actualizan.
+
+Las tarjetas del inicio mantienen el mes real actual más pendientes del anterior.
+La selección general limita los listados, no cambia ese resumen operativo.
+Mantener los colores de cada rol y el botón del modal llamado «Aplicar».
+Migración: migracion_preferencia_periodo_usuario_2026_12_01.sql; solo preferencias,
+sin cambios en stock, estados ni movimientos de pedidos.
+
 ## Punto 5: selector mensual y arrastre inmediato — 01/12/2026
 
 Regla DEFINITIVA aclarada por el usuario: al seleccionar diciembre, listar todos
@@ -16,8 +42,8 @@ los meses. Mes actual por defecto; elegir mes fija primer/último día y vuelve 
 la primera página. Inicio/Fin actualizan la selección automáticamente; si no son
 un mes completo, mostrar Rango personalizado y consultar solo ese rango, sin
 arrastre. Un extremo vacío se acota al mes del otro; quitar ambos o Limpiar filtros
-restablece el mes actual. Conservar los demás filtros al cambiar mes y las fechas
-independientes de cada pestaña. La ayuda del modal informa el mes de pendientes
+restablece el mes actual. Conservar los demás filtros al cambiar mes y compartir las fechas
+entre vistas y pestañas de la misma cuenta, conforme al acuerdo siguiente. La ayuda del modal informa el mes de pendientes
 incluido. Mantener fecha civil y límites de día en America/Lima.
 
 Filtrar pedidos en servidor antes de transferir páginas. Abastecimiento consulta

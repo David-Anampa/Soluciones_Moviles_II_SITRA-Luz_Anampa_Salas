@@ -216,7 +216,7 @@ class _ElegirMesState extends State<_ElegirMes> {
             foregroundColor: Colors.white,
           ),
           icon: const Icon(Icons.check_rounded),
-          label: const Text('Aplicar período'),
+          label: const Text('Aplicar'),
         ),
       ],
     ),
