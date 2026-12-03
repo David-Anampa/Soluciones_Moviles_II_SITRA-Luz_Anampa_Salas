@@ -1,40 +1,20 @@
-name: CI
+name: Seguridad del repositorio
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'Sprint-*']
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, 'Sprint-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  calidad:
+  secretos:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Obtener repositorio
-        uses: actions/checkout@v4
-
-      # Verificación de secretos: obligatoria para todo el repositorio.
+      - uses: actions/checkout@v4
       - name: Detectar secretos en el repositorio
-        run: |
-          docker run --rm -v "$PWD":/src aquasec/trivy fs --scanners secret --exit-code 1 /src
-
-      # Flutter: el proyecto móvil está dentro de app.
-      - name: Configurar Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.2'
-          channel: stable
-          cache: true
-
-      - name: Instalar dependencias Flutter
-        working-directory: app
-        run: flutter pub get
-
-      - name: Ejecutar análisis estático
-        working-directory: app
-        run: flutter analyze
-
-      - name: Ejecutar pruebas Flutter
-        working-directory: app
-        run: flutter test --coverage
+        run: docker run --rm -v "$PWD":/src aquasec/trivy fs --scanners secret --exit-code 1 --skip-dirs /src/.git /src

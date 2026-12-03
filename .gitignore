@@ -14,6 +14,7 @@ local.properties
 
 # Compilación
 build/
+artifacts/
 .gradle/
 .kotlin/
 DerivedData/
