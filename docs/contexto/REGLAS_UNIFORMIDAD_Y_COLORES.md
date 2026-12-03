@@ -1,5 +1,23 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Edición de GTIN con cámara — 03/12/2026
+
+En Editar medicamento, Identificación, cámara al extremo derecho del GTIN,
+color/pastel Almacén. Reutilizar EscanerGtinView(devolverCodigo: true) para leer
+barras/GS1 y devolver únicamente el GTIN al campo, conservando el formulario.
+Cancelar no cambia el código, escanear no guarda automáticamente ni abre IA/fotos.
+Mantener validaciones y control de duplicados al guardar. Sin migración.
+
+
+## Movimientos: solo Limpiar filtros — 03/12/2026
+
+Por decisión del usuario se retira Historial completo, su explicación y el modo
+local sin fechas. Mantener únicamente Limpiar filtros, que restablece búsqueda,
+acción, lote inicial y mes actual. La cronología consulta siempre el período
+seleccionado (mes o rango) y los demás filtros. Sustituye acuerdos anteriores que
+conservaban dos controles para historial/limpieza. Sin cambios de servidor.
+
+
 ## Movimientos, consulta de lotes y precios independientes — 03/12/2026
 
 El selector Movimiento lista tipo_evento realmente existentes en la cronología

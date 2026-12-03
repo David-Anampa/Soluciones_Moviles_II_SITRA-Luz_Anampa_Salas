@@ -46,9 +46,7 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
   bool _cargando = true;
   final _periodo = PeriodoConsultaPedidos.instance;
   String? _usuario;
-  bool _periodoListo = false,
-      _historialCompleto = false,
-      _ignorarPeriodo = false;
+  bool _periodoListo = false, _ignorarPeriodo = false;
   Color get _color => TemaPedidos.colorRol(widget.rolVisual);
   List<String> _tipos = [];
   @override
@@ -82,7 +80,6 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
     setState(() {
       _inicio = _periodo.inicio;
       _fin = _periodo.fin;
-      _historialCompleto = false;
     });
     _cargar(reiniciar: true);
   }
@@ -95,7 +92,6 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
     setState(() {
       _inicio = _periodo.inicio;
       _fin = _periodo.fin;
-      _historialCompleto = false;
     });
     final consultar = _cargar(reiniciar: true);
     if (!await guardado && mounted) {
@@ -116,9 +112,7 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
       _error = null;
     });
     try {
-      final rango = _historialCompleto
-          ? (inicio: null, fin: null)
-          : PeriodoPedidos.limites(_inicio, _fin);
+      final rango = PeriodoPedidos.limites(_inicio, _fin);
       final datos = await _repo.movimientos(
         widget.producto['id'] as String,
         lote: _lote,
@@ -179,8 +173,8 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
           title: const Text('Movimientos del producto'),
           actions: [
             FiltroMesPedidos(
-              inicio: _historialCompleto ? null : _inicio,
-              fin: _historialCompleto ? null : _fin,
+              inicio: _inicio,
+              fin: _fin,
               color: _color,
               habilitado: _periodoListo && !_cargando,
               cargarMeses: () async => widget.meses,
@@ -291,45 +285,6 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                           );
                         },
                       ),
-                      const SizedBox(height: 8),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _historialCompleto
-                              ? _color
-                              : _color.withValues(alpha: .09),
-                          foregroundColor: _historialCompleto
-                              ? Colors.white
-                              : _color,
-                          minimumSize: const Size(double.infinity, 48),
-                          side: BorderSide(
-                            color: _color.withValues(alpha: .25),
-                          ),
-                        ),
-                        icon: Icon(
-                          _historialCompleto
-                              ? Icons.date_range_outlined
-                              : Icons.history_rounded,
-                        ),
-                        label: Text(
-                          _historialCompleto
-                              ? 'Volver al período seleccionado'
-                              : 'Ver todo el historial',
-                        ),
-                        onPressed: !_periodoListo
-                            ? null
-                            : () {
-                                setState(
-                                  () =>
-                                      _historialCompleto = !_historialCompleto,
-                                );
-                                _cargar(reiniciar: true);
-                              },
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Historial completo quita solo el límite de fechas; conserva los otros filtros.',
-                        style: TextStyle(fontSize: 11),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -339,9 +294,7 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                     color: _color,
                     children: [
                       Text(
-                        _historialCompleto
-                            ? 'Historial completo · más recientes primero'
-                            : 'Período seleccionado · más recientes primero',
+                        'Período seleccionado · más recientes primero',
                         style: const TextStyle(fontSize: 12),
                       ),
                       if (_cargando)

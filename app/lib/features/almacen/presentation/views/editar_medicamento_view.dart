@@ -1,3 +1,4 @@
+import 'escaner_gtin_view.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -33,6 +34,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
   final _min = TextEditingController(), _max = TextEditingController();
   final _venta = TextEditingController(), _motivo = TextEditingController();
   List<String> _laboratorios = [];
+  bool _escaneando = false;
   double? _ventaAnterior;
   String? _laboratorio, _errorLotes;
   late String _presentacion;
@@ -43,6 +45,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
     'Cápsula',
     'Ampolla',
     'Frasco Ampolla',
+    'Viales',
     'Frasco / Solución',
     'Jarabe',
     'Ungüento',
@@ -197,10 +200,42 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
     }
   }
 
+  Future<void> _escanearGtin() async {
+    if (_guardando || _escaneando) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _escaneando = true);
+    try {
+      final codigo = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => const EscanerGtinView(devolverCodigo: true),
+        ),
+      );
+      if (!mounted || codigo == null || codigo.trim().isEmpty) return;
+      final texto = codigo.trim();
+      setState(
+        () => _gtin.value = TextEditingValue(
+          text: texto,
+          selection: TextSelection.collapsed(offset: texto.length),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        MensajesApp.mostrar(
+          context,
+          FichasRepository.mensajeError(e),
+          tipo: TipoMensaje.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _escaneando = false);
+    }
+  }
+
   Widget _campo(
     TextEditingController controlador,
     String titulo,
     IconData icono, {
+    Widget? sufijo,
     bool obligatorio = false,
     bool numero = false,
     bool habilitado = true,
@@ -217,7 +252,11 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
       keyboardType: numero
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
-      decoration: InputDecoration(labelText: titulo, prefixIcon: Icon(icono)),
+      decoration: InputDecoration(
+        labelText: titulo,
+        prefixIcon: Icon(icono),
+        suffixIcon: sufijo,
+      ),
       validator:
           validar ??
           (v) => obligatorio && (v == null || v.trim().isEmpty)
@@ -334,6 +373,20 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                           _gtin,
                           'GTIN',
                           Icons.barcode_reader,
+                          sufijo: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: IconButton.filledTonal(
+                              tooltip: 'Escanear código de barras',
+                              style: IconButton.styleFrom(
+                                backgroundColor: _color.withValues(alpha: .09),
+                                foregroundColor: _color,
+                              ),
+                              onPressed: _guardando || _escaneando
+                                  ? null
+                                  : _escanearGtin,
+                              icon: const Icon(Icons.camera_alt_outlined),
+                            ),
+                          ),
                           obligatorio: true,
                           numero: true,
                           validar: (v) => v == null || v.trim().length < 8

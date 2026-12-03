@@ -112,6 +112,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     'Cápsula',
     'Ampolla',
     'Frasco Ampolla',
+    'Viales',
     'Frasco / Solución',
     'Solución Inyectable',
     'Jarabe',
