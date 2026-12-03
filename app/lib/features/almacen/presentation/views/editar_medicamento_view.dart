@@ -33,8 +33,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
   final _min = TextEditingController(), _max = TextEditingController();
   final _venta = TextEditingController(), _motivo = TextEditingController();
   List<String> _laboratorios = [];
-  List<Map<String, dynamic>> _lotes = [];
-  Map<String, dynamic>? _lote;
+  double? _ventaAnterior;
   String? _laboratorio, _errorLotes;
   late String _presentacion;
   bool _frio = false, _activo = true, _guardando = false, _cargando = true;
@@ -53,9 +52,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
   ];
   double? _numero(String texto) =>
       double.tryParse(texto.trim().replaceAll(',', '.'));
-  bool get _cambioPrecio =>
-      _lote != null &&
-      _numero(_venta.text) != (_lote!['precio_venta'] as num?)?.toDouble();
+  bool get _cambioPrecio => _numero(_venta.text) != _ventaAnterior;
   @override
   void initState() {
     super.initState();
@@ -105,19 +102,12 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
       final datos = await _repo.producto(widget.medicamento.id);
       if (!mounted) return;
       setState(() {
-        _lotes = (datos['lotes'] as List)
-            .map((l) => Map<String, dynamic>.from(l as Map))
-            .toList();
+        _ventaAnterior = ((datos['producto'] as Map)['precio_venta'] as num?)
+            ?.toDouble();
+        _venta.text = _ventaAnterior?.toString() ?? '';
+        _motivo.clear();
         _errorLotes = null;
         _cargando = false;
-        final recientes = [..._lotes]
-          ..sort((a, b) {
-            final fecha = (b['fecha_ingreso']?.toString() ?? '').compareTo(
-              a['fecha_ingreso']?.toString() ?? '',
-            );
-            return fecha != 0 ? fecha : '${b['id']}'.compareTo('${a['id']}');
-          });
-        _elegirLote(recientes.isEmpty ? null : recientes.first);
       });
     } catch (e) {
       if (mounted) {
@@ -142,12 +132,6 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
         setState(() => _laboratorios = [_laboratorio!]);
       }
     }
-  }
-
-  void _elegirLote(Map<String, dynamic>? lote) {
-    _lote = lote;
-    _venta.text = lote?['precio_venta']?.toString() ?? '';
-    _motivo.clear();
   }
 
   String? _precioValido(String? v) {
@@ -191,16 +175,9 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
               ? null
               : _rs.text.trim(),
           'precio_kairos': _numero(_kairos.text),
+          'precio_venta': _numero(_venta.text),
         },
-        lote: _lote?['id'] as String?,
-        compra: (_lote?['precio_compra'] as num?)?.toDouble(),
-        venta: _lote == null ? null : _numero(_venta.text),
-        anteriores: _lote == null
-            ? null
-            : {
-                'compra': _lote!['precio_compra'],
-                'venta': _lote!['precio_venta'],
-              },
+        anteriores: {'venta_medicamento': _ventaAnterior},
         motivo: _motivo.text.trim(),
       );
       if (!mounted) return;
@@ -484,7 +461,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                       icono: Icons.sell_outlined,
                       color: _color,
                       accion: IconButton(
-                        tooltip: 'Actualizar precios de lotes',
+                        tooltip: 'Actualizar precios',
                         onPressed: _cargando || _guardando ? null : _cargar,
                         icon: const Icon(Icons.refresh_rounded),
                         color: Colors.white,
@@ -503,10 +480,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                           'Precio de venta por unidad',
                           Icons.sell_outlined,
                           numero: true,
-                          habilitado:
-                              !_cargando &&
-                              _errorLotes == null &&
-                              _lote != null,
+                          habilitado: !_cargando && _errorLotes == null,
                           validar: _precioValido,
                         ),
                         _campo(
@@ -533,17 +507,12 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                           FilledButton.tonalIcon(
                             onPressed: _guardando ? null : _cargar,
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Cargar precio de venta'),
+                            label: const Text('Cargar precios'),
                           ),
-                        ] else if (_lote == null)
+                        ] else
                           const Text(
-                            'El precio de venta estará disponible al registrar el primer lote.',
+                            'Compra, venta y Kairos son independientes. El precio de compra se corrige desde cada lote.',
                             style: TextStyle(fontSize: 12),
-                          )
-                        else
-                          Text(
-                            'Venta vigente del lote ${_lote!['numero_lote']}. La compra se corrige desde ese lote.',
-                            style: const TextStyle(fontSize: 12),
                           ),
                       ],
                     ),

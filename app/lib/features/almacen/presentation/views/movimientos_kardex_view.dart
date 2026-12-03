@@ -50,14 +50,7 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
       _historialCompleto = false,
       _ignorarPeriodo = false;
   Color get _color => TemaPedidos.colorRol(widget.rolVisual);
-  static const _tipos = {
-    'ENTRADA': 'Ingresos / reingresos',
-    'SALIDA': 'Salidas a áreas',
-    'TRANSFERENCIA': 'Traslados / recepción',
-    'DEVOLUCION': 'Devoluciones',
-    'AJUSTE': 'Correcciones',
-    'REGISTRO': 'Otros registros',
-  };
+  List<String> _tipos = [];
   @override
   void initState() {
     super.initState();
@@ -136,12 +129,21 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
         desde: _desde,
       );
       if (!mounted || rev != _revision) return;
+      final disponibles = (datos['tipos'] as List? ?? [])
+          .map((t) => '$t')
+          .toList();
+      if (_tipo != null && !disponibles.contains(_tipo)) {
+        setState(() => _tipo = null);
+        await _cargar(reiniciar: true);
+        return;
+      }
       if ((datos['movimientos'] as List).isEmpty && _desde > 0) {
         _desde = 0;
         await _cargar();
         return;
       }
       setState(() {
+        _tipos = (datos['tipos'] as List? ?? []).map((t) => '$t').toList();
         _movimientos = (datos['movimientos'] as List)
             .map((m) => Map<String, dynamic>.from(m as Map))
             .toList();
@@ -255,10 +257,13 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                             value: null,
                             child: Text('Todos los movimientos'),
                           ),
-                          for (final t in _tipos.entries)
+                          for (final t in {
+                            ..._tipos,
+                            if (_tipo != null) _tipo!,
+                          })
                             DropdownMenuItem(
-                              value: t.key,
-                              child: Text(t.value),
+                              value: t,
+                              child: Text(_tituloEvento(t)),
                             ),
                         ],
                         onChanged: (v) {
@@ -287,15 +292,43 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      FilterChip(
-                        label: const Text('Historial completo'),
-                        selected: _historialCompleto,
-                        onSelected: !_periodoListo
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _historialCompleto
+                              ? _color
+                              : _color.withValues(alpha: .09),
+                          foregroundColor: _historialCompleto
+                              ? Colors.white
+                              : _color,
+                          minimumSize: const Size(double.infinity, 48),
+                          side: BorderSide(
+                            color: _color.withValues(alpha: .25),
+                          ),
+                        ),
+                        icon: Icon(
+                          _historialCompleto
+                              ? Icons.date_range_outlined
+                              : Icons.history_rounded,
+                        ),
+                        label: Text(
+                          _historialCompleto
+                              ? 'Volver al período seleccionado'
+                              : 'Ver todo el historial',
+                        ),
+                        onPressed: !_periodoListo
                             ? null
-                            : (v) {
-                                setState(() => _historialCompleto = v);
+                            : () {
+                                setState(
+                                  () =>
+                                      _historialCompleto = !_historialCompleto,
+                                );
                                 _cargar(reiniciar: true);
                               },
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Historial completo quita solo el límite de fechas; conserva los otros filtros.',
+                        style: TextStyle(fontSize: 11),
                       ),
                     ],
                   ),
@@ -356,23 +389,36 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
     ),
   );
 
+  String _tituloEvento(String evento) {
+    final conocido = {
+      'INGRESO_ALMACEN': 'Ingreso a Almacén',
+      'REGISTRO_MEDICAMENTO_LOTE': 'Ingreso de medicamento y lote',
+      'INGRESO_LOTE_EXISTENTE': 'Ingreso de lote',
+      'REINGRESO_ANULACION_FICHA': 'Reintegro por anulación',
+      'SALIDA_FARMACIA_PREPARACION': 'Salida de Farmacia a área',
+      'CONSUMO_FICHA_AREA': 'Consumo del área',
+      'SALIDA_A_TRANSITO': 'Despacho a Farmacia',
+      'TRANSFERENCIA_FARMACIA': 'Recepción / traslado a Farmacia',
+      'CONFIRMAR_RECEPCION_FARMACIA': 'Recepción en Farmacia',
+      'DESPACHO_PEDIDO': 'Despacho a Farmacia',
+      'RECEPCION_PEDIDO': 'Recepción en Farmacia',
+      'CORRECCION_DATOS_LOTE': 'Corrección de datos del lote',
+      'MEDICAMENTO_EDITADO': 'Edición del medicamento',
+      'PRECIOS_LOTE_ACTUALIZADOS': 'Actualización de precios del lote',
+      'AJUSTE_INGRESO_LOTE': 'Ajuste del ingreso',
+      'CANTIDAD_INGRESO_RECUPERADA': 'Recuperación del ingreso original',
+      'CONCILIACION_INGRESO_HISTORICO': 'Conciliación del ingreso histórico',
+    }[evento];
+    if (conocido != null) return conocido;
+    final texto = evento.replaceAll('_', ' ').toLowerCase();
+    return texto.isEmpty
+        ? 'Movimiento'
+        : '${texto[0].toUpperCase()}${texto.substring(1)}';
+  }
+
   Widget _evento(Map<String, dynamic> m) {
     final evento = '${m['tipo_evento']}';
-    final titulo =
-        {
-          'INGRESO_ALMACEN': 'Ingreso a Almacén',
-          'REGISTRO_MEDICAMENTO_LOTE': 'Ingreso de medicamento y lote',
-          'INGRESO_LOTE_EXISTENTE': 'Ingreso de lote',
-          'REINGRESO_ANULACION_FICHA': 'Reintegro por anulación',
-          'SALIDA_FARMACIA_PREPARACION': 'Salida de Farmacia a área',
-          'CONSUMO_FICHA_AREA': 'Consumo del área',
-          'SALIDA_A_TRANSITO': 'Despacho a Farmacia',
-          'TRANSFERENCIA_FARMACIA': 'Recepción / traslado a Farmacia',
-          'CONFIRMAR_RECEPCION_FARMACIA': 'Recepción en Farmacia',
-          'DESPACHO_PEDIDO': 'Despacho a Farmacia',
-          'RECEPCION_PEDIDO': 'Recepción en Farmacia',
-        }[evento] ??
-        evento.replaceAll('_', ' ').toLowerCase();
+    final titulo = _tituloEvento(evento);
     final icono =
         {
           'ENTRADA': Icons.south_west_rounded,

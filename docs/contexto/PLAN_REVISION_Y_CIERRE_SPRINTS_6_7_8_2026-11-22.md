@@ -1117,6 +1117,12 @@ en el código de la app. Un correo en perfil y una clave Gemini no conceden ese 
 
 **Dependencia obligatoria:** HU-026; validar acceso externo desde ahora.
 
+**Ajuste Kardex 03/12:** movimientos por acciones reales, acceso único antes de
+lotes, búsqueda de número con cinco resultados máximos. Ingresos y correcciones
+retirada como pantalla: editar desde el lápiz del lote en Kardex. Venta del
+medicamento editable aunque no tenga lotes, independiente de compra/Kairos y sin
++6% automático. Validación visual pendiente del usuario; analyze no la sustituye.
+
 ### HU-028 — Dashboard de Jefatura
 
 **Implementado 03/12/2026, pendiente de aceptación manual.** Diseño y fuentes en

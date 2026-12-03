@@ -10,7 +10,6 @@ import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/sitra_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../almacen/presentation/views/diferencias_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/ingresos_correcciones_view.dart';
 
 class JefaturaDashboardView extends StatelessWidget {
   const JefaturaDashboardView({super.key});
@@ -166,18 +165,6 @@ class JefaturaDashboardView extends StatelessWidget {
                                   const DiferenciasAbastecimientoView(
                                     soloLectura: true,
                                   ),
-                            ),
-                          ),
-                        ),
-                        BotonModulo(
-                          color: AppColors.jefaturaColor,
-                          nombre: 'Ingresos y correcciones',
-                          icono: Icons.receipt_long_outlined,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const IngresosCorreccionesView(
-                                soloLectura: true,
-                              ),
                             ),
                           ),
                         ),

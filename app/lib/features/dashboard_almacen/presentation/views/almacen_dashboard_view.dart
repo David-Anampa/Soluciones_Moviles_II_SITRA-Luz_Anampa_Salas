@@ -7,7 +7,6 @@ import '../../../../core/widgets/avisos_pendientes.dart';
 import 'gestion_inventario_almacen_view.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
-import '../../../almacen/presentation/views/ingresos_correcciones_view.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sitra_app_bar.dart';
@@ -345,29 +344,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                             icono: Icons.inventory_2_outlined,
                             onTap: _abrirSolicitudesAbastecimiento,
                           ),
-                          BotonModulo(
-                            color: AppColors.almacenColor,
-                            nombre: 'Ingresos y correcciones',
-                            icono: Icons.receipt_long_outlined,
-                            onTap: () async {
-                              final vm = context.read<AlmacenViewModel>();
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const IngresosCorreccionesView(),
-                                ),
-                              );
-                              if (mounted) {
-                                await vm.cargarInventario(
-                                  pedidosDesde: PeriodoPedidos.mesActual,
-                                  pedidosHasta: PeriodoPedidos.finMes(
-                                    PeriodoPedidos.mesActual,
-                                  ),
-                                  incluirArrastre: true,
-                                );
-                              }
-                            },
-                          ),
+
                           BotonModulo(
                             color: AppColors.almacenColor,
                             nombre: 'Kardex',

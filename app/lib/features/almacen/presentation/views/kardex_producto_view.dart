@@ -38,6 +38,13 @@ class _KardexProductoState extends State<KardexProductoView> {
   bool _cargando = true;
   String? _error;
   String _filtro = 'TODOS';
+  final _buscarLote = TextEditingController();
+  @override
+  void dispose() {
+    _buscarLote.dispose();
+    super.dispose();
+  }
+
   String get _id => widget.medicamentoId ?? widget.producto!.id;
   bool get _lectura =>
       widget.soloLectura ||
@@ -94,6 +101,11 @@ class _KardexProductoState extends State<KardexProductoView> {
         enteroKardex(lote['almacen_fisico']) +
         enteroKardex(lote['farmacia_fisico']) +
         enteroKardex(lote['en_transito']);
+    if (!(lote['numero_lote']?.toString().toLowerCase() ?? '').contains(
+      _buscarLote.text.trim().toLowerCase(),
+    )) {
+      return false;
+    }
     return _filtro == 'TODOS' ||
         (_filtro == 'CON_STOCK' && total > 0) ||
         (_filtro == 'AGOTADOS' && total == 0) ||
@@ -220,6 +232,23 @@ class _KardexProductoState extends State<KardexProductoView> {
                       icono: Icons.inventory_2_outlined,
                       color: _color,
                       children: [
+                        TextField(
+                          controller: _buscarLote,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Número de lote',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _buscarLote.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Limpiar búsqueda',
+                                    onPressed: () =>
+                                        setState(_buscarLote.clear),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         FiltrosKardex(
                           valor: _filtro,
                           color: _color,
@@ -244,7 +273,15 @@ class _KardexProductoState extends State<KardexProductoView> {
                           const Text(
                             'No hay lotes que coincidan con este filtro.',
                           ),
-                        for (final l in _lotes.where(_coincideLote))
+                        if (_lotes.where(_coincideLote).length > 5)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              'Se muestran 5 lotes. Busca por número para encontrar los demás.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        for (final l in _lotes.where(_coincideLote).take(5))
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _lote(l),
@@ -374,11 +411,6 @@ class _KardexProductoState extends State<KardexProductoView> {
               ),
             ),
           const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            onPressed: () => _movimientos(l['id'] as String),
-            icon: const Icon(Icons.history_rounded),
-            label: const Text('Ver movimientos'),
-          ),
           if (l['fecha_fabricacion'] != null) ...[
             const SizedBox(height: 10),
             _dato(

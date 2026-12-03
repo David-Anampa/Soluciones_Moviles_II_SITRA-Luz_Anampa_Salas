@@ -59,7 +59,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   bool _confirmandoSalida = false;
   late bool _guardarEnGaleria = widget.guardarEnGaleria;
   bool? _resultadoGuardadoGaleria;
-  bool _actualizandoPreciosInternamente = false;
 
   // Controladores de Medicamento
   final _gtinController = TextEditingController();
@@ -89,7 +88,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
   ];
 
   // Controladores de Precios y Lote
-  final _costoTotalCajaController = TextEditingController();
   final _precioCompraController = TextEditingController();
   final _precioVentaController = TextEditingController();
   final _loteController = TextEditingController();
@@ -189,52 +187,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
       return null;
     }
     return candidato;
-  }
-
-  /// Cálculo automático de precios según la regla del equipo:
-  /// - Si ingresa Costo Total de Caja (ej. S/ 150) y la caja trae 100 unidades:
-  ///   Precio de Costo Unitario = 150 / 100 = S/ 1.50
-  /// - Precio de Venta Unitario (+6%) = Costo Unitario * 1.06 (ej. 1.50 * 1.06 = S/ 1.59)
-  void _recalcularDesdeCostoTotalCaja() {
-    if (_actualizandoPreciosInternamente) return;
-    final costoCaja = double.tryParse(
-      _costoTotalCajaController.text.trim().replaceAll(',', '.'),
-    );
-    final unidadesCaja =
-        int.tryParse(_cantidadPresentacionController.text.trim()) ?? 1;
-    if (costoCaja == null || costoCaja < 0) return;
-
-    final divisor = unidadesCaja > 0 ? unidadesCaja : 1;
-    final costoUnitario = costoCaja / divisor;
-    final ventaUnitaria = costoUnitario * 1.06;
-
-    _actualizandoPreciosInternamente = true;
-    _precioCompraController.text = costoUnitario.toStringAsFixed(2);
-    _precioVentaController.text = ventaUnitaria.toStringAsFixed(2);
-    if (_precioKairosController.text.trim().isEmpty) {
-      _precioKairosController.text = ventaUnitaria.toStringAsFixed(2);
-    }
-    _actualizandoPreciosInternamente = false;
-    setState(() {});
-  }
-
-  /// Cuando el usuario digita directamente el Precio de Costo Unitario,
-  /// calcula automáticamente el Precio de Venta multiplicándolo por 1.06 (+6%).
-  void _recalcularVentaDesdeCostoUnitario() {
-    if (_actualizandoPreciosInternamente) return;
-    final costoUnitario = double.tryParse(
-      _precioCompraController.text.trim().replaceAll(',', '.'),
-    );
-    if (costoUnitario == null || costoUnitario < 0) return;
-
-    final ventaUnitaria = costoUnitario * 1.06;
-    _actualizandoPreciosInternamente = true;
-    _precioVentaController.text = ventaUnitaria.toStringAsFixed(2);
-    if (_precioKairosController.text.trim().isEmpty) {
-      _precioKairosController.text = ventaUnitaria.toStringAsFixed(2);
-    }
-    _actualizandoPreciosInternamente = false;
-    setState(() {});
   }
 
   /// Estandariza el nombre comercial actual con la tabla de abreviaturas y X unidades:
@@ -779,7 +731,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
     _laboratorioController.dispose();
     _laboratorioFocusNode.dispose();
     _cantidadPresentacionController.dispose();
-    _costoTotalCajaController.dispose();
     _loteController.dispose();
     _proveedorController.dispose();
     _numBoletaController.dispose();
@@ -1327,8 +1278,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                             TextFormField(
                               controller: _cantidadPresentacionController,
                               keyboardType: TextInputType.number,
-                              onChanged: (_) =>
-                                  _recalcularDesdeCostoTotalCaja(),
                               decoration: const InputDecoration(
                                 labelText: 'Unidades por Caja (X UNID) *',
                                 hintText: 'Ej: 1, 10, 100',
@@ -1654,12 +1603,12 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
 
                   const SizedBox(height: 24),
 
-                  // 2. SECCIÓN: CÁLCULO DE COSTO UNITARIO Y PRECIO DE VENTA (+6%)
+                  // 2. Precios independientes ingresados manualmente.
                   _buildSectionHeader(
                     icon: Icons.monetization_on_rounded,
-                    title: '2. Costo Unitario y Precio de Venta (+6%)',
+                    title: '2. Precios del medicamento',
                     subtitle:
-                        'Costo unitario = Costo Caja / Unidades de Caja • Venta = Costo Unitario × 1.06',
+                        'Ingresa compra, venta y Kairos por separado, sin cálculo automático.',
                   ),
                   const SizedBox(height: 14),
 
@@ -1673,22 +1622,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Calculadora rápida: Costo Total de la Caja -> divide entre Unidades por Caja
-                        TextFormField(
-                          controller: _costoTotalCajaController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onChanged: (_) => _recalcularDesdeCostoTotalCaja(),
-                          decoration: InputDecoration(
-                            labelText:
-                                'Costo Total de la Caja (S/) — Calcula automático entre ${_cantidadPresentacionController.text.trim().isEmpty ? "1" : _cantidadPresentacionController.text.trim()} unid.',
-                            hintText:
-                                'Ej: Si la caja de 100 costó 150 → Costo unitario S/ 1.50 y Venta S/ 1.59',
-                            prefixIcon: const Icon(Icons.calculate_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
                         AccionesAdaptables(
                           anchoMinimo: 150,
                           acciones: [
@@ -1698,8 +1631,6 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                   const TextInputType.numberWithOptions(
                                     decimal: true,
                                   ),
-                              onChanged: (_) =>
-                                  _recalcularVentaDesdeCostoUnitario(),
                               decoration: const InputDecoration(
                                 labelText: 'Precio Costo Unitario (S/) *',
                                 hintText: 'Ej: 1.50',
@@ -1723,7 +1654,7 @@ class _RegistroMedicamentoViewState extends State<RegistroMedicamentoView> {
                                     decimal: true,
                                   ),
                               decoration: const InputDecoration(
-                                labelText: 'Precio Venta Unitario (+6% S/) *',
+                                labelText: 'Precio Venta Unitario (S/) *',
                                 hintText: 'Ej: 1.59',
                                 prefixIcon: Icon(Icons.sell_outlined),
                               ),

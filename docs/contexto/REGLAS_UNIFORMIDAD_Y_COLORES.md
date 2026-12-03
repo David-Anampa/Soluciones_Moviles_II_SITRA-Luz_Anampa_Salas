@@ -1,5 +1,32 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Movimientos, consulta de lotes y precios independientes — 03/12/2026
+
+El selector Movimiento lista tipo_evento realmente existentes en la cronología
+(facetas del servidor para producto/lote/período/búsqueda, independientes del tipo
+seleccionado y de la página). Nombres legibles con mayúscula inicial y acentos;
+no mostrar acciones técnicas todas en minúsculas. Historial completo es un botón
+con icono y estado sólido/pastel: quita solo fechas, conserva filtros y no cambia
+preferencia temporal. Limpiar filtros restablece filtros y mes actual.
+Un único botón Ver movimientos del producto antes de Lotes por vencimiento;
+retirar botones repetidos de cada lote. Buscador por número combinado con estados,
+máximo cinco lotes renderizados por consulta; buscar afina sobre todos los lotes.
+
+Venta se almacena en medicamentos.precio_venta, independiente de existencia de
+lotes. Compra permanece por lote; Kairos separado. Retirar +6%, calculadora y
+cualquier relleno automático entre esos tres valores del registro. Migración
+copia una sola vez la venta explícita del último lote para compatibilidad inicial,
+sin cambiar precios históricos. Nuevos medicamentos conservan la venta manual
+del registro; nuevos lotes de un medicamento existente no cambian su venta vigente.
+Edición con justificación, control de versión de venta y auditoría, sin tocar
+lotes ni stock. No cambiar descuentos de financiamiento ni cargos ya registrados.
+
+Eliminar la vista Ingresos y correcciones y sus accesos en Almacén/Jefatura;
+conservar IngresosRepository, RPC HU024 y registros originales porque el lápiz
+del Kardex usa su corrección atómica/idempotente con motivo y auditoría.
+Migración migracion_venta_independiente_y_filtros_movimientos_2026_12_03.sql aplicada.
+
+
 ## Tarjetas de identidad del medicamento en Kardex — 03/12/2026
 
 Catálogo y cabecera del detalle comparten CabeceraProductoKardex y el fondo
