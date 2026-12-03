@@ -1119,46 +1119,52 @@ en el código de la app. Un correo en perfil y una clave Gemini no conceden ese 
 
 ### HU-028 — Dashboard de Jefatura
 
-**Diseño aprobado 02/12/2026:** ver
-[dashboard mensual de Jefatura](ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md).
-Compras, consumo al costo, barras mensuales, pedidos de áreas por estado y dona
-por área con tabla. Añadir también un apartado separado de solicitudes
-Farmacia → Almacén por estados, excluyendo envíos directos de Almacén.
-No mezclar con fichas clínicas. Propuesta guardada en Markdown sin otro mockup;
-las consultas y comprobaciones siguientes continúan pendientes.
+**Implementado 03/12/2026, pendiente de aceptación manual.** Diseño y fuentes en
+[el acuerdo del dashboard](ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md).
+Acceso: Jefatura → Consultas de supervisión → **Dashboard de supervisión**.
+Se conserva su inicio operativo. No marcar HU-028 como aceptada hasta las pruebas.
 
-**Actualización 27/11:** el menú de Jefatura ya está uniformizado en azul y ofrece
-cinco consultas reales. Se retiraron las cifras fijas `3`, `14`, `5`, `98.4%`, la
-alerta de ejemplo y botones sin destino. **Sigue pendiente el dashboard de
-indicadores calculados**; retirar el prototipo no acredita HU-028.
-[Vista](../../app/lib/features/dashboard_jefatura/presentation/views/jefatura_dashboard_view.dart#L237).
+**Implementación:**
 
-**Por definir / desarrollar:**
+- [x] Período/calendario compartido por cuenta, fechas inclusivas en Perú y filtro
+  de área clínica para fichas/consumo. Sin arrastre mensual en estadísticas.
+- [x] Compras registradas históricas, consumo recibido al costo, valor de salida y
+  margen bruto condicionado a datos completos; advertencias de valores desconocidos.
+- [x] Barras de seis meses con selección/importe; dona por área y tabla encabezada
+  Área/Cantidad/Porcentaje. El usuario confirmó incluir todas las fichas con área
+  destino (también creadas por Farmacia y canceladas); estados por separado.
+- [x] Estados de pedidos de áreas y bloque separado Farmacia → Almacén, excluyendo
+  iniciativa TRASLADO_ALMACEN. Listados de respaldo paginados a 30 sin arrastre.
+- [x] Alertas actuales de stock por umbral configurado en cada ubicación,
+  vencimientos próximos a 30 días y lotes vencidos con existencias. No son saldos
+  históricos del período. Solo lectura con acceso a Kardex/detalles.
+- [x] Consultas de servidor y permisos activos Jefatura/Admin, carga/error/vacío,
+  refresco sin borrar período/área; sin alterar stock ni inventar datos de muestra.
+- [x] Agente, verificación de solo lectura: sumas dona/estados/total, detalle,
+  compras vs eventos originales, filtro por área, período vacío/invertido,
+  paginación y rechazo de Farmacia. PASS, sin registros creados ni movimientos.
 
-- [ ] Acordar umbral de stock crítico, periodo, filtros por área y alcance de
-  indicadores. No desarrollar autorizaciones de alto costo solo porque el prototipo
-  tiene esa tarjeta: no forma parte automática del alcance acordado.
-- [ ] Consultas reales: stock/vencimientos, fichas por estado, consumo y costo/valor
-  por área. Distinguir traslado, consumo, corrección y devolución sin duplicación.
-- [ ] Desarrollar los indicadores verificables con estados carga/vacío/error y
-  navegación al origen. Las cifras fijas ya fueron retiradas del menú el 27/11;
-  no restaurarlas como sustituto del dashboard.
-- [ ] Mostrar costo, valor de venta/cargo y margen bruto; no dinero cobrado ni
-  utilidad neta sin un mecanismo de cobranza que lo acredite.
+**Pruebas del usuario, pendientes:**
 
-**Por probar:**
+- [ ] P028-1 — **Rol: Jefatura de Farmacia.** Entrar a Dashboard de supervisión.
+  Elegir un mes conocido desde el calendario, comparar compras con sus ingresos
+  originales, fichas por estado y tabla de áreas. Tocar barras/sectores y comprobar
+  cifras; abrir respaldo de cada bloque y su detalle en lectura. Verificar que
+  canceladas cuentan como solicitudes y que envío directo de Almacén no se suma
+  a Pedidos de Farmacia a Almacén. Revisar avisos de valoración incompleta.
+- [ ] P028-2 — **Rol: Jefatura.** Cambiar área y fechas, recargar y volver desde
+  detalle; conservar filtros. Elegir mes sin actividad: mostrar cero/vacío real.
+  Alertas de stock permanecen actuales. En otra sesión Farmacia/Almacén/Área realiza
+  una operación autorizada; actualizar dashboard y conciliar su reflejo sin
+  descuentos repetidos. Confirmar que Jefatura no tiene controles de edición.
+- [ ] P028-3 — **Rol: Jefatura, celular/emulador.** Revisar texto grande, números
+  extensos, tablas con áreas largas, selección táctil de gráficos, desplazamiento,
+  calendario y retorno. Estos checks visuales no están acreditados por analyze.
 
-- [ ] P028-1: **Ejecuta:** Jefatura consulta indicadores.
-  **Recibe / consulta:** Farmacia/Almacén/Enfermería aportan registros controlados ya conocidos; Jefatura concilia.
-  **Partida:** Dashboard de indicadores reales pendiente. Elegir un área y periodo pequeños, fichas y lotes identificados. El menú azul actual no equivale a este dashboard; sin datos debe verse cero/vacío real.
-  **Comprobar:** comparar un área/periodo pequeño contra fichas, lotes y movimientos conocidos; cero datos debe mostrar cero/vacío real, nunca cifras de ejemplo.
-- [ ] P028-2: **Ejecuta:** Jefatura filtra y actualiza; Farmacia/Almacén/Enfermería operan en otra sesión según su permiso.
-  **Recibe / consulta:** Jefatura sigue el origen del indicador, sin editar movimientos.
-  **Partida:** Dashboard implementado, área/periodo y dato inicial anotados. Usar cuentas reales del rol de prueba, no Administración abriendo el módulo, para acreditar solo lectura.
-  **Comprobar:** cambiar filtro, operar desde otro dispositivo y actualizar; Jefatura puede rastrear el dato pero no modificar consumo/stock.
-
-**Dependencias:** HU-025 y eventos consistentes de HU-010/011; costo y precio
-históricos. Facturación/cobranza no se presume incluida.
+**Dependencias y límites:** HU-025 y snapshots de HU-008/010/011. Importes no son
+pagos ni utilidad neta. Compras usan ingreso original, consumo recepción efectiva;
+reversiones en fecha real, sin contar traslados ni correcciones como otra compra.
+Migración migracion_hu028_dashboard_jefatura_2026_12_03.sql aplicada.
 
 ## 7. Orden de trabajo conjunto
 

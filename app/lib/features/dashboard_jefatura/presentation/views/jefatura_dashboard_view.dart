@@ -1,3 +1,4 @@
+import 'dashboard_supervision_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'package:flutter/material.dart';
 import '../../../dashboard_almacen/presentation/views/gestion_inventario_almacen_view.dart';
@@ -92,6 +93,16 @@ class JefaturaDashboardView extends StatelessWidget {
                   children: [
                     CuadriculaPanel(
                       children: [
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Dashboard de supervisión',
+                          icono: Icons.insights_rounded,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const DashboardSupervisionView(),
+                            ),
+                          ),
+                        ),
                         BotonModulo(
                           color: AppColors.jefaturaColor,
                           nombre: 'Supervisar pedidos',

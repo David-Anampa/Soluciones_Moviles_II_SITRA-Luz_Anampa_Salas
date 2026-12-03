@@ -1,5 +1,17 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Dashboard de supervisión de Jefatura — 03/12/2026
+
+Botón en el inicio, vista independiente en azul #1A3A6B. Reutilizar SeccionMenu,
+calendario/fechas por cuenta y selector de áreas; tarjetas blancas simétricas,
+iconos de fondo tenues, compra destacada en azul con letras blancas. Barras y dona
+interactivas al tocar; tabla Área/Cantidad/Porcentaje y colores reales de áreas.
+Cantidades e importes salen del servidor; mostrar incompletitud histórica, carga,
+error y vacío. Alertas actuales se separan del período estadístico. Accesos al
+respaldo/detalle solo lectura con la cohorte exacta, sin arrastre de pendientes.
+Ver ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md para fuentes y alcance.
+
+
 ## Kardex: resumen de cuatro tarjetas y edición integral de lote — 03/12/2026
 
 Acuerdo más reciente: cabecera blanca con relieve suave, icono de medicamento tenue,
