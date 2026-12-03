@@ -159,10 +159,16 @@ class ResumenPedidosAreas extends StatelessWidget {
   }
 
   Widget _tarjetaTotal() {
-    final total = areas.fold<int>(
+    final pendientes = areas.fold<int>(
       0,
-      (suma, area) => suma + area.pendientes + area.enPreparacion + area.listas,
+      (suma, area) => suma + area.pendientes,
     );
+    final preparando = areas.fold<int>(
+      0,
+      (suma, area) => suma + area.enPreparacion,
+    );
+    final listas = areas.fold<int>(0, (suma, area) => suma + area.listas);
+    final total = pendientes + preparando + listas;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -183,10 +189,9 @@ class ResumenPedidosAreas extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Text(
                   'Total por completar',
@@ -197,23 +202,44 @@ class ResumenPedidosAreas extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 4),
                 Text(
                   '$total',
                   style: const TextStyle(
-                    fontSize: 28,
+                    fontSize: 22,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
+                const SizedBox(height: 12),
+                _contador(
+                  null,
+                  'Pendientes',
+                  pendientes,
+                  'SOLICITADO',
+                  Icons.assignment_outlined,
+                  Colors.white,
+                  false,
+                ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Pendientes, en preparación y listos para recoger',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: Colors.white,
-                  ),
+                _contador(
+                  null,
+                  'En preparación',
+                  preparando,
+                  'EN_PREPARACION',
+                  Icons.pending_actions_rounded,
+                  Colors.white,
+                  false,
+                ),
+                const SizedBox(height: 8),
+                _contador(
+                  null,
+                  'Listos para recoger',
+                  listas,
+                  'LISTO_PARA_RECOJO',
+                  Icons.shopping_bag_outlined,
+                  Colors.white,
+                  false,
                 ),
               ],
             ),
@@ -224,7 +250,7 @@ class ResumenPedidosAreas extends StatelessWidget {
   }
 
   Widget _contador(
-    AreaFicha area,
+    AreaFicha? area,
     String titulo,
     int cantidad,
     String estado,
@@ -236,7 +262,7 @@ class ResumenPedidosAreas extends StatelessWidget {
     borderRadius: BorderRadius.circular(10),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
-      onTap: () => onAbrir(area.codigo, estado),
+      onTap: () => onAbrir(area?.codigo ?? 'TODAS', estado),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         child: Row(

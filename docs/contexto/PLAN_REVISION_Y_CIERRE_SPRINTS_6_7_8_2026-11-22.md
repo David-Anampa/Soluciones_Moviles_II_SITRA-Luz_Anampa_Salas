@@ -994,6 +994,12 @@ aprueba la reorganización de las vistas de Almacén, que se debatirá después.
 
 ### HU-025 — Kardex por producto
 
+**Acuerdo de diseño 02/12/2026:** ver
+[Kardex por producto y lotes](ACUERDO_DISENO_KARDEX_SPRINT_8_2026-12-02.md).
+Incluye cabecera, lotes por vencimiento, compra/venta, cronología y códigos
+copiables. Lista y filtros por laboratorio/grupo FARM- aún por definir.
+Especificación guardada; no implica implementación ni pruebas aprobadas.
+
 **Existe:** pantalla accesible desde stock/Jefatura, resumen al abrir, movimientos,
 búsqueda y filtro tipo/lote, consulta 150 ampliable a 500.
 [Vista](../../app/lib/features/almacen/presentation/views/kardex_producto_view.dart#L38).
@@ -1089,6 +1095,14 @@ en el código de la app. Un correo en perfil y una clave Gemini no conceden ese 
 **Dependencia obligatoria:** HU-026; validar acceso externo desde ahora.
 
 ### HU-028 — Dashboard de Jefatura
+
+**Diseño aprobado 02/12/2026:** ver
+[dashboard mensual de Jefatura](ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md).
+Compras, consumo al costo, barras mensuales, pedidos de áreas por estado y dona
+por área con tabla. Añadir también un apartado separado de solicitudes
+Farmacia → Almacén por estados, excluyendo envíos directos de Almacén.
+No mezclar con fichas clínicas. Propuesta guardada en Markdown sin otro mockup;
+las consultas y comprobaciones siguientes continúan pendientes.
 
 **Actualización 27/11:** el menú de Jefatura ya está uniformizado en azul y ofrece
 cinco consultas reales. Se retiraron las cifras fijas `3`, `14`, `5`, `98.4%`, la

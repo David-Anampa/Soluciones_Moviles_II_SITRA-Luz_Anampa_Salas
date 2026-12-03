@@ -1,3 +1,4 @@
+import '../../data/repositories/laboratorios_repository.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -25,6 +26,19 @@ class IngresoLoteView extends StatefulWidget {
 
 class _IngresoLoteViewState extends State<IngresoLoteView> {
   final _formKey = GlobalKey<FormState>();
+  List<String> _laboratoriosCatalogo = [];
+  Future<void> _cargarLaboratorios() async {
+    try {
+      final datos = await LaboratoriosRepository().listar();
+      if (mounted) {
+        setState(
+          () => _laboratoriosCatalogo = datos.map((l) => l.nombre).toList(),
+        );
+      }
+    } catch (_) {
+      // Las sugerencias del inventario siguen disponibles si falla el catálogo.
+    }
+  }
 
   // Buscador
   final _busquedaController = TextEditingController();
@@ -52,6 +66,7 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
   @override
   void initState() {
     super.initState();
+    _cargarLaboratorios();
     final venc = DateTime.now().add(const Duration(days: 365));
     _fechaController = TextEditingController(
       text:
@@ -269,13 +284,15 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
     final vm = context.watch<AlmacenViewModel>();
     final isSaving = vm.isSaving;
 
-    final laboratoriosSugeridos =
-        (vm.state is AlmacenLoaded ? (vm.state as AlmacenLoaded).catalogo : [])
-            .map((m) => m.laboratorio)
-            .whereType<String>()
-            .where((l) => l.trim().isNotEmpty)
-            .toSet()
-            .toList();
+    final laboratoriosSugeridos = <String>{
+      ..._laboratoriosCatalogo,
+      ...(vm.state is AlmacenLoaded
+              ? (vm.state as AlmacenLoaded).catalogo
+              : <MedicamentoEntity>[])
+          .map((m) => m.laboratorio)
+          .whereType<String>()
+          .where((l) => l.trim().isNotEmpty),
+    }.toList()..sort();
 
     return Scaffold(
       backgroundColor: AppColors.background,

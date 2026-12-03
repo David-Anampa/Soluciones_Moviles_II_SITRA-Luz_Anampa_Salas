@@ -1,5 +1,48 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Estado de Almacén y gestión de laboratorios — 03/12/2026
+
+Estado del Almacén General usa cuatro tarjetas simétricas en dos columnas,
+pasteles naranjas con icono grande de fondo y acceso completo de tarjeta:
+Medicamentos con stock → Gestionar inventario / Con stock; Laboratorios →
+Gestionar laboratorios; Alertas FEFO → inventario / FEFO Crítico; Cadena de frío →
+inventario / Cadena de Frío. Medicamentos cuenta IDs distintos con stock positivo;
+FEFO cuenta lotes en 1–30 días y frío cuenta lotes refrigerados. No confundir
+productos distintos con lotes ni presentar cero cuando falla una consulta.
+
+Añadir Gestionar laboratorios al menú de Almacén: búsqueda automática por letras
+del nombre, tarjetas y edición con AccionGestion, FAB Añadir laboratorio,
+formularios naranja y botones uniformes. No añadir eliminación no solicitada.
+Catálogo real importado de los nombres de medicamentos/lotes, sin modificar stock.
+Alta/edición solo Almacén o Administración, validación central de duplicados por
+mayúsculas/espacios/acentos. Editar propaga nombre a medicamentos/lotes actuales
+y registra responsable, antes/después y cantidades afectadas en auditoría, sin
+reescribir instantáneas históricas. Los formularios y OCR usan el catálogo para
+incluir también laboratorios aún sin medicamentos. Migración incremental:
+migracion_gestion_laboratorios_2026_12_03.sql. Mantener los contratos de texto de
+las tablas existentes mediante sincronización, sin un cambio masivo de IDs.
+
+## Dashboard de Jefatura aprobado para desarrollar — 02/12/2026
+
+Leer [el acuerdo del dashboard](ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md).
+Propuesta aprobada: compras registradas, consumo al costo, actividad mensual,
+pedidos de áreas por estado y dona por área con tabla Área | Cantidad | Porcentaje.
+Añadir un apartado independiente Pedidos de Farmacia a Almacén del período, con
+total y estados propios de abastecimiento. Incluye solo solicitudes de Farmacia,
+no envíos directos iniciados por Almacén; no mezclar con pedidos de áreas.
+Los pedidos del mockup son de áreas a Farmacia; no denominarlos pedidos de Farmacia
+a Almacén ni mezclar ambos flujos. La sección nueva queda en Markdown, sin otro
+mockup. Cifras de ejemplo: solo diseño, no HU-028 completa.
+
+## Kardex: diseño elegido para desarrollar — 02/12/2026
+
+Leer [el acuerdo de diseño del Kardex](ACUERDO_DISENO_KARDEX_SPRINT_8_2026-12-02.md)
+antes de abordar HU-025: cabecera blanca con nombre y etiquetas de laboratorio/GTIN,
+tarjetas de lotes por vencimiento con precio de compra y venta, y movimientos en
+vista independiente con cronología descendente y códigos copiables.
+El documento conserva los prefijos FARM- indicados por el usuario y distingue los
+acuerdos del diseño de lista/filtros aún pendiente. Solo documentado, no implementado.
+
 ## Resúmenes de Almacén y Enfermería — 02/12/2026
 
 Almacén: sustituir Total Unidades por Medicamentos con stock, contando IDs distintos
@@ -15,6 +58,9 @@ Usar los mismos iconos de área de Farmacia mediante el mapa compartido de
 TarjetaPendientesArea. Añadir al final una tarjeta Total por completar, celeste
 sólido con icono de fondo blanco: suma los tres estados de todas las áreas,
 incluidos los listos para recoger (confirmación explícita del usuario).
+La tarjeta total también muestra el desglose de Pendientes, En preparación y
+Listos para recoger con las mismas filas e iconos de las áreas, en blanco sobre
+celeste. Cada estado abre el listado filtrado de todas las áreas autorizadas.
 No contar entregados ni anulados; no añadir un total dentro de cada tarjeta de
 área. Con tres áreas son cuatro tarjetas; con otra cantidad, una por área más total.
 

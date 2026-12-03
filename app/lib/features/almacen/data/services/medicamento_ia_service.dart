@@ -1,3 +1,4 @@
+import '../repositories/laboratorios_repository.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -299,36 +300,11 @@ class MedicamentoIaService {
     }
   }
 
-  /// Consulta la lista de laboratorios ya registrados en `public.medicamentos` y `public.lotes`
+  /// Consulta el catálogo compartido, incluidos laboratorios aún sin medicamentos.
   /// para que la IA y el homologador seleccionen el mismo laboratorio si ya existe uno parecido.
   Future<List<String>> listarLaboratoriosRegistradosEnBd() async {
-    final labs = <String>{};
-    try {
-      final rowsMed = await _supabase
-          .from('medicamentos')
-          .select('laboratorio')
-          .not('laboratorio', 'is', null)
-          .limit(300);
-      for (final r in (rowsMed as List)) {
-        final l = (r as Map)['laboratorio']?.toString().trim() ?? '';
-        if (l.isNotEmpty) labs.add(l);
-      }
-    } catch (_) {}
-
-    try {
-      final rowsLotes = await _supabase
-          .from('lotes')
-          .select('laboratorio')
-          .not('laboratorio', 'is', null)
-          .limit(300);
-      for (final r in (rowsLotes as List)) {
-        final l = (r as Map)['laboratorio']?.toString().trim() ?? '';
-        if (l.isNotEmpty) labs.add(l);
-      }
-    } catch (_) {}
-
-    final sorted = labs.toList()..sort();
-    return sorted;
+    final laboratorios = await LaboratoriosRepository().listar();
+    return laboratorios.map((l) => l.nombre).toList();
   }
 
   /// Consulta el catálogo maestro real en Supabase (`public.medicamentos`).

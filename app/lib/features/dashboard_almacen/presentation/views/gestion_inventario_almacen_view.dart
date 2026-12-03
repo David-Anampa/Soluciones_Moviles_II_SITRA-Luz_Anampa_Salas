@@ -14,7 +14,8 @@ import '../../../almacen/presentation/views/registro_medicamento_view.dart';
 /// Inventario operativo completo: conserva búsqueda, filtros, lotes y edición.
 /// Comparte el ViewModel del módulo para reflejar ingresos y cambios de stock.
 class GestionInventarioAlmacenView extends StatefulWidget {
-  const GestionInventarioAlmacenView({super.key});
+  final String filtroInicial;
+  const GestionInventarioAlmacenView({super.key, this.filtroInicial = 'TODOS'});
   @override
   State<GestionInventarioAlmacenView> createState() =>
       _GestionInventarioAlmacenViewState();
@@ -28,6 +29,16 @@ class _GestionInventarioAlmacenViewState
   @override
   void initState() {
     super.initState();
+    _filtroRapido =
+        const {
+          'TODOS',
+          'CON_STOCK',
+          'FEFO',
+          'FRIO',
+          'BAJO_STOCK',
+        }.contains(widget.filtroInicial)
+        ? widget.filtroInicial
+        : 'TODOS';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final vm = context.read<AlmacenViewModel>();
@@ -88,10 +99,13 @@ class _GestionInventarioAlmacenViewState
             }
 
             switch (_filtroRapido) {
+              case 'CON_STOCK':
+                return item.areaCodigo == 'ALMACEN' && item.cantidad > 0;
               case 'FRIO':
                 return item.medicamento.requiereCadenaFrio;
               case 'FEFO':
-                return item.lote.diasParaVencer <= 30;
+                return item.lote.diasParaVencer > 0 &&
+                    item.lote.diasParaVencer <= 30;
               case 'BAJO_STOCK':
                 return item.cantidad <= 20;
               case 'TODOS':
@@ -250,6 +264,19 @@ class _GestionInventarioAlmacenViewState
                               isSelected: _filtroRapido == 'TODOS',
                               onTap: () =>
                                   setState(() => _filtroRapido = 'TODOS'),
+                            ),
+                            _buildFiltroChip(
+                              label: 'Con stock',
+                              count: state.inventario
+                                  .where(
+                                    (i) =>
+                                        i.areaCodigo == 'ALMACEN' &&
+                                        i.cantidad > 0,
+                                  )
+                                  .length,
+                              isSelected: _filtroRapido == 'CON_STOCK',
+                              onTap: () =>
+                                  setState(() => _filtroRapido = 'CON_STOCK'),
                             ),
                             _buildFiltroChip(
                               label: 'Cadena de Frío',

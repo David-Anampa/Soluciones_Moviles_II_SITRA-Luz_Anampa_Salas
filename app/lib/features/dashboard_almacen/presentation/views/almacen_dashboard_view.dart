@@ -1,3 +1,5 @@
+import '../../../almacen/data/repositories/laboratorios_repository.dart';
+import '../../../almacen/presentation/views/gestion_laboratorios_view.dart';
 import '../../../../core/utils/periodo_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
@@ -24,15 +26,54 @@ class AlmacenDashboardView extends StatefulWidget {
 }
 
 class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
+  final _laboratoriosRepo = LaboratoriosRepository();
+  int? _totalLaboratorios;
+  bool _errorLaboratorios = false;
+
+  Future<void> _cargarLaboratorios() async {
+    try {
+      final labs = await _laboratoriosRepo.listar();
+      if (mounted) {
+        setState(() {
+          _totalLaboratorios = labs.length;
+          _errorLaboratorios = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _errorLaboratorios = true);
+    }
+  }
+
+  Future<void> _cargarResumen() => Future.wait([
+    context.read<AlmacenViewModel>().cargarInventario(
+      pedidosDesde: PeriodoPedidos.mesActual,
+      pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+      incluirArrastre: true,
+    ),
+    _cargarLaboratorios(),
+  ]);
+
+  Future<void> _abrirInventario([String filtro = 'TODOS']) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GestionInventarioAlmacenView(filtroInicial: filtro),
+      ),
+    );
+    if (mounted) await _cargarResumen();
+  }
+
+  Future<void> _abrirLaboratorios() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const GestionLaboratoriosView()));
+    if (mounted) await _cargarResumen();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AlmacenViewModel>().cargarInventario(
-        pedidosDesde: PeriodoPedidos.mesActual,
-        pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-        incluirArrastre: true,
-      );
+      if (mounted) _cargarResumen();
     });
   }
 
@@ -49,24 +90,27 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     }
   }
 
-  void _abrirEscanerCamara() {
-    Navigator.of(
+  Future<void> _abrirEscanerCamara() async {
+    await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const EscanerGtinView()));
+    if (mounted) await _cargarResumen();
   }
 
-  void _abrirRegistroMedicamento() {
-    Navigator.of(
+  Future<void> _abrirRegistroMedicamento() async {
+    await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const RegistroMedicamentoView()));
+    if (mounted) await _cargarResumen();
   }
 
-  void _abrirIngresoLote(AlmacenLoaded loaded) {
-    Navigator.of(context).push(
+  Future<void> _abrirIngresoLote(AlmacenLoaded loaded) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => IngresoLoteView(catalogo: loaded.catalogo),
       ),
     );
+    if (mounted) await _cargarResumen();
   }
 
   @override
@@ -89,11 +133,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
         child: SafeArea(
           child: RefreshIndicator(
             color: AppColors.almacenColor,
-            onRefresh: () => almacenVM.cargarInventario(
-              pedidosDesde: PeriodoPedidos.mesActual,
-              pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
-              incluirArrastre: true,
-            ),
+            onRefresh: _cargarResumen,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -198,34 +238,41 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
 
                     children: [
                       if (state is AlmacenLoaded) ...[
-                        _buildMetricCard(
-                          title: 'Medicamentos con stock',
-                          value:
-                              '${state.inventario.where((item) => item.areaCodigo == 'ALMACEN' && item.cantidad > 0).map((item) => item.medicamento.id).toSet().length}',
-                          subtitle:
-                              'Medicamentos distintos · existencias actuales',
-                          icon: Icons.medication_outlined,
-                          color: AppColors.almacenColor,
-                        ),
-                        const SizedBox(height: 12),
                         CuadriculaPanel(
                           esResumen: true,
                           children: [
                             _buildMetricCard(
-                              title: 'Alertas FEFO',
-                              value: '${state.lotesCriticos}',
-                              subtitle: 'Vence < 30 días',
-                              icon: Icons.warning_amber_rounded,
-                              color: state.lotesCriticos > 0
-                                  ? AppColors.error
-                                  : AppColors.success,
+                              title: 'Medicamentos con stock',
+                              value:
+                                  '${state.inventario.where((i) => i.areaCodigo == 'ALMACEN' && i.cantidad > 0).map((i) => i.medicamento.id).toSet().length}',
+                              subtitle: 'Existencias actuales',
+                              icon: Icons.medication_outlined,
+                              onTap: () => _abrirInventario('CON_STOCK'),
                             ),
                             _buildMetricCard(
-                              title: 'Cadena de Frío',
+                              title: 'Laboratorios',
+                              value: _errorLaboratorios
+                                  ? '—'
+                                  : _totalLaboratorios?.toString() ?? '…',
+                              subtitle: _errorLaboratorios
+                                  ? 'No se pudo actualizar'
+                                  : 'Catálogo registrado',
+                              icon: Icons.science_outlined,
+                              onTap: _abrirLaboratorios,
+                            ),
+                            _buildMetricCard(
+                              title: 'Alertas FEFO',
+                              value: '${state.lotesCriticos}',
+                              subtitle: 'Lotes que vencen en 1–30 días',
+                              icon: Icons.event_busy_outlined,
+                              onTap: () => _abrirInventario('FEFO'),
+                            ),
+                            _buildMetricCard(
+                              title: 'Cadena de frío',
                               value: '${state.articulosCadenaFrio}',
-                              subtitle: '2.0 °C a 8.0 °C',
+                              subtitle: 'Lotes refrigerados',
                               icon: Icons.ac_unit_rounded,
-                              color: Colors.teal,
+                              onTap: () => _abrirInventario('FRIO'),
                             ),
                           ],
                         ),
@@ -307,12 +354,13 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                             color: AppColors.almacenColor,
                             nombre: 'Gestionar inventario',
                             icono: Icons.inventory_outlined,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    const GestionInventarioAlmacenView(),
-                              ),
-                            ),
+                            onTap: () => _abrirInventario(),
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Gestionar laboratorios',
+                            icono: Icons.science_outlined,
+                            onTap: _abrirLaboratorios,
                           ),
                         ],
                       ),
@@ -333,59 +381,83 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     required String value,
     required String subtitle,
     required IconData icon,
-    required Color color,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    const color = AppColors.almacenColor;
+    return Material(
+      color: color.withValues(alpha: .06),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: color.withValues(alpha: .20)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 158),
+          child: Stack(
+            children: [
+              Positioned(
+                top: 16,
+                right: -12,
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: Icon(
+                      icon,
+                      size: 106,
+                      color: color.withValues(alpha: .09),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, color: color, size: 24),
+                        const Spacer(),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: color,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

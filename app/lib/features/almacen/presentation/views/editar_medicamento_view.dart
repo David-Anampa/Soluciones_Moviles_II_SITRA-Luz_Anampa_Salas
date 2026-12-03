@@ -1,3 +1,4 @@
+import '../../data/repositories/laboratorios_repository.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -20,6 +21,19 @@ class EditarMedicamentoView extends StatefulWidget {
 
 class _EditarMedicamentoViewState extends State<EditarMedicamentoView> {
   final _formKey = GlobalKey<FormState>();
+  List<String> _laboratoriosCatalogo = [];
+  Future<void> _cargarLaboratorios() async {
+    try {
+      final datos = await LaboratoriosRepository().listar();
+      if (mounted) {
+        setState(
+          () => _laboratoriosCatalogo = datos.map((l) => l.nombre).toList(),
+        );
+      }
+    } catch (_) {
+      // Las sugerencias del inventario siguen disponibles si falla el catálogo.
+    }
+  }
 
   late final TextEditingController _gtinController;
   late final TextEditingController _nombreController;
@@ -54,6 +68,7 @@ class _EditarMedicamentoViewState extends State<EditarMedicamentoView> {
   @override
   void initState() {
     super.initState();
+    _cargarLaboratorios();
     final med = widget.medicamento;
 
     _gtinController = TextEditingController(text: med.gtin);
@@ -178,13 +193,15 @@ class _EditarMedicamentoViewState extends State<EditarMedicamentoView> {
     final vm = context.watch<AlmacenViewModel>();
     final isSaving = vm.isSaving;
 
-    final laboratoriosSugeridos =
-        (vm.state is AlmacenLoaded ? (vm.state as AlmacenLoaded).catalogo : [])
-            .map((m) => m.laboratorio)
-            .whereType<String>()
-            .where((l) => l.trim().isNotEmpty)
-            .toSet()
-            .toList();
+    final laboratoriosSugeridos = <String>{
+      ..._laboratoriosCatalogo,
+      ...(vm.state is AlmacenLoaded
+              ? (vm.state as AlmacenLoaded).catalogo
+              : <MedicamentoEntity>[])
+          .map((m) => m.laboratorio)
+          .whereType<String>()
+          .where((l) => l.trim().isNotEmpty),
+    }.toList()..sort();
 
     return Scaffold(
       backgroundColor: AppColors.background,
