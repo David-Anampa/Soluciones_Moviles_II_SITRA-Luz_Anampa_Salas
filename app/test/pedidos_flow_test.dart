@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:sitra_luz/features/auth/data/repositories/mock_auth_repository.dart';
-import 'package:sitra_luz/features/auth/presentation/viewmodels/auth_viewmodel.dart';
-import 'package:sitra_luz/features/almacen/data/repositories/stock_ubicaciones_repository.dart';
-import 'package:sitra_luz/features/almacen/domain/entities/stock_ubicacion_entity.dart';
 import 'package:sitra_luz/features/almacen/domain/entities/stock_almacen_entity.dart';
 import 'package:sitra_luz/features/almacen/domain/entities/lote_entity.dart';
 import 'package:sitra_luz/features/almacen/domain/entities/medicamento_entity.dart';
@@ -29,16 +25,6 @@ class _ViewModel extends AlmacenViewModel {
   bool falla = false;
   String? modalidad;
   List<StockAlmacenEntity> inventario = [];
-
-  // La prueba controla los datos; nunca consulta Supabase al abrir la pantalla.
-  @override
-  Future<void> cargarInventario({
-    DateTime? pedidosDesde,
-    DateTime? pedidosHasta,
-    String? pedidoId,
-    bool conservarPeriodo = false,
-    bool incluirArrastre = false,
-  }) async {}
 
   @override
   AlmacenState get state => AlmacenLoaded(
@@ -100,20 +86,11 @@ class _ViewModel extends AlmacenViewModel {
   }
 }
 
-class _Existencias extends StockUbicacionesRepository {
-  const _Existencias();
-
-  @override
-  Future<List<StockUbicacionEntity>> cargar({
-    bool incluirLaboratorio = false,
-  }) async => [];
-}
-
 PedidoAbastecimientoEntity pedido(String estado) => PedidoAbastecimientoEntity(
   id: 'pedido',
   codigo: 'REQ-1791849000000',
   estado: estado,
-  fechaSolicitud: DateTime.now(),
+  fechaSolicitud: DateTime(2026, 10, 12),
   confirmadoAlmacen: estado == 'LISTO',
   modalidadEntrega: estado == 'LISTO' ? 'ENTREGA' : null,
   items: const [
@@ -138,25 +115,19 @@ Future<_ViewModel> _abrir(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final vm = _ViewModel(pedido(estado));
-  final auth = AuthViewModel(repository: MockAuthRepository());
-  addTearDown(auth.dispose);
   await tester.pumpWidget(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider<AlmacenViewModel>.value(value: vm),
-        ChangeNotifierProvider<AuthViewModel>.value(value: auth),
-      ],
+    ChangeNotifierProvider<AlmacenViewModel>.value(
+      value: vm,
       child: MaterialApp(
-        home: SolicitudesAbastecimientoView(
-          esModoFarmacia: farmacia,
-          solicitudId: 'pedido',
-          existenciasRepository: const _Existencias(),
-          estadoInicial: estado == 'PENDIENTE' ? 'PENDIENTES' : estado,
-        ),
+        home: SolicitudesAbastecimientoView(esModoFarmacia: farmacia),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  if (estado != 'PENDIENTE') {
+    await tester.tap(find.text('En curso'));
+    await tester.pumpAndSettle();
+  }
   expect(tester.takeException(), isNull);
   return vm;
 }
@@ -236,13 +207,10 @@ void main() {
     'Almacén puede rechazar en preparación por coordinación con Farmacia',
     (tester) async {
       final vm = await _abrir(tester, 'EN_PREPARACION', farmacia: false);
-      await _tocarVisible(tester, find.text('Rechazar solicitud'));
+      await tester.tap(find.text('Rechazar solicitud'));
       await tester.pumpAndSettle();
-      await _tocarVisible(
-        tester,
-        find.text('Cancelación coordinada con Farmacia'),
-      );
-      await _tocarVisible(tester, find.text('Rechazar pedido'));
+      await tester.tap(find.text('Cancelación coordinada con Farmacia'));
+      await tester.tap(find.text('Rechazar pedido'));
       await tester.pumpAndSettle();
       expect(vm.accion, 'RECHAZAR');
       expect(vm.motivo, 'Cancelación coordinada con Farmacia');
@@ -254,7 +222,7 @@ void main() {
     tester,
   ) async {
     final vm = await _abrir(tester, 'LISTO');
-    await _tocarVisible(tester, find.text('Confirmar recepción física'));
+    await tester.tap(find.text('Confirmar recepción física'));
     await tester.pumpAndSettle();
     // FilledButton.icon utiliza una subclase: byType(FilledButton) no la encuentra.
     // Se distingue el botón de confirmación del ChoiceChip con la misma etiqueta.
@@ -272,9 +240,9 @@ void main() {
     'Devuelve 40 de 50 y exige un motivo sin permitir aceptar más de lo despachado',
     (tester) async {
       final vm = await _abrir(tester, 'LISTO');
-      await _tocarVisible(tester, find.text('Confirmar recepción física'));
+      await tester.tap(find.text('Confirmar recepción física'));
       await tester.pumpAndSettle();
-      await _tocarVisible(tester, find.text('Devolver exceso'));
+      await tester.tap(find.text('Devolver exceso'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '51');
       final confirmar = find.text('Confirmar devolución');
@@ -314,11 +282,11 @@ void main() {
     'Despacho exige tomar el pedido y no permite transferir cero unidades',
     (tester) async {
       await _abrir(tester, 'PENDIENTE', farmacia: false);
-      expect(find.text('Preparar despacho'), findsNothing);
+      expect(find.text('Atender y despachar'), findsNothing);
       final vm = await _abrir(tester, 'EN_PREPARACION', farmacia: false);
-      await _tocarVisible(tester, find.text('Preparar despacho'));
+      await tester.tap(find.text('Atender y despachar'));
       await tester.pumpAndSettle();
-      await _tocarVisible(tester, find.text('Marcar listo para recojo'));
+      await _tocarVisible(tester, find.text('Confirmar despacho'));
       expect(vm.accion, isNull);
       expect(
         find.textContaining('No hay unidades a despachar'),
@@ -356,10 +324,11 @@ void main() {
       vm.falla = true;
       vm.notifyListeners();
       await tester.pumpAndSettle();
-      await _tocarVisible(tester, find.text('Preparar despacho'));
+      await tester.tap(find.text('Atender y despachar'));
       await tester.pumpAndSettle();
-      await _tocarVisible(tester, find.text('Almacén entrega'));
-      await _tocarVisible(tester, find.text('Confirmar despacho'));
+      await tester.ensureVisible(find.text('Almacén entrega'));
+      await tester.tap(find.text('Almacén entrega'));
+      await tester.tap(find.text('Confirmar despacho'));
       await tester.pumpAndSettle();
       expect(vm.accion, 'DESPACHAR');
       expect(vm.modalidad, 'ENTREGA');

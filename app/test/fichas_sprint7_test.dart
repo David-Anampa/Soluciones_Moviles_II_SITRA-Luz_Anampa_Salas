@@ -125,10 +125,7 @@ void main() {
           'LT-2026-A',
         );
         expect(ficha.historial.length, 2);
-        expect(
-          ficha.historial.last.etiquetaEvento,
-          'Descuento por lote (FEFO)',
-        );
+        expect(ficha.historial.last.etiquetaEvento, 'Descuento por lote (FEFO)');
         expect(ficha.montoTotalSolicitado, closeTo(30.6, 0.001));
         expect(ficha.montoTotalEntregado, closeTo(26.1, 0.001));
       },
@@ -170,188 +167,156 @@ void main() {
     );
   });
 
-  group(
-    'Sprint 7 · HU-008 a HU-011 (Walter Salas): Estados, Despacho, FEFO y Anulación',
-    () {
-      FichaRegistrada crearFichaConEstado(String estado) {
-        return FichaRegistrada(
-          id: 'ficha-test',
-          numeroFicha: 'FCH-2026-00100',
-          tipo: 'INDIVIDUAL',
-          tipoFicha: 'GENERAL',
-          areaOrigen: 'EMERGENCIA',
-          areaNombre: 'Emergencia',
-          areaTemaColor: 'ROJO',
-          turno: 'DIA',
-          prioridad: 'NORMAL',
-          estado: estado,
-          tipoAtencion: 'PARTICULAR',
-          pacienteNombre: 'Juan Pérez',
-          fechaCreacion: DateTime(2026, 11, 12),
-          // Una ficha lista requiere stock preparado por lote antes del recojo.
-          items: estado == 'LISTO_PARA_RECOJO'
-              ? [
-                  FichaRegistradaItem.fromMap({
-                    'id': 'item-preparado',
-                    'medicamento_id': 'med-1',
-                    'cantidad_solicitada': 2,
-                    'cantidad_entregada': 2,
-                    'lotes_despachados': [
-                      {
-                        'id': 'detalle-lote',
-                        'lote_id': 'lote-1',
-                        'cantidad': 2,
-                      },
-                    ],
-                  }),
-                ]
-              : const [],
-        );
-      }
+  group('Sprint 7 · HU-008 a HU-011 (Walter Salas): Estados, Despacho, FEFO y Anulación', () {
+    FichaRegistrada crearFichaConEstado(String estado) {
+      return FichaRegistrada(
+        id: 'ficha-test',
+        numeroFicha: 'FCH-2026-00100',
+        tipo: 'INDIVIDUAL',
+        tipoFicha: 'GENERAL',
+        areaOrigen: 'EMERGENCIA',
+        areaNombre: 'Emergencia',
+        areaTemaColor: 'ROJO',
+        turno: 'DIA',
+        prioridad: 'NORMAL',
+        estado: estado,
+        tipoAtencion: 'PARTICULAR',
+        pacienteNombre: 'Juan Pérez',
+        fechaCreacion: DateTime(2026, 11, 12),
+        items: const [],
+      );
+    }
 
-      test(
-        'HU-009: exige observación cuando existe despacho parcial y valida stock vigente',
-        () {
-          const itemParcialSinObs = ItemDespachoEdicion(
-            itemId: 'i-1',
-            medicamentoId: 'm-1',
-            nombreComercial: 'Ceftriaxona 1g',
-            cantidadSolicitada: 4,
-            cantidadEntregada: 2,
-            farmaciaDisponible: 10,
-            observacionItem: '',
-          );
-
-          final errSinObs = FichaValidadores.validarDespachoItems([
-            itemParcialSinObs,
-          ]);
-          expect(errSinObs, isNotNull);
-          expect(errSinObs, contains('observación justificativa'));
-
-          final itemParcialConObs = itemParcialSinObs.copyWith(
-            observacionItem: 'Stock parcial asignado por turno',
-          );
-          expect(
-            FichaValidadores.validarDespachoItems([itemParcialConObs]),
-            isNull,
-          );
-
-          final itemSuperaStock = itemParcialConObs.copyWith(
-            cantidadEntregada: 4,
-            farmaciaDisponible: 2,
-          );
-          final errStock = FichaValidadores.validarDespachoItems([
-            itemSuperaStock,
-          ]);
-          expect(errStock, isNotNull);
-          expect(errStock, contains('Stock insuficiente en Farmacia'));
-        },
+    test('HU-009: exige observación cuando existe despacho parcial y valida stock vigente', () {
+      const itemParcialSinObs = ItemDespachoEdicion(
+        itemId: 'i-1',
+        medicamentoId: 'm-1',
+        nombreComercial: 'Ceftriaxona 1g',
+        cantidadSolicitada: 4,
+        cantidadEntregada: 2,
+        farmaciaDisponible: 10,
+        observacionItem: '',
       );
 
-      test(
-        'HU-008 y HU-010: valida permisos por rol y bloquea doble entrega',
-        () {
-          final solicitada = crearFichaConEstado('SOLICITADO');
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: solicitada,
-              accion: 'INICIAR_PREPARACION',
-              rol: 'ENFERMERIA',
-              areasUsuario: const ['EMERGENCIA'],
-            ),
-            isNotNull,
-          );
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: solicitada,
-              accion: 'INICIAR_PREPARACION',
-              rol: 'FARMACIA',
-            ),
-            isNull,
-          );
+      final errSinObs = FichaValidadores.validarDespachoItems([itemParcialSinObs]);
+      expect(errSinObs, isNotNull);
+      expect(errSinObs, contains('despacho parcial'));
 
-          final listaRecojo = crearFichaConEstado('LISTO_PARA_RECOJO');
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: listaRecojo,
-              accion: 'CONFIRMAR_ENTREGA',
-              rol: 'ENFERMERIA',
-              areasUsuario: const ['EMERGENCIA'],
-            ),
-            isNull,
-          );
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: listaRecojo,
-              accion: 'CONFIRMAR_ENTREGA',
-              rol: 'JEFATURA_FARMACIA',
-            ),
-            isNotNull,
-          );
-
-          final yaEntregada = crearFichaConEstado('ENTREGADO');
-          final errDobleEntrega = FichaValidadores.validarTransicionAtencion(
-            ficha: yaEntregada,
-            accion: 'CONFIRMAR_ENTREGA',
-            rol: 'FARMACIA',
-          );
-          expect(errDobleEntrega, isNotNull);
-          expect(errDobleEntrega, contains('ya fue entregada'));
-        },
+      final itemParcialConObs = itemParcialSinObs.copyWith(
+        observacionItem: 'Stock parcial asignado por turno',
+      );
+      expect(
+        FichaValidadores.validarDespachoItems([itemParcialConObs]),
+        isNull,
       );
 
-      test(
-        'HU-011: valida motivo obligatorio y permisos de anulación según estado',
-        () {
-          expect(FichaValidadores.validarMotivoAnulacion('abc'), isNotNull);
-          expect(
-            FichaValidadores.validarMotivoAnulacion(
-              'Cambio de indicación médica en sala de observación',
-            ),
-            isNull,
-          );
-
-          final solicitada = crearFichaConEstado('SOLICITADO');
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: solicitada,
-              accion: 'ANULAR_FICHA',
-              rol: 'ENFERMERIA',
-              areasUsuario: const ['EMERGENCIA'],
-            ),
-            isNull,
-          );
-
-          final enPreparacion = crearFichaConEstado('EN_PREPARACION');
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: enPreparacion,
-              accion: 'ANULAR_FICHA',
-              rol: 'ENFERMERIA',
-              areasUsuario: const ['EMERGENCIA'],
-            ),
-            isNotNull,
-          );
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: enPreparacion,
-              accion: 'ANULAR_FICHA',
-              rol: 'FARMACIA',
-            ),
-            isNull,
-          );
-
-          final entregada = crearFichaConEstado('ENTREGADO');
-          expect(
-            FichaValidadores.validarTransicionAtencion(
-              ficha: entregada,
-              accion: 'ANULAR_FICHA',
-              rol: 'FARMACIA',
-            ),
-            isNotNull,
-          );
-        },
+      final itemSuperaStock = itemParcialConObs.copyWith(
+        cantidadEntregada: 4,
+        farmaciaDisponible: 2,
       );
-    },
-  );
+      final errStock = FichaValidadores.validarDespachoItems([itemSuperaStock]);
+      expect(errStock, isNotNull);
+      expect(errStock, contains('Stock insuficiente en Farmacia'));
+    });
+
+    test('HU-008 y HU-010: valida permisos por rol y bloquea doble entrega', () {
+      final solicitada = crearFichaConEstado('SOLICITADO');
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: solicitada,
+          accion: 'INICIAR_PREPARACION',
+          rol: 'ENFERMERIA',
+          areasUsuario: const ['EMERGENCIA'],
+        ),
+        isNotNull,
+      );
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: solicitada,
+          accion: 'INICIAR_PREPARACION',
+          rol: 'FARMACIA',
+        ),
+        isNull,
+      );
+
+      final listaRecojo = crearFichaConEstado('LISTO_PARA_RECOJO');
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: listaRecojo,
+          accion: 'CONFIRMAR_ENTREGA',
+          rol: 'ENFERMERIA',
+          areasUsuario: const ['EMERGENCIA'],
+        ),
+        isNull,
+      );
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: listaRecojo,
+          accion: 'CONFIRMAR_ENTREGA',
+          rol: 'JEFATURA_FARMACIA',
+        ),
+        isNotNull,
+      );
+
+      final yaEntregada = crearFichaConEstado('ENTREGADO');
+      final errDobleEntrega = FichaValidadores.validarTransicionAtencion(
+        ficha: yaEntregada,
+        accion: 'CONFIRMAR_ENTREGA',
+        rol: 'FARMACIA',
+      );
+      expect(errDobleEntrega, isNotNull);
+      expect(errDobleEntrega, contains('ya fue entregada'));
+    });
+
+    test('HU-011: valida motivo obligatorio y permisos de anulación según estado', () {
+      expect(FichaValidadores.validarMotivoAnulacion('abc'), isNotNull);
+      expect(
+        FichaValidadores.validarMotivoAnulacion(
+          'Cambio de indicación médica en sala de observación',
+        ),
+        isNull,
+      );
+
+      final solicitada = crearFichaConEstado('SOLICITADO');
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: solicitada,
+          accion: 'ANULAR_FICHA',
+          rol: 'ENFERMERIA',
+          areasUsuario: const ['EMERGENCIA'],
+        ),
+        isNull,
+      );
+
+      final enPreparacion = crearFichaConEstado('EN_PREPARACION');
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: enPreparacion,
+          accion: 'ANULAR_FICHA',
+          rol: 'ENFERMERIA',
+          areasUsuario: const ['EMERGENCIA'],
+        ),
+        isNotNull,
+      );
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: enPreparacion,
+          accion: 'ANULAR_FICHA',
+          rol: 'FARMACIA',
+        ),
+        isNull,
+      );
+
+      final entregada = crearFichaConEstado('ENTREGADO');
+      expect(
+        FichaValidadores.validarTransicionAtencion(
+          ficha: entregada,
+          accion: 'ANULAR_FICHA',
+          rol: 'FARMACIA',
+        ),
+        isNull,
+      );
+    });
+  });
 }
+
