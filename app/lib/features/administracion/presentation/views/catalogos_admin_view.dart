@@ -13,7 +13,8 @@ import '../widgets/tarjeta_catalogo.dart';
 
 class CatalogosAdminView extends StatefulWidget {
   /// Entrada de Administrador para gestionar áreas y seguros/convenios.
-  const CatalogosAdminView({super.key});
+  final String estadoInicial;
+  const CatalogosAdminView({super.key, this.estadoInicial = 'TODOS'});
 
   /// Crea el estado de listas, filtros y operaciones administrativas.
   @override
@@ -37,6 +38,10 @@ class _CatalogosAdminViewState extends State<CatalogosAdminView> {
   @override
   void initState() {
     super.initState();
+    _estado =
+        const ['TODOS', 'ACTIVOS', 'INACTIVOS'].contains(widget.estadoInicial)
+        ? widget.estadoInicial
+        : 'TODOS';
     _cargar();
   }
 

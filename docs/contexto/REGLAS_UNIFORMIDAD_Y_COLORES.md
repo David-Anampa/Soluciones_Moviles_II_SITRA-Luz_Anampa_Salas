@@ -1,5 +1,35 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Inicio administrativo, accesos y comprobación de claves — 03/12/2026
+
+Resumen en cuatro tarjetas clicables: usuarios activos/deshabilitados abren
+Gestión de usuarios con estado aplicado; áreas activas abren Áreas con activos;
+claves registradas abren su gestión. Barras de usuarios activos por área abren
+usuarios con área/estado; una persona puede contarse en varias áreas. Incluir
+Sin área registrada y conservar filtros válidos incluso si el resultado es cero.
+Administración contiene Usuarios/Áreas y financiamientos/Profesionales/Claves IA.
+Quitar Kits/Registrar pedido/Gestionar pedidos de esta sección; usar sus módulos.
+Única acción rápida Kardex. Módulos del sistema conservan la sesión real, no
+suplantan cuentas/roles. Colores del módulo al entrar, permisos del usuario real.
+
+Claves IA: tarjetas con último estado y fecha, preferida/alternativa, acceso al
+detalle. RevisionClavesSesion comprueba secuencialmente todas al entrar en la
+sesión administrativa, en segundo plano y sin repetir al volver de módulos.
+Identidad de sesión usa claim session_id/uid, nunca persiste tokens ni claves.
+Nuevo proceso con sesión restaurada también revisa una vez. Botón explícito
+permite recomprobar; recargar resumen no repite llamadas a Google. 200 significa
+conexión aceptada, no cuota/OCR garantizados; 429 temporal, 408 timeout y fallos de
+red separados de credencial rechazada. Sin desactivar/rotar preferencia por el
+chequeo. Credenciales permanecen en Vault y la consulta la hace gemini-ia.
+
+resumen_inicio_admin restringida a Administrador activo, sin secretos en JSON.
+registrar_uso_clave_ia conserva usuario identificado por servidor y añade evento
+IA a auditoria_trazabilidad, sin imágenes/prompts/credenciales. Para comprobación,
+si no se confirma el registro, el servidor no informa éxito de la operación;
+conservar la respuesta OCR aunque fallara telemetría en un reconocimiento.
+Ver REVISION_INICIO_ADMIN_Y_AUDITORIA_2026-12-03.md para evidencia y límites.
+
+
 ## Edición de GTIN con cámara — 03/12/2026
 
 En Editar medicamento, Identificación, cámara al extremo derecho del GTIN,

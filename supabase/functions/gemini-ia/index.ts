@@ -79,6 +79,7 @@ Deno.serve(async (req) => {
       }
       const uso = (respuesta?.usageMetadata ?? {}) as Record<string, unknown>;
       const numero = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      let registroGuardado = false;
       try {
         await server.rpc("registrar_uso_clave_ia", {
           p_clave: credencial.id, p_usuario: actorId, p_accion: input.accion,
@@ -86,8 +87,10 @@ Deno.serve(async (req) => {
           p_entrada: numero(uso.promptTokenCount), p_salida: numero(uso.candidatesTokenCount),
           p_total: numero(uso.totalTokenCount), p_duracion: Date.now() - inicio,
           p_reintento: retry && /^\d+$/.test(retry) ? Math.min(Number(retry), 86400) : null,
-        }).abortSignal(AbortSignal.timeout(1000));
+        }).abortSignal(AbortSignal.timeout(3000)).throwOnError();
+        registroGuardado = true;
       } catch { /* Las métricas no deben perder un reconocimiento válido. */ }
+      if (input.accion === "comprobar" && !registroGuardado) return json(503, { error: "No se pudo registrar la comprobación. Intenta nuevamente." });
       if (ultimoEstado === 200 && respuesta) return json(200, { estado: ultimoEstado, respuesta });
       // Un modelo inexistente se cambia en Flutter; rotar llaves no lo corrige.
       // Otros errores de contenido tampoco deben repetirse con todas las llaves.

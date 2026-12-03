@@ -19,7 +19,12 @@ import 'usuario_formulario_view.dart';
 /// HU-020/HU-021/HU-022: consulta, alta, edición y habilitación de usuarios.
 class UsuariosAdminView extends StatefulWidget {
   /// Entrada a la consulta administrativa de usuarios existentes.
-  const UsuariosAdminView({super.key});
+  final String estadoInicial, areaInicial;
+  const UsuariosAdminView({
+    super.key,
+    this.estadoInicial = 'TODOS',
+    this.areaInicial = 'TODAS',
+  });
 
   /// Crea el estado del listado y sus filtros, sin funciones de alta o edición.
   @override
@@ -48,6 +53,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   @override
   void initState() {
     super.initState();
+    _estado =
+        const ['TODOS', 'ACTIVOS', 'INACTIVOS'].contains(widget.estadoInicial)
+        ? widget.estadoInicial
+        : 'TODOS';
+    _area = widget.areaInicial;
+    _filtrosAbiertos = _estado != 'TODOS' || _area != 'TODAS';
     _cargar();
   }
 
@@ -99,7 +110,9 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   AreaUsuario? _resolverArea(String token) {
     final valor = token.trim().toLowerCase();
     for (final a in _areas) {
-      if (a.codigo.toLowerCase() == valor || a.nombre.toLowerCase() == valor) {
+      if (a.id.toLowerCase() == valor ||
+          a.codigo.toLowerCase() == valor ||
+          a.nombre.toLowerCase() == valor) {
         return a;
       }
     }
@@ -116,7 +129,10 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   /// Genera las opciones del filtro con las áreas realmente asignadas a usuarios,
   /// agrupando coincidencias por UUID para evitar opciones duplicadas.
   Map<String, String> get _opcionesAreas {
-    final opciones = <String, String>{};
+    final opciones = <String, String>{
+      for (final a in _areas) a.id: a.nombre,
+      'SIN_AREA': 'Sin área registrada',
+    };
     for (final u in _usuarios) {
       for (final token in u.areas) {
         opciones[_claveArea(token)] = _nombreArea(token);
@@ -220,7 +236,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         return false;
       }
       if (_rol != 'TODOS' && u.rol != _rol) return false;
-      if (_area != 'TODAS' && !u.areas.any((a) => _claveArea(a) == _area)) {
+      if (_area == 'SIN_AREA' && u.areas.any((a) => _resolverArea(a) != null)) {
+        return false;
+      }
+      if (_area != 'TODAS' &&
+          _area != 'SIN_AREA' &&
+          !u.areas.any((a) => _claveArea(a) == _area)) {
         return false;
       }
       final texto =

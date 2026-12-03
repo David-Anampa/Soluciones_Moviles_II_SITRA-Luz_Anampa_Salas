@@ -103,11 +103,16 @@ GoRouter createRouter(AuthViewModel authViewModel) {
       ),
       GoRoute(
         path: AppRoutes.catalogos,
-        builder: (context, state) => const CatalogosAdminView(),
+        builder: (context, state) => CatalogosAdminView(
+          estadoInicial: state.uri.queryParameters['estado'] ?? 'TODOS',
+        ),
       ),
       GoRoute(
         path: AppRoutes.usuarios,
-        builder: (context, state) => const UsuariosAdminView(),
+        builder: (context, state) => UsuariosAdminView(
+          estadoInicial: state.uri.queryParameters['estado'] ?? 'TODOS',
+          areaInicial: state.uri.queryParameters['area'] ?? 'TODAS',
+        ),
       ),
       GoRoute(
         path: AppRoutes.clavesIa,
