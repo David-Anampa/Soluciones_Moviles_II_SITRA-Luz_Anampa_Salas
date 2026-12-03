@@ -1,11 +1,42 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Kardex: resumen de cuatro tarjetas y edición integral de lote — 03/12/2026
+
+Acuerdo más reciente: cabecera blanca con relieve suave, icono de medicamento tenue,
+laboratorio fuerte con letras blancas; GTIN y «R.S.: código» copiables en una fila.
+Normalizar el prefijo solo al mostrarlo, sin duplicar RS ni cambiar el valor guardado.
+Quitar contador de lotes de la cabecera: Lotes es la cuarta tarjeta horizontal del
+resumen Existencias del producto, después de Almacén/Farmacia/En tránsito. Quitar
+los textos «Stock físico · unidad» y «Disponibles…» de ese resumen. Conservar
+advertencias de conciliación. Las cifras de esas tarjetas son existencias físicas.
+Cada lote recupera tres tarjetas pequeñas de existencias (StockKardex compacto),
+Precio de compra del lote (costo unitario registrado), sin tarjeta de venta. Venta
+se edita desde Editar medicamento como acordado; no convertir costo unitario en
+importe total de compra ni reescribir importes históricos.
+
+El lápiz abre EditarLoteKardex: número, vencimiento, cantidad total ingresada y
+compra; justificación obligatoria y segunda confirmación con antes/después antes
+de guardar. Sustituye el modal de solo costo y el botón Corregir cantidad con motivo.
+Solo Almacén/Admin editan; Jefatura conserva lectura. La RPC editar_lote_kardex
+aplica todo en una transacción con versión, idempotencia, duplicados y auditoría.
+Cambiar número conserva id y vínculos del lote; cantidad ajusta solo la diferencia
+mediante corregir_ingreso_lote_hu024. Aumentos quedan en Almacén; descuentos requieren
+ubicación físicamente verificada y stock suficiente, sin tocar áreas ni tránsito.
+Sin cantidad original inequívoca se bloquea únicamente esa edición; no inferirla
+del saldo actual. Conservar datos_originales y eventos anteriores. Se permiten
+fechas pasadas reales para que se detecte correctamente un lote vencido, validando
+fabricación. Migración migracion_edicion_integral_lote_kardex_2026_12_03.sql aplicada.
+
+
 ## Ajuste de precios y detalle de Kardex — 03/12/2026
 
 Sustituye el acuerdo anterior de editar compra/venta seleccionando lote desde
 Editar medicamento: allí se edita Kairos y la venta del lote de ingreso más reciente
 (fecha_ingreso, desempate por id). No mostrar selector de lote ni compra en ese formulario.
-Kairos permanece disponible aunque no existan lotes. El costo de compra se corrige
+Los campos Venta y Justificación siempre se muestran: no ocultarlos por carga,
+error o ausencia de lotes. Venta se habilita al cargar el lote más reciente; si no
+hay lote, explicar que se requiere el primer ingreso. Kairos permanece disponible
+aunque no existan lotes. El costo de compra se corrige
 mediante un botón de lápiz en cada tarjeta de lote, con motivo, confirmación,
 control de concurrencia y auditoría; preservar venta, cantidades e importes históricos.
 Se reutiliza editar_medicamento_con_precios; no necesita otra migración.

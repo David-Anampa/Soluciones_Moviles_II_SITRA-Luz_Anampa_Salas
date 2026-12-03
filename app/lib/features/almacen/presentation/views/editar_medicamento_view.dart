@@ -226,6 +226,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
     IconData icono, {
     bool obligatorio = false,
     bool numero = false,
+    bool habilitado = true,
     int? minLines,
     int? maxLines = 1,
     String? Function(String?)? validar,
@@ -233,7 +234,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
       controller: controlador,
-      enabled: !_guardando,
+      enabled: !_guardando && habilitado,
       minLines: minLines,
       maxLines: maxLines,
       keyboardType: numero
@@ -497,55 +498,53 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                           validar: _precioValido,
                         ),
 
+                        _campo(
+                          _venta,
+                          'Precio de venta por unidad',
+                          Icons.sell_outlined,
+                          numero: true,
+                          habilitado:
+                              !_cargando &&
+                              _errorLotes == null &&
+                              _lote != null,
+                          validar: _precioValido,
+                        ),
+                        _campo(
+                          _motivo,
+                          'Justificación del cambio',
+                          Icons.edit_note_rounded,
+                          minLines: 1,
+                          maxLines: null,
+                          validar: (v) =>
+                              _cambioPrecio && (v == null || v.trim().isEmpty)
+                              ? 'Indica el motivo del cambio.'
+                              : v != null && v.trim().length > 1000
+                              ? 'Máximo 1000 caracteres.'
+                              : null,
+                        ),
                         if (_cargando)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: CircularProgressIndicator(),
-                            ),
-                          )
+                          const LinearProgressIndicator()
                         else if (_errorLotes != null) ...[
-                          Text(_errorLotes!),
-                          FilledButton.tonalIcon(
-                            onPressed: _cargar,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Actualizar lotes'),
-                          ),
-                        ] else if (_lotes.isEmpty)
-                          const Text(
-                            'Este medicamento aún no tiene lotes registrados.',
-                          )
-                        else ...[
                           Text(
-                            'Venta del lote más reciente: ${_lote?['numero_lote'] ?? ''}',
-                            style: const TextStyle(fontSize: 13),
+                            _errorLotes!,
+                            style: const TextStyle(color: AppColors.error),
                           ),
                           const SizedBox(height: 8),
-                          if (_lote != null) ...[
-                            const SizedBox(height: 12),
-                            _campo(
-                              _venta,
-                              'Precio de venta por unidad',
-                              Icons.sell_outlined,
-                              numero: true,
-                              validar: _precioValido,
-                            ),
-                            _campo(
-                              _motivo,
-                              'Motivo del cambio de venta',
-                              Icons.edit_note_rounded,
-                              minLines: 1,
-                              maxLines: null,
-                              validar: (v) =>
-                                  _cambioPrecio &&
-                                      (v == null || v.trim().isEmpty)
-                                  ? 'Indica el motivo del cambio.'
-                                  : v != null && v.trim().length > 1000
-                                  ? 'Máximo 1000 caracteres.'
-                                  : null,
-                            ),
-                          ],
-                        ],
+                          FilledButton.tonalIcon(
+                            onPressed: _guardando ? null : _cargar,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Cargar precio de venta'),
+                          ),
+                        ] else if (_lote == null)
+                          const Text(
+                            'El precio de venta estará disponible al registrar el primer lote.',
+                            style: TextStyle(fontSize: 12),
+                          )
+                        else
+                          Text(
+                            'Venta vigente del lote ${_lote!['numero_lote']}. La compra se corrige desde ese lote.',
+                            style: const TextStyle(fontSize: 12),
+                          ),
                       ],
                     ),
                   ],

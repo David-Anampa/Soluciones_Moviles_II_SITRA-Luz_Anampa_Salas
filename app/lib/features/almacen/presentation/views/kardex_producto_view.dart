@@ -12,9 +12,9 @@ import '../../../fichas/data/repositories/fichas_repository.dart';
 import '../../data/repositories/kardex_repository.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
 import '../widgets/kardex_presentacion.dart';
-import 'ingresos_correcciones_view.dart';
+import '../../data/repositories/ingresos_repository.dart';
 import 'movimientos_kardex_view.dart';
-import '../widgets/editar_costo_lote.dart';
+import '../widgets/editar_lote_kardex.dart';
 
 class KardexProductoView extends StatefulWidget {
   final StockUbicacionEntity? producto;
@@ -115,14 +115,30 @@ class _KardexProductoState extends State<KardexProductoView> {
     if (mounted) await _cargar();
   }
 
-  Future<void> _corregir(Map<String, dynamic> lote) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            IngresosCorreccionesView(loteIdInicial: lote['id'] as String),
-      ),
-    );
-    if (mounted) await _cargar();
+  Future<void> _editarLote(Map<String, dynamic> lote) async {
+    try {
+      final repo = IngresosRepository();
+      final ingresos = await repo.listar();
+      if (!mounted) return;
+      final ingreso = ingresos.firstWhere((r) => r['id'] == lote['id']);
+      final cambio = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => EditarLoteKardex(ingreso: ingreso, repo: repo),
+      );
+      if (cambio == true && mounted) {
+        MensajesApp.mostrar(context, 'Lote actualizado.');
+        await _cargar();
+      }
+    } catch (e) {
+      if (mounted) {
+        MensajesApp.mostrar(
+          context,
+          FichasRepository.mensajeError(e),
+          tipo: TipoMensaje.error,
+        );
+      }
+    }
   }
 
   @override
@@ -169,11 +185,7 @@ class _KardexProductoState extends State<KardexProductoView> {
                       ],
                     )
                   else if (_producto != null) ...[
-                    CabeceraProductoKardex(
-                      producto: _producto!,
-                      color: _color,
-                      cantidadLotes: _lotes.length,
-                    ),
+                    CabeceraProductoKardex(producto: _producto!, color: _color),
                     const SizedBox(height: 14),
                     SeccionMenu(
                       titulo: 'Existencias del producto',
@@ -184,17 +196,8 @@ class _KardexProductoState extends State<KardexProductoView> {
                           almacen: _sumar('almacen_fisico'),
                           farmacia: _sumar('farmacia_fisico'),
                           transito: _sumar('en_transito'),
+                          lotes: _lotes.length,
                           color: _color,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Stock físico · ${_producto!['unidad_presentacion']}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Disponibles: Almacén ${_sumar('almacen_disponible')} · Farmacia ${_sumar('farmacia_disponible')}',
-                          style: const TextStyle(fontSize: 12),
                         ),
                         if (_lotes.any(
                           (l) => l['pendiente_conciliacion'] == true,
@@ -298,19 +301,8 @@ class _KardexProductoState extends State<KardexProductoView> {
               ),
               if (!_lectura)
                 IconButton.filledTonal(
-                  tooltip: 'Editar costo del lote',
-                  onPressed: () async {
-                    final cambio = await showDialog<bool>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) =>
-                          EditarCostoLote(medicamentoId: _id, lote: l),
-                    );
-                    if (cambio == true && mounted) {
-                      MensajesApp.mostrar(context, 'Costo corregido.');
-                      await _cargar();
-                    }
-                  },
+                  tooltip: 'Editar lote',
+                  onPressed: () => _editarLote(l),
                   icon: const Icon(Icons.edit_outlined),
                 ),
             ],
@@ -350,54 +342,18 @@ class _KardexProductoState extends State<KardexProductoView> {
             ),
           ),
           const SizedBox(height: 12),
-          // Saldos del lote en una franja compacta: no repetir las tarjetas del producto.
-          Wrap(
-            spacing: 14,
-            runSpacing: 8,
-            children: [
-              for (final d in [
-                (Icons.warehouse_outlined, 'Almacén', 'almacen_fisico'),
-                (Icons.local_pharmacy_outlined, 'Farmacia', 'farmacia_fisico'),
-                (Icons.local_shipping_outlined, 'En tránsito', 'en_transito'),
-              ])
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(d.$1, size: 17, color: _color),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${d.$2}: ${enteroKardex(l[d.$3])}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
+          StockKardex(
+            almacen: enteroKardex(l['almacen_fisico']),
+            farmacia: enteroKardex(l['farmacia_fisico']),
+            transito: enteroKardex(l['en_transito']),
+            color: _color,
+            compacto: true,
           ),
-          const SizedBox(height: 12),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _precio(
-                    'Compra / unidad',
-                    l['precio_compra'],
-                    Icons.shopping_bag_outlined,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _precio(
-                    'Venta / unidad',
-                    l['precio_venta'],
-                    Icons.sell_outlined,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 10),
+          _precio(
+            'Precio de compra del lote',
+            l['precio_compra'],
+            Icons.shopping_bag_outlined,
           ),
           const SizedBox(height: 12),
           Row(
@@ -441,15 +397,6 @@ class _KardexProductoState extends State<KardexProductoView> {
                 _dato('Proveedor', '${l['proveedor']}'),
               if (l['justificacion'] != null)
                 _dato('Motivo del ingreso', '${l['justificacion']}'),
-              if (!_lectura)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => _corregir(l),
-                    icon: const Icon(Icons.edit_note_rounded),
-                    label: const Text('Corregir cantidad con motivo'),
-                  ),
-                ),
             ],
           ),
         ],

@@ -65,13 +65,11 @@ class CabeceraProductoKardex extends StatelessWidget {
   final Map<String, dynamic> producto;
   final Color color;
   final bool encuadrar;
-  final int? cantidadLotes;
   const CabeceraProductoKardex({
     super.key,
     required this.producto,
     required this.color,
     this.encuadrar = true,
-    this.cantidadLotes,
   });
   String _valor(String campo) {
     final texto = producto[campo]?.toString().trim() ?? '';
@@ -81,22 +79,22 @@ class CabeceraProductoKardex extends StatelessWidget {
   Widget _laboratorio() => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
-      color: color.withValues(alpha: .09),
+      color: color,
       borderRadius: BorderRadius.circular(8),
       border: Border.all(color: color.withValues(alpha: .25)),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.science_outlined, size: 16, color: color),
+        const Icon(Icons.science_outlined, size: 16, color: Colors.white),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
             _valor('laboratorio'),
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: color,
+              color: Colors.white,
             ),
           ),
         ),
@@ -110,7 +108,14 @@ class CabeceraProductoKardex extends StatelessWidget {
         ? BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .18)),
+            border: Border.all(color: color.withValues(alpha: .25), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: .06),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
           )
         : null,
     child: Stack(
@@ -183,13 +188,8 @@ class CabeceraProductoKardex extends StatelessWidget {
                               true
                           ? producto['registro_sanitario'].toString()
                           : 'No registrado',
-                      etiqueta: _valor('registro_sanitario').replaceFirst(
-                        RegExp(
-                          r'^R\.?\s*S\.?\s*[:\-]?\s*',
-                          caseSensitive: false,
-                        ),
-                        '',
-                      ),
+                      etiqueta:
+                          'R.S.: ${_valor('registro_sanitario').replaceFirst(RegExp(r'^R\.?\s*S\.?\s*[:\-]?\s*', caseSensitive: false), '')}',
                       compacto: true,
                       color: color,
                       icono: Icons.verified_outlined,
@@ -208,40 +208,6 @@ class CabeceraProductoKardex extends StatelessWidget {
                   ),
                 ),
               ],
-              if (cantidadLotes != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.bottomRight,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: .09),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.inventory_2_outlined,
-                          size: 18,
-                          color: color,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$cantidadLotes lotes',
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -253,12 +219,16 @@ class CabeceraProductoKardex extends StatelessWidget {
 /// Tres celdas del mismo ancho/alto con separación uniforme; sin repetir etiquetas.
 class StockKardex extends StatelessWidget {
   final int almacen, farmacia, transito;
+  final int? lotes;
+  final bool compacto;
   final Color color;
   const StockKardex({
     super.key,
     required this.almacen,
     required this.farmacia,
     required this.transito,
+    this.lotes,
+    this.compacto = false,
     required this.color,
   });
   @override
@@ -270,11 +240,15 @@ class StockKardex extends StatelessWidget {
           (Icons.warehouse_outlined, 'Almacén', almacen),
           (Icons.local_pharmacy_outlined, 'Farmacia', farmacia),
           (Icons.local_shipping_outlined, 'En tránsito', transito),
+          if (lotes != null) (Icons.inventory_2_outlined, 'Lotes', lotes!),
         ].indexed) ...[
           if (dato.$1 > 0) const SizedBox(width: 8),
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: compacto ? 7 : 10,
+              ),
               decoration: BoxDecoration(
                 color: color.withValues(alpha: .07),
                 borderRadius: BorderRadius.circular(12),
@@ -283,13 +257,13 @@ class StockKardex extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(dato.$2.$1, size: 21, color: color),
+                  Icon(dato.$2.$1, size: compacto ? 17 : 21, color: color),
                   const SizedBox(height: 6),
                   Text(
                     '${dato.$2.$3}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: compacto ? 16 : 20,
                       fontWeight: FontWeight.w600,
                       color: color,
                     ),
@@ -298,7 +272,10 @@ class StockKardex extends StatelessWidget {
                   Text(
                     dato.$2.$2,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: color),
+                    style: TextStyle(
+                      fontSize: compacto ? 10 : 11,
+                      color: color,
+                    ),
                   ),
                 ],
               ),
