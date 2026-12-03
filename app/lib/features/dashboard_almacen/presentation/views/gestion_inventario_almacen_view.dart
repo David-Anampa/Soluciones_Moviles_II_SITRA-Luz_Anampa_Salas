@@ -1,3 +1,4 @@
+import '../../../almacen/presentation/views/escaner_gtin_view.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -142,6 +143,17 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
     }
   }
 
+  Future<void> _escanear() async {
+    final codigo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => EscanerGtinView(devolverCodigo: true, rolVisual: _rol),
+      ),
+    );
+    if (!mounted || codigo == null || codigo.trim().isEmpty) return;
+    _buscar.text = codigo;
+    await _cargar(reiniciar: true);
+  }
+
   void _buscarCambio(String texto) {
     _espera?.cancel();
     _revision++;
@@ -205,13 +217,25 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
                     icono: Icons.manage_search_rounded,
                     color: _color,
                     children: [
-                      TextField(
-                        controller: _buscar,
-                        onChanged: _buscarCambio,
-                        decoration: const InputDecoration(
-                          labelText: 'Nombre, código, GTIN o lote',
-                          prefixIcon: Icon(Icons.search_rounded),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _buscar,
+                              onChanged: _buscarCambio,
+                              decoration: const InputDecoration(
+                                labelText: 'Nombre, código, GTIN o lote',
+                                prefixIcon: Icon(Icons.search_rounded),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: 'Escanear código de barras',
+                            onPressed: _escanear,
+                            icon: const Icon(Icons.camera_alt_outlined),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       SelectorCatalogo(

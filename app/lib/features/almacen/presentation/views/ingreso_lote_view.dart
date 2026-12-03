@@ -1,3 +1,4 @@
+import 'escaner_gtin_view.dart';
 import '../../data/repositories/laboratorios_repository.dart';
 import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
@@ -96,6 +97,17 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
     _precioCompraController.dispose();
     _cantidadController.dispose();
     super.dispose();
+  }
+
+  Future<void> _escanearBusqueda() async {
+    final codigo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const EscanerGtinView(devolverCodigo: true),
+      ),
+    );
+    if (!mounted || codigo == null || codigo.trim().isEmpty) return;
+    _busquedaController.text = codigo;
+    _onBusqueda(codigo);
   }
 
   void _onBusqueda(String query) {
@@ -415,25 +427,44 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TextFormField(
-                            controller: _busquedaController,
-                            onChanged: _onBusqueda,
-                            onTap: () =>
-                                setState(() => _showSugerencias = true),
-                            decoration: InputDecoration(
-                              labelText: 'Buscar medicamento *',
-                              hintText: 'Ej: Amoxicilina, Paracetamol...',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: _selectedMedicamento != null
-                                  ? const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: AppColors.success,
-                                    )
-                                  : null,
-                            ),
-                            validator: (_) => _selectedMedicamento == null
-                                ? 'Selecciona un medicamento de la lista'
-                                : null,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _busquedaController,
+                                  onChanged: _onBusqueda,
+                                  onTap: () =>
+                                      setState(() => _showSugerencias = true),
+                                  decoration: InputDecoration(
+                                    labelText: 'Buscar medicamento *',
+                                    hintText: 'Ej: Amoxicilina, Paracetamol...',
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                    ),
+                                    suffixIcon: _selectedMedicamento != null
+                                        ? const Icon(
+                                            Icons.check_circle_rounded,
+                                            color: AppColors.success,
+                                          )
+                                        : null,
+                                  ),
+                                  validator: (_) => _selectedMedicamento == null
+                                      ? 'Selecciona un medicamento de la lista'
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: 'Escanear código de barras',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: AppColors.almacenColor
+                                      .withValues(alpha: .1),
+                                  foregroundColor: AppColors.almacenColor,
+                                ),
+                                onPressed: isSaving ? null : _escanearBusqueda,
+                                icon: const Icon(Icons.camera_alt_outlined),
+                              ),
+                            ],
                           ),
 
                           // Sugerencias

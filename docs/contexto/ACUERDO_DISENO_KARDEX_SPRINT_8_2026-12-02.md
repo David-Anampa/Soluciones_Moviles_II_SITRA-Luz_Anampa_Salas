@@ -25,6 +25,12 @@ implementación antes de sustituirla. No crear accesos redundantes en los menús
 
 ## Cabecera del producto
 
+Última precisión 03/12/2026: nombre | etiqueta de laboratorio en una misma lectura.
+Debajo, icono de barras + GTIN: + código y R.S. a la derecha (ajuste si no cabe).
+Esta precisión sustituye Laboratorio: como campo separado. Mantener fondo blanco,
+icono grande tenue, etiquetas y códigos copiables. Buscador con cámara para
+colocar GTIN escaneado y filtrar, sin abrir el registro con IA en ese modo.
+
 Actualización visual explícita 03/12/2026: en el detalle y cronología, el usuario
 pidió icono grande de medicamento de fondo y campos Laboratorio:, GTIN: y R.S.:.
 Esto sustituye la instrucción anterior de no mostrar esos labels en estas vistas.

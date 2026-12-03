@@ -5,6 +5,29 @@ class KardexRepository {
   final SupabaseClient? cliente;
   const KardexRepository({this.cliente});
   SupabaseClient get _db => cliente ?? Supabase.instance.client;
+  Future<void> editar(
+    String id,
+    Map<String, dynamic> datos, {
+    String? lote,
+    double? compra,
+    double? venta,
+    Map<String, dynamic>? anteriores,
+    String? motivo,
+  }) async {
+    await _db.rpc(
+      'editar_medicamento_con_precios',
+      params: {
+        'p_id': id,
+        'p_datos': datos,
+        'p_lote_id': lote,
+        'p_compra': compra,
+        'p_venta': venta,
+        'p_anteriores': anteriores,
+        'p_motivo': motivo,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> catalogo({
     String busqueda = '',
     String? laboratorio,

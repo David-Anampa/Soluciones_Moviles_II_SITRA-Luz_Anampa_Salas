@@ -470,13 +470,14 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                         'Costo unitario: ${importeKardex(m['costo_unitario'])}',
                         style: const TextStyle(fontSize: 13),
                       ),
-                      Text(
-                        'Costo total: ${importeKardex(m['costo_total'])}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                      if (m['costo_total'] != null)
+                        Text(
+                          'Costo total: ${importeKardex(m['costo_total'])}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
                     ],
                     if (m['naturaleza'] == 'ENTRADA' &&
                         m['costo_unitario'] == null)
@@ -490,10 +491,11 @@ class _MovimientosKardexState extends State<MovimientosKardexView> {
                         'Valor unitario registrado: ${importeKardex(m['valor_unitario'])}',
                         style: const TextStyle(fontSize: 13),
                       ),
-                      Text(
-                        'Valor total registrado: ${importeKardex(m['valor_total'])}',
-                        style: const TextStyle(fontSize: 13),
-                      ),
+                      if (m['valor_total'] != null)
+                        Text(
+                          'Valor total registrado: ${importeKardex(m['valor_total'])}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
                     ],
                     if (m['cantidad_anterior'] != null &&
                         m['cantidad_nueva'] != null)

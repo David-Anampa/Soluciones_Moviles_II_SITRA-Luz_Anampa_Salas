@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/paleta_alertas_stock.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
@@ -265,7 +266,7 @@ class _KardexProductoState extends State<KardexProductoView> {
         : dias <= 0
         ? AppColors.error
         : dias <= 30
-        ? const Color(0xFF9A4D00)
+        ? PaletaAlertasStock.fefo
         : _color;
     return Container(
       clipBehavior: Clip.antiAlias,

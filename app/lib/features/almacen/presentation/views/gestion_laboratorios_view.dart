@@ -21,6 +21,7 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
   List<LaboratorioCatalogo> _laboratorios = [];
   bool _cargando = true;
   String? _error;
+  String? _eliminando;
   static const _color = AppColors.almacenColor;
 
   @override
@@ -64,6 +65,50 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
       tipo: TipoMensaje.exito,
     );
     await _cargar();
+  }
+
+  Future<void> _eliminar(LaboratorioCatalogo laboratorio) async {
+    if (_eliminando != null) return;
+    setState(() => _eliminando = laboratorio.id);
+    try {
+      final vinculos = await _repo.vinculos(laboratorio.id);
+      if (!mounted) return;
+      if ((vinculos['activos'] as num).toInt() > 0) {
+        MensajesApp.mostrar(
+          context,
+          'No se puede eliminar: tiene medicamentos activos.',
+          tipo: TipoMensaje.advertencia,
+        );
+        return;
+      }
+      final areas = Map<String, dynamic>.from(
+        vinculos['areas'] as Map,
+      ).entries.map((e) => '${e.key}: ${e.value} lotes').join('\n');
+      final confirmar = await MensajesApp.confirmar(
+        context,
+        titulo: 'Eliminar laboratorio',
+        accion: 'Eliminar',
+        destructivo: true,
+        colorModulo: _color,
+        mensaje:
+            '${laboratorio.nombre}\n\nMedicamentos activos: ${vinculos['activos']}\nMedicamentos inactivos: ${vinculos['inactivos']}\nLotes vinculados: ${vinculos['lotes']}${areas.isEmpty ? '' : '\n$areas'}\n\nSe retirará del catálogo. Sus referencias históricas y la auditoría se conservarán.',
+      );
+      if (!confirmar || !mounted) return;
+      await _repo.eliminar(laboratorio.id);
+      if (!mounted) return;
+      MensajesApp.mostrar(context, 'Laboratorio eliminado.');
+      await _cargar();
+    } catch (e) {
+      if (mounted) {
+        MensajesApp.mostrar(
+          context,
+          FichasRepository.mensajeError(e),
+          tipo: TipoMensaje.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _eliminando = null);
+    }
   }
 
   @override
@@ -190,7 +235,22 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
                                     ayuda: 'Editar laboratorio',
                                     icono: Icons.edit_outlined,
                                     colorTarjeta: _color,
-                                    onPressed: () => _editar(laboratorio),
+                                    onPressed: _eliminando != null
+                                        ? null
+                                        : () => _editar(laboratorio),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  AccionGestion(
+                                    ayuda: laboratorio.medicamentosActivos > 0
+                                        ? 'Tiene ${laboratorio.medicamentosActivos} medicamentos activos'
+                                        : 'Eliminar laboratorio',
+                                    icono: Icons.delete_outline_rounded,
+                                    colorTarjeta: _color,
+                                    onPressed:
+                                        laboratorio.medicamentosActivos > 0 ||
+                                            _eliminando != null
+                                        ? null
+                                        : () => _eliminar(laboratorio),
                                   ),
                                 ],
                               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/theme/paleta_alertas_stock.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/mensajes_app.dart';
 
@@ -96,24 +97,6 @@ class CabeceraProductoKardex extends StatelessWidget {
       ],
     ),
   );
-  Widget _fila(String titulo, Widget valor) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: 82,
-          child: Text(
-            titulo,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-          ),
-        ),
-        Expanded(
-          child: Align(alignment: Alignment.centerLeft, child: valor),
-        ),
-      ],
-    ),
-  );
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: encuadrar ? Clip.antiAlias : Clip.none,
@@ -145,60 +128,60 @@ class CabeceraProductoKardex extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                _valor('nombre_comercial'),
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF30343F),
+              LayoutBuilder(
+                builder: (context, limites) => Text.rich(
+                  TextSpan(
+                    text: '${_valor('nombre_comercial')} | ',
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: limites.maxWidth,
+                          ),
+                          child: _laboratorio(),
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF30343F),
+                  ),
                 ),
               ),
-              if (encuadrar) ...[
-                _fila('Laboratorio:', _laboratorio()),
-                _fila(
-                  'GTIN:',
-                  producto['gtin']?.toString().trim().isNotEmpty == true
-                      ? CodigoKardex(
-                          codigo: producto['gtin'].toString(),
-                          color: color,
-                        )
-                      : const Text(
-                          'No registrado',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                ),
-                _fila(
-                  'R.S.:',
-                  producto['registro_sanitario']
-                              ?.toString()
-                              .trim()
-                              .isNotEmpty ==
-                          true
-                      ? CodigoKardex(
-                          codigo: producto['registro_sanitario'].toString(),
-                          color: color,
-                          icono: Icons.verified_outlined,
-                        )
-                      : const Text(
-                          'No registrado',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                ),
-              ] else ...[
-                const SizedBox(height: 8),
-                Align(alignment: Alignment.centerLeft, child: _laboratorio()),
-                if (producto['gtin']?.toString().trim().isNotEmpty == true) ...[
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: CodigoKardex(
-                      codigo: producto['gtin'].toString(),
-                      color: color,
-                    ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  CodigoKardex(
+                    codigo: producto['gtin']?.toString(),
+                    etiqueta: 'GTIN: ${_valor('gtin')}',
+                    color: color,
+                    icono: Icons.barcode_reader,
                   ),
+                  if (producto['registro_sanitario']
+                          ?.toString()
+                          .trim()
+                          .isNotEmpty ==
+                      true)
+                    CodigoKardex(
+                      codigo: producto['registro_sanitario'].toString(),
+                      etiqueta: 'R.S.: ${_valor('registro_sanitario')}',
+                      color: color,
+                      icono: Icons.verified_outlined,
+                    )
+                  else
+                    const Text(
+                      'R.S.: No registrado',
+                      style: TextStyle(fontSize: 12),
+                    ),
                 ],
-              ],
+              ),
               if (producto['cod_art']?.toString().trim().isNotEmpty ==
                   true) ...[
                 const SizedBox(height: 6),
@@ -290,6 +273,16 @@ class FiltrosKardex extends StatelessWidget {
     required this.onChanged,
     required this.color,
   });
+  Color _acento(String clave) => clave == 'FEFO'
+      ? PaletaAlertasStock.fefo
+      : clave == 'FRIO'
+      ? PaletaAlertasStock.frio
+      : color;
+  Color _fondo(String clave) => clave == 'FEFO'
+      ? PaletaAlertasStock.fefoFondo
+      : clave == 'FRIO'
+      ? PaletaAlertasStock.frioFondo
+      : color.withValues(alpha: .07);
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, limites) {
@@ -300,12 +293,12 @@ class FiltrosKardex extends StatelessWidget {
             child: FilledButton(
               onPressed: () => onChanged(o.$1),
               style: FilledButton.styleFrom(
-                backgroundColor: valor == o.$1
-                    ? color
-                    : color.withValues(alpha: .07),
-                foregroundColor: valor == o.$1 ? Colors.white : color,
+                backgroundColor: valor == o.$1 ? _acento(o.$1) : _fondo(o.$1),
+                foregroundColor: valor == o.$1 ? Colors.white : _acento(o.$1),
                 side: BorderSide(
-                  color: color.withValues(alpha: valor == o.$1 ? 1 : .2),
+                  color: _acento(
+                    o.$1,
+                  ).withValues(alpha: valor == o.$1 ? 1 : .2),
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 4,

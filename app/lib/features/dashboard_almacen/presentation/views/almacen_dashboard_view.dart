@@ -1,6 +1,7 @@
 import '../../../almacen/data/repositories/laboratorios_repository.dart';
 import '../../../almacen/presentation/views/gestion_laboratorios_view.dart';
 import '../../../../core/utils/periodo_pedidos.dart';
+import '../../../../core/theme/paleta_alertas_stock.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import 'gestion_inventario_almacen_view.dart';
@@ -275,6 +276,8 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                             ),
                             _buildMetricCard(
                               title: 'Alertas FEFO',
+                              acento: PaletaAlertasStock.fefo,
+                              fondo: PaletaAlertasStock.fefoFondo,
                               value: '${state.lotesCriticos}',
                               subtitle: 'Lotes que vencen en 1–30 días',
                               icon: Icons.event_busy_outlined,
@@ -282,6 +285,8 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                             ),
                             _buildMetricCard(
                               title: 'Cadena de frío',
+                              acento: PaletaAlertasStock.frio,
+                              fondo: PaletaAlertasStock.frioFondo,
                               value: '${state.articulosCadenaFrio}',
                               subtitle: 'Lotes refrigerados',
                               icon: Icons.ac_unit_rounded,
@@ -395,10 +400,12 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     required String subtitle,
     required IconData icon,
     required VoidCallback onTap,
+    Color? acento,
+    Color? fondo,
   }) {
-    const color = AppColors.almacenColor;
+    final color = acento ?? AppColors.almacenColor;
     return Material(
-      color: color.withValues(alpha: .06),
+      color: fondo ?? color.withValues(alpha: .06),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: color.withValues(alpha: .20)),
@@ -442,7 +449,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                     const SizedBox(height: 12),
                     Text(
                       value,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w700,
                         color: color,
@@ -451,7 +458,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                     const SizedBox(height: 4),
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: color,

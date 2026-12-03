@@ -1,5 +1,39 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Kardex, escaneo, precios y eliminación de laboratorios — 03/12/2026
+
+Acuerdo vigente que sustituye la cabecera anterior con laboratorio en otra fila:
+nombre del medicamento | etiqueta de laboratorio, con salto natural si no cabe.
+GTIN se presenta como icono de barras + GTIN: + código; R.S. a su derecha, adaptando
+filas en pantallas estrechas. Conservar códigos copiables y el icono grande tenue.
+FEFO tiene identidad ámbar; Cadena de frío celeste hielo con icono/número oscuro.
+Usar PaletaAlertasStock tanto en tarjetas del inicio como en filtros del Kardex.
+
+Buscador del Kardex y de Nuevo ingreso de lote: campo expandido + pequeño espacio
+y botón de cámara. EscanerGtinView tiene modo devolverCodigo: lee GTIN/GS1 local,
+devuelve el código, lo coloca en el buscador y filtra; no consulta con IA ni abre
+registro de medicamento/fotografías en ese modo. Cancelar conserva la búsqueda.
+El modo habitual HU-014 sigue igual, con devolverCodigo=false por defecto.
+
+Editar medicamento: encabezado blanco sobre naranja, secciones en boxes blancos
+con CabeceraMenu y campos de código interno a ancho completo. Conservar ficha
+técnica, presentación, cadena de frío, estado, GTIN, R.S. y precio de referencia.
+Añadir Precios por lote: seleccionar lote, compra/venta, motivo obligatorio si
+cambian los precios, y recarga de sus valores. Guardar medicamento y precios de
+ese lote en una sola RPC/transacción; no propagar precios a otros lotes. Control
+optimista de precios anteriores, autorización de servidor y auditoría antes/después.
+No reescribir costos históricos de ingresos/consumos ni mover cantidades.
+Mensaje breve «Cambios guardados.» sin emojis; distinguir escritura de recarga.
+
+Gestionar laboratorios: papelera deshabilitada si tiene medicamentos activos.
+Si no tiene activos, confirmación adaptada con cantidades de activos/inactivos,
+lotes y áreas; no listar registros individuales. Servidor vuelve a validar al
+eliminar. Se elimina solo la entrada del catálogo: textos de medicamentos
+inactivos/lotes y auditoría se conservan. Auditoría guarda quién eliminó, nombre,
+estado previo y cantidades/ubicaciones vinculadas. No agregar eliminación de
+medicamentos ni de lotes como parte de esta regla.
+Migración: migracion_precios_y_eliminacion_laboratorios_2026_12_03.sql.
+
 ## Kardex: cabecera, simetría y lotes sin repeticiones — 03/12/2026
 
 Acuerdo visual más reciente: sustituye la cabecera de detalle «sin labels» por un

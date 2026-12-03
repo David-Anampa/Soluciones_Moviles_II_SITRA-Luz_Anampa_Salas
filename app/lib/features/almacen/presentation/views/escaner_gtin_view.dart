@@ -25,11 +25,15 @@ class EscanerGtinView extends StatefulWidget {
   final MedicamentoIaService? iaService;
   final ImagePicker? imagePicker;
   final bool guardarEnGaleria;
+  final bool devolverCodigo;
+  final String rolVisual;
   const EscanerGtinView({
     super.key,
     this.iaService,
     this.imagePicker,
     this.guardarEnGaleria = false,
+    this.devolverCodigo = false,
+    this.rolVisual = 'ALMACEN',
   });
 
   @override
@@ -134,6 +138,16 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
         'Ingresa un código GTIN o GS1 válido.',
         tipo: TipoMensaje.advertencia,
       );
+      return;
+    }
+    if (widget.devolverCodigo) {
+      _codigoBrutoEscaneado = limpio;
+      if (!_esPlataformaEscritorio) {
+        try {
+          await _scannerController.stop();
+        } catch (_) {}
+      }
+      if (mounted) Navigator.of(context).pop(parsed.gtin);
       return;
     }
     setState(() {
@@ -757,7 +771,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: TemaPedidos.aplicar(context, 'ALMACEN'),
+    data: TemaPedidos.aplicar(context, widget.rolVisual),
     child: _buildContenido(context),
   );
 
@@ -765,7 +779,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        backgroundColor: AppColors.almacenColor,
+        backgroundColor: TemaPedidos.colorRol(widget.rolVisual),
         surfaceTintColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: Text(
@@ -902,18 +916,19 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.amberAccent,
-                        side: const BorderSide(color: Colors.amberAccent),
+                    if (!widget.devolverCodigo)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.amberAccent,
+                          side: const BorderSide(color: Colors.amberAccent),
+                        ),
+                        onPressed: _mostrarSelectorCatalogoRealSupabase,
+                        icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                        label: const Text(
+                          'Catálogo Supabase',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
-                      onPressed: _mostrarSelectorCatalogoRealSupabase,
-                      icon: const Icon(Icons.inventory_2_outlined, size: 16),
-                      label: const Text(
-                        'Catálogo Supabase',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -1632,19 +1647,22 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.almacenColor,
-                  side: const BorderSide(color: AppColors.almacenColor),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+            if (!widget.devolverCodigo)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.almacenColor,
+                    side: const BorderSide(color: AppColors.almacenColor),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: _mostrarSelectorCatalogoRealSupabase,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text(
+                    'SELECCIONAR DEL CATÁLOGO REAL EN SUPABASE',
+                  ),
                 ),
-                onPressed: _mostrarSelectorCatalogoRealSupabase,
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: const Text('SELECCIONAR DEL CATÁLOGO REAL EN SUPABASE'),
               ),
-            ),
           ],
         ),
       ),
