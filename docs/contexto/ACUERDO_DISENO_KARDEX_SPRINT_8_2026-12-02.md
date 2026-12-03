@@ -25,6 +25,14 @@ implementación antes de sustituirla. No crear accesos redundantes en los menús
 
 ## Cabecera del producto
 
+Actualización visual explícita 03/12/2026: en el detalle y cronología, el usuario
+pidió icono grande de medicamento de fondo y campos Laboratorio:, GTIN: y R.S.:.
+Esto sustituye la instrucción anterior de no mostrar esos labels en estas vistas.
+Laboratorio en etiqueta pastel con icono; códigos copiables con icono de ticket.
+Las cantidades de cada lote se muestran una vez, sin repetir su identificador;
+fecha de vencimiento destacada y fecha/hora de ingreso dd/MM/yyyy - HH:mm.
+Ver las reglas de uniformidad para filtros y celdas de stock simétricos.
+
 - Toda la cabecera dentro de un box blanco, respetando componentes de la app.
 - Nombre completo del medicamento, separador «·» y laboratorio en etiqueta.
 - GTIN en otra etiqueta; no anteponer labels como «Medicamento», «Laboratorio»

@@ -1,5 +1,27 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Kardex: cabecera, simetría y lotes sin repeticiones — 03/12/2026
+
+Acuerdo visual más reciente: sustituye la cabecera de detalle «sin labels» por un
+box blanco con icono grande tenue de medicamento y campos Laboratorio:, GTIN: y
+R.S.:. Etiqueta de laboratorio pastel con icono de laboratorio y contorno del rol;
+códigos con icono de ticket y acción copiar. El catálogo conserva nombre completo
+y etiqueta de laboratorio, sin repetir la presentación.
+Filtros rápidos de catálogo y de lotes con iconos, nombres breves y botones de
+igual ancho/alto; adaptación a dos columnas con poco ancho o texto grande.
+Usar FiltrosKardex; no volver a chips de anchos distintos.
+StockKardex muestra tres celdas independientes de igual ancho/alto y separación
+de 8px para Almacén/Farmacia/En tránsito, en catálogo, resumen y cada lote.
+
+El resumen se llama Existencias del producto (suma de lotes); cada lote muestra
+sus propias existencias una sola vez. No repetirlas en texto y otra vez al
+desplegar. No repetir el número de lote debajo de su encabezado copiable.
+Fecha de vencimiento destacada en bloque con calendario, fecha y estado; precios
+de compra/venta en dos campos simétricos con sus iconos y unidad de precio.
+Fecha y hora de ingreso: dd/MM/yyyy - HH:mm, Perú, con reloj. Al desplegar quedan
+solo información complementaria/documento y acciones, sin duplicar resumen.
+Se conservan datos, filtros, permisos, cantidades, precios y auditoría; sin migración.
+
 ## HU-025: entrada Kardex y consulta por lotes — 03/12/2026
 
 Almacén renombra Gestionar inventario a Kardex y conserva los accesos de las

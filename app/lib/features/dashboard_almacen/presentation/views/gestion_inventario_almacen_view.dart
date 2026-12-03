@@ -239,7 +239,7 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
                         value: _familia,
                         compacto: true,
                         decoration: const InputDecoration(
-                          labelText: 'Familia / código',
+                          labelText: 'Familia',
                           prefixIcon: Icon(Icons.category_outlined),
                         ),
                         items: [
@@ -260,20 +260,24 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
                         },
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final f in _filtros.entries)
-                            ChoiceChip(
-                              label: Text(f.value),
-                              selected: _filtro == f.key,
-                              onSelected: (_) {
-                                setState(() => _filtro = f.key);
-                                _cargar(reiniciar: true);
-                              },
-                            ),
+                      FiltrosKardex(
+                        valor: _filtro,
+                        color: _color,
+                        opciones: const [
+                          ('TODOS', 'Todos', Icons.apps_rounded),
+                          ('CON_STOCK', 'Stock', Icons.inventory_2_outlined),
+                          ('FEFO', 'FEFO', Icons.event_busy_outlined),
+                          ('FRIO', 'Frío', Icons.ac_unit_rounded),
+                          (
+                            'BAJO_STOCK',
+                            'Bajo stock',
+                            Icons.inventory_outlined,
+                          ),
                         ],
+                        onChanged: (v) {
+                          setState(() => _filtro = v);
+                          _cargar(reiniciar: true);
+                        },
                       ),
                       const SizedBox(height: 10),
                       FilledButton.tonalIcon(
