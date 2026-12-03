@@ -131,10 +131,10 @@ class _AdminDashboardState extends State<AdminDashboardView> {
           .toList();
   Widget _metrica(String titulo, String campo, IconData icono, String ruta) =>
       Material(
-        color: Colors.white,
+        color: Color.lerp(_red, Colors.white, .96),
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: _red.withValues(alpha: .15)),
         ),
         child: InkWell(
@@ -142,13 +142,13 @@ class _AdminDashboardState extends State<AdminDashboardView> {
           child: Stack(
             children: [
               Positioned(
-                right: -9,
-                bottom: -9,
+                right: -18,
+                bottom: -20,
                 child: IgnorePointer(
                   child: Icon(
                     icono,
-                    size: 91,
-                    color: _red.withValues(alpha: .055),
+                    size: 142,
+                    color: _red.withValues(alpha: .11),
                   ),
                 ),
               ),
@@ -159,7 +159,14 @@ class _AdminDashboardState extends State<AdminDashboardView> {
                   children: [
                     Row(
                       children: [
-                        Icon(icono, color: _red, size: 22),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(icono, color: _red, size: 22),
+                        ),
                         const Spacer(),
                         Icon(Icons.north_east_rounded, size: 16, color: _red),
                       ],
@@ -169,12 +176,20 @@ class _AdminDashboardState extends State<AdminDashboardView> {
                       '${_resumen![campo]}',
                       style: const TextStyle(
                         color: _red,
-                        fontSize: 25,
+                        fontSize: 32,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Text(titulo, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      titulo,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF3C2528),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -255,55 +270,7 @@ class _AdminDashboardState extends State<AdminDashboardView> {
         icono: Icons.bar_chart_rounded,
         color: _red,
         children: [
-          for (final a in areas)
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _abrirRuta(
-                '/admin/usuarios?estado=ACTIVOS&area=${Uri.encodeQueryComponent('${a['codigo']}')}',
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${a['nombre']}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${a['cantidad']}',
-                          style: const TextStyle(
-                            color: _red,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: _red,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: (a['cantidad'] as num).toDouble() / maximo,
-                        minHeight: 8,
-                        color: _red,
-                        backgroundColor: _red.withValues(alpha: .07),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          for (final a in areas) _tarjetaArea(a, maximo),
           const SizedBox(height: 6),
           const Text(
             'Un usuario puede pertenecer a varias áreas. Toca una barra para consultar sus usuarios.',
@@ -358,6 +325,109 @@ class _AdminDashboardState extends State<AdminDashboardView> {
     ];
   }
 
+  Widget _tarjetaArea(Map<String, dynamic> area, int maximo) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: _red.withValues(alpha: .035),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: _red.withValues(alpha: .14)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _abrirRuta(
+          '/admin/usuarios?estado=ACTIVOS&area=${Uri.encodeQueryComponent('${area['codigo']}')}',
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: 42,
+              bottom: -14,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Icon(
+                    Icons.groups_rounded,
+                    size: 98,
+                    color: _red.withValues(alpha: .055),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.apartment_outlined,
+                          color: _red,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${area['nombre']}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF3C2528),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Column(
+                        children: [
+                          Text(
+                            '${area['cantidad']}',
+                            style: const TextStyle(
+                              color: _red,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const Text(
+                            'activos',
+                            style: TextStyle(fontSize: 10, color: _red),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: _red,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: LinearProgressIndicator(
+                      value: (area['cantidad'] as num).toDouble() / maximo,
+                      minHeight: 7,
+                      color: _red,
+                      backgroundColor: _red.withValues(alpha: .09),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _tarjetaClave(Map<String, dynamic> c) {
     final id = '${c['id']}';
     final resultado = _revisionClaves.resultados[id];
@@ -392,53 +462,181 @@ class _AdminDashboardState extends State<AdminDashboardView> {
     final fecha =
         resultado?.fecha ?? FechaPeru.interpretar(c['fecha_comprobacion']);
     final d = fecha == null ? null : FechaPeru.calendario(fecha);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .045),
-        border: Border.all(color: color.withValues(alpha: .18)),
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: .1),
-          child: Icon(Icons.key_rounded, color: color),
+    final estadoIcono = ocupado || pendiente
+        ? Icons.sync_rounded
+        : estado != null && estado >= 200 && estado < 300
+        ? Icons.check_circle_outline_rounded
+        : estado == 429 || estado == 408
+        ? Icons.schedule_rounded
+        : estado == null
+        ? Icons.help_outline_rounded
+        : Icons.error_outline_rounded;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: color.withValues(alpha: .23)),
         ),
-        title: Text(
-          '${c['nombre']}',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => DetalleClaveIaView(clave: ClaveIa.fromMap(c)),
+              ),
+            );
+            _revisionClaves.resultados.remove(id);
+            if (mounted) await _cargar();
+          },
+          child: Stack(
             children: [
-              Text(
-                texto,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white,
+                          Color.alphaBlend(
+                            color.withValues(alpha: .075),
+                            Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              Text(
-                '${c['activa'] == true ? 'Preferida' : 'Alternativa'}${d == null ? '' : ' · ${d.day}/${d.month}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}'}',
-                style: const TextStyle(fontSize: 11),
+              Positioned(
+                right: -12,
+                bottom: -15,
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: Transform.rotate(
+                      angle: -.25,
+                      child: Icon(
+                        Icons.key_rounded,
+                        size: 136,
+                        color: color.withValues(alpha: .075),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _red.withValues(alpha: .07),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(
+                            Icons.key_rounded,
+                            color: _red,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${c['nombre']}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _red.withValues(alpha: .075),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            c['activa'] == true ? 'Preferida' : 'Alternativa',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: _red,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 13),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(estadoIcono, size: 19, color: color),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              texto,
+                              style: TextStyle(
+                                color: color,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 11),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.access_time_rounded,
+                          size: 15,
+                          color: _red,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            d == null
+                                ? 'Sin comprobación previa'
+                                : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF64545A),
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 18,
+                          color: _red,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        trailing: const Icon(Icons.chevron_right_rounded, color: _red),
-        onTap: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => DetalleClaveIaView(clave: ClaveIa.fromMap(c)),
-            ),
-          );
-          _revisionClaves.resultados.remove(id);
-          if (mounted) await _cargar();
-        },
       ),
     );
   }
@@ -524,15 +722,11 @@ class _AdminDashboardState extends State<AdminDashboardView> {
                     children: [
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _red,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.all(14),
-                          ),
-                          onPressed: _kardex,
-                          icon: const Icon(Icons.menu_book_outlined),
-                          label: const Text('Kardex'),
+                        child: BotonModulo(
+                          color: _red,
+                          nombre: 'Kardex',
+                          icono: Icons.menu_book_outlined,
+                          onTap: _kardex,
                         ),
                       ),
                     ],

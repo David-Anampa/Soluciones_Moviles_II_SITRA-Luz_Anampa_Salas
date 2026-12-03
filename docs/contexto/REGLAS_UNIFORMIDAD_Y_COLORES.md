@@ -1,5 +1,21 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Resumen y estadísticas del inicio administrativo — 03/12/2026
+
+Acción rápida Kardex reutiliza BotonModulo a ancho completo: pastel, borde blanco,
+círculo blanco e icono rojo; no sustituir por FilledButton.
+Resumen: tarjetas pastel muy suave, icono propio de fondo de 142px con opacidad
+visible (.11), número de 32px y descripción de 13px seminegrita con contraste.
+Áreas: tarjetas redondeadas con icono en recuadro blanco, nombre completo,
+contador + «activos», barra proporcional y marca de agua tenue de personas.
+Claves: tarjetas con degradado sutil y llave grande al fondo, nombre, distintivo
+Preferida/Alternativa, franja de estado con icono semántico y fecha con reloj.
+Verde conexión aceptada, ámbar espera/límite, rojo rechazo/servicio; conservar
+comprobando/pendiente/sin comprobar. No confundir preferencia con validez.
+Mantener navegación de tarjetas, filtros, comprobación por sesión y datos reales.
+Cambios solo visuales, sin migración ni nuevas solicitudes de comprobación.
+
+
 ## Inicio administrativo, accesos y comprobación de claves — 03/12/2026
 
 Resumen en cuatro tarjetas clicables: usuarios activos/deshabilitados abren
