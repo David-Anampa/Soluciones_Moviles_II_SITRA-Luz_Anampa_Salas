@@ -6,6 +6,8 @@ class KitItemEntity {
   final String? presentacion;
   final String? laboratorio;
   final int cantidad;
+  final String categoria;
+  bool get esInsumo => categoria == 'DISPOSITIVO_MEDICO';
 
   const KitItemEntity({
     required this.id,
@@ -15,6 +17,7 @@ class KitItemEntity {
     this.presentacion,
     this.laboratorio,
     required this.cantidad,
+    this.categoria = 'MEDICAMENTO',
   });
 
   /// Crea una copia inmutable con campos modificados
@@ -26,6 +29,7 @@ class KitItemEntity {
     String? presentacion,
     String? laboratorio,
     int? cantidad,
+    String? categoria,
   }) {
     return KitItemEntity(
       id: id ?? this.id,
@@ -35,6 +39,7 @@ class KitItemEntity {
       presentacion: presentacion ?? this.presentacion,
       laboratorio: laboratorio ?? this.laboratorio,
       cantidad: cantidad ?? this.cantidad,
+      categoria: categoria ?? this.categoria,
     );
   }
 
@@ -50,10 +55,15 @@ class KitItemEntity {
       presentacion: map['presentacion']?.toString(),
       laboratorio: map['laboratorio']?.toString(),
       cantidad: (map['cantidad'] as num?)?.toInt() ?? 1,
+      categoria: map['seccion'] as String? ?? 'MEDICAMENTO',
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {'medicamento_id': medicamentoId, 'cantidad': cantidad};
+    return {
+      'medicamento_id': medicamentoId,
+      'cantidad': cantidad,
+      'seccion': categoria,
+    };
   }
 }

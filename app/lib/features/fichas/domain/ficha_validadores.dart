@@ -202,22 +202,19 @@ class FichaValidadores {
     if (items.isEmpty) {
       return 'La ficha no contiene ítems para despachar.';
     }
-    final notaGlobalLimpia = normalizarEspacios(notasFarmacia ?? '');
     var totalEntregado = 0;
 
     for (final item in items) {
-      if (item.cantidadEntregada < 0 ||
-          item.cantidadEntregada > item.cantidadSolicitada) {
-        return 'La cantidad a despachar de "${item.nombreComercial}" (${item.cantidadEntregada}) debe estar entre 0 y ${item.cantidadSolicitada}.';
+      if (item.cantidadEntregada < 0) {
+        return 'La cantidad a despachar de "${item.nombreComercial}" (${item.cantidadEntregada}) no puede ser negativa.';
       }
       if (item.cantidadEntregada > item.farmaciaDisponible) {
         return 'Stock insuficiente en Farmacia para "${item.nombreComercial}" (a despachar: ${item.cantidadEntregada}, disponible vigente: ${item.farmaciaDisponible}).';
       }
       final obsLimpia = normalizarEspacios(item.observacionItem);
-      if (item.cantidadEntregada < item.cantidadSolicitada &&
-          obsLimpia.isEmpty &&
-          notaGlobalLimpia.isEmpty) {
-        return 'El ítem "${item.nombreComercial}" tiene despacho parcial (${item.cantidadEntregada} de ${item.cantidadSolicitada} solicitados). Ingresa una observación justificativa.';
+      if (item.cantidadEntregada != item.cantidadSolicitada &&
+          obsLimpia.isEmpty) {
+        return 'El ítem "${item.nombreComercial}" tiene una cantidad distinta de lo solicitado (${item.cantidadEntregada} de ${item.cantidadSolicitada}). Ingresa una observación justificativa.';
       }
       totalEntregado += item.cantidadEntregada;
     }
@@ -258,14 +255,10 @@ class FichaValidadores {
         return null;
 
       case 'GUARDAR_PREPARACION':
+        return 'Las cantidades se guardan al marcar listo para recojo.';
       case 'MARCAR_LISTO_RECOJO':
-        if (rolUpper != 'FARMACIA' && rolUpper != 'ADMINISTRADOR') {
-          return 'Solo Farmacia o Administración pueden registrar cantidades despachadas.';
-        }
-        if (ficha.estado != 'SOLICITADO' &&
-            ficha.estado != 'EN_PREPARACION' &&
-            ficha.estado != 'LISTO_PARA_RECOJO') {
-          return 'No se puede modificar la preparación de una ficha en estado ${ficha.etiquetaEstado}.';
+        if (!ficha.puedeMarcarListoRecojo(rolUpper)) {
+          return 'No puedes modificar la preparación de este pedido.';
         }
         return null;
 

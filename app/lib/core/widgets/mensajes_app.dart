@@ -1,3 +1,5 @@
+import '../theme/tema_pedidos.dart';
+import 'menu_modulos.dart';
 import 'package:flutter/material.dart';
 import 'diseno_adaptable.dart';
 
@@ -98,7 +100,21 @@ class MensajesApp {
     TipoMensaje tipo = TipoMensaje.advertencia,
     bool destructivo = false,
     String cancelar = 'Cancelar',
+    Color? colorModulo,
+    IconData? iconoAccion,
   }) async {
+    var principal = colorModulo ?? Theme.of(context).colorScheme.primary;
+    if (colorModulo == null) {
+      try {
+        principal = TemaPedidos.colorRol(TemaPedidos.rolActual(context));
+      } catch (_) {
+        // Sin sesión/router, conservar el color del contexto que abre el modal.
+      }
+    }
+    final pastel = Color.alphaBlend(
+      principal.withValues(alpha: .10),
+      Colors.white,
+    );
     return await showDialog<bool>(
           context: context,
           builder: (ctx) => DialogoAdaptable(
@@ -107,34 +123,16 @@ class MensajesApp {
               padding: const EdgeInsets.all(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: fondo(tipo),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(icono(tipo), color: color(tipo), size: 26),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            titulo,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF262630),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  CabeceraMenu(
+                    titulo: titulo,
+                    color: principal,
+                    icono:
+                        iconoAccion ??
+                        (destructivo
+                            ? Icons.delete_outline_rounded
+                            : icono(tipo)),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -150,7 +148,8 @@ class MensajesApp {
                     acciones: [
                       TextButton(
                         style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF616161),
+                          foregroundColor: principal,
+                          backgroundColor: pastel,
                           minimumSize: const Size(48, 48),
                         ),
                         onPressed: () => Navigator.pop(ctx, false),
@@ -158,9 +157,7 @@ class MensajesApp {
                       ),
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: destructivo
-                              ? color(TipoMensaje.error)
-                              : color(tipo),
+                          backgroundColor: principal,
                           foregroundColor: Colors.white,
                           minimumSize: const Size(48, 48),
                         ),

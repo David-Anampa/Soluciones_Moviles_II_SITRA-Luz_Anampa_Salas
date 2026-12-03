@@ -1,3 +1,4 @@
+import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/theme/tema_area.dart';
@@ -75,6 +76,10 @@ class _KitCardState extends State<KitCard> {
   Widget build(BuildContext context) {
     final kit = widget.kit;
     final activo = kit.activo;
+    final itemsOrdenados = [
+      ...kit.items.where((i) => !i.esInsumo),
+      ...kit.items.where((i) => i.esInsumo),
+    ];
     final rojo = widget.tema.principal;
 
     return Container(
@@ -248,7 +253,7 @@ class _KitCardState extends State<KitCard> {
                     child: Text(
                       _expandido
                           ? 'Ocultar composición'
-                          : 'Ver ${kit.items.length} insumos incluidos',
+                          : 'Ver ${kit.items.length} productos incluidos',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -268,86 +273,114 @@ class _KitCardState extends State<KitCard> {
                   ? const Padding(
                       padding: EdgeInsets.all(8),
                       child: Text(
-                        'No hay insumos detallados registrados en este kit.',
+                        'No hay productos registrados en este kit.',
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     )
                   : Column(
-                      children: kit.items.map((item) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: FilaDetalleAdaptable(
-                            principales: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: rojo,
-                                  shape: BoxShape.circle,
-                                ),
+                      children: itemsOrdenados.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final item = entry.value;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (index == 0 ||
+                                itemsOrdenados[index - 1].esInsumo !=
+                                    item.esInsumo) ...[
+                              const SizedBox(height: 12),
+                              FranjaPedidos(
+                                titulo: item.esInsumo
+                                    ? 'Insumos y dispositivos'
+                                    : 'Medicamentos',
+                                icono: item.esInsumo
+                                    ? Icons.healing_outlined
+                                    : Icons.medication_outlined,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.medicamentoNombre,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                              const SizedBox(height: 8),
+                            ],
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: FilaDetalleAdaptable(
+                                principales: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: rojo,
+                                      shape: BoxShape.circle,
                                     ),
-                                    if (item.presentacion?.trim().isNotEmpty ==
-                                        true)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          item.presentacion!.trim(),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.medicamentoNombre,
                                           style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF757575),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                      ),
-                                    LaboratorioMedicamento(
-                                      laboratorio: item.laboratorio,
-                                      referencia: widget
-                                          .disponibilidad[item.medicamentoId]
-                                          ?.laboratorio,
+                                        if (item.presentacion
+                                                ?.trim()
+                                                .isNotEmpty ==
+                                            true)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
+                                            child: Text(
+                                              item.presentacion!.trim(),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFF757575),
+                                              ),
+                                            ),
+                                          ),
+                                        LaboratorioMedicamento(
+                                          laboratorio: item.laboratorio,
+                                          referencia: widget
+                                              .disponibilidad[item
+                                                  .medicamentoId]
+                                              ?.laboratorio,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        DisponibilidadKit(
+                                          medicamento:
+                                              widget.disponibilidad[item
+                                                  .medicamentoId],
+                                          cantidad: item.cantidad,
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 6),
-                                    DisponibilidadKit(
-                                      medicamento: widget
-                                          .disponibilidad[item.medicamentoId],
-                                      cantidad: item.cantidad,
+                                  ),
+                                ],
+                                detalle: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: const Color(0xFFDDDDDD),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            detalle: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: const Color(0xFFDDDDDD),
-                                ),
-                              ),
-                              child: Text(
-                                'Cant: ${item.cantidad}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF333333),
+                                  ),
+                                  child: Text(
+                                    'Cant: ${item.cantidad}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF333333),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         );
                       }).toList(),
                     ),
@@ -403,13 +436,10 @@ class _KitCardState extends State<KitCard> {
     Color? fondo,
   }) {
     final destructivo = icono == Icons.delete_outline_rounded;
-    final edicion = icono == Icons.edit_outlined;
-    final tinta = destructivo
-        ? Colors.white
-        : color ?? (edicion ? const Color(0xFFC62828) : widget.tema.principal);
+    final tinta = destructivo ? Colors.white : color ?? widget.tema.principal;
     final superficie = destructivo
         ? const Color(0xFFC62828)
-        : fondo ?? (edicion ? const Color(0xFFFFF0F0) : widget.tema.suave);
+        : fondo ?? widget.tema.suave;
     return Tooltip(
       message: etiqueta,
       child: OutlinedButton(

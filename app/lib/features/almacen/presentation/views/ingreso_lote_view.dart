@@ -1,3 +1,6 @@
+import 'escaner_gtin_view.dart';
+import '../../data/repositories/laboratorios_repository.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
@@ -24,6 +27,19 @@ class IngresoLoteView extends StatefulWidget {
 
 class _IngresoLoteViewState extends State<IngresoLoteView> {
   final _formKey = GlobalKey<FormState>();
+  List<String> _laboratoriosCatalogo = [];
+  Future<void> _cargarLaboratorios() async {
+    try {
+      final datos = await LaboratoriosRepository().listar();
+      if (mounted) {
+        setState(
+          () => _laboratoriosCatalogo = datos.map((l) => l.nombre).toList(),
+        );
+      }
+    } catch (_) {
+      // Las sugerencias del inventario siguen disponibles si falla el catálogo.
+    }
+  }
 
   // Buscador
   final _busquedaController = TextEditingController();
@@ -51,6 +67,7 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
   @override
   void initState() {
     super.initState();
+    _cargarLaboratorios();
     final venc = DateTime.now().add(const Duration(days: 365));
     _fechaController = TextEditingController(
       text:
@@ -80,6 +97,17 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
     _precioCompraController.dispose();
     _cantidadController.dispose();
     super.dispose();
+  }
+
+  Future<void> _escanearBusqueda() async {
+    final codigo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const EscanerGtinView(devolverCodigo: true),
+      ),
+    );
+    if (!mounted || codigo == null || codigo.trim().isEmpty) return;
+    _busquedaController.text = codigo;
+    _onBusqueda(codigo);
   }
 
   void _onBusqueda(String query) {
@@ -268,13 +296,15 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
     final vm = context.watch<AlmacenViewModel>();
     final isSaving = vm.isSaving;
 
-    final laboratoriosSugeridos =
-        (vm.state is AlmacenLoaded ? (vm.state as AlmacenLoaded).catalogo : [])
-            .map((m) => m.laboratorio)
-            .whereType<String>()
-            .where((l) => l.trim().isNotEmpty)
-            .toSet()
-            .toList();
+    final laboratoriosSugeridos = <String>{
+      ..._laboratoriosCatalogo,
+      ...(vm.state is AlmacenLoaded
+              ? (vm.state as AlmacenLoaded).catalogo
+              : <MedicamentoEntity>[])
+          .map((m) => m.laboratorio)
+          .whereType<String>()
+          .where((l) => l.trim().isNotEmpty),
+    }.toList()..sort();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -397,25 +427,44 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TextFormField(
-                            controller: _busquedaController,
-                            onChanged: _onBusqueda,
-                            onTap: () =>
-                                setState(() => _showSugerencias = true),
-                            decoration: InputDecoration(
-                              labelText: 'Buscar medicamento *',
-                              hintText: 'Ej: Amoxicilina, Paracetamol...',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: _selectedMedicamento != null
-                                  ? const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: AppColors.success,
-                                    )
-                                  : null,
-                            ),
-                            validator: (_) => _selectedMedicamento == null
-                                ? 'Selecciona un medicamento de la lista'
-                                : null,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _busquedaController,
+                                  onChanged: _onBusqueda,
+                                  onTap: () =>
+                                      setState(() => _showSugerencias = true),
+                                  decoration: InputDecoration(
+                                    labelText: 'Buscar medicamento *',
+                                    hintText: 'Ej: Amoxicilina, Paracetamol...',
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                    ),
+                                    suffixIcon: _selectedMedicamento != null
+                                        ? const Icon(
+                                            Icons.check_circle_rounded,
+                                            color: AppColors.success,
+                                          )
+                                        : null,
+                                  ),
+                                  validator: (_) => _selectedMedicamento == null
+                                      ? 'Selecciona un medicamento de la lista'
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: 'Escanear código de barras',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: AppColors.almacenColor
+                                      .withValues(alpha: .1),
+                                  foregroundColor: AppColors.almacenColor,
+                                ),
+                                onPressed: isSaving ? null : _escanearBusqueda,
+                                icon: const Icon(Icons.camera_alt_outlined),
+                              ),
+                            ],
                           ),
 
                           // Sugerencias
@@ -795,11 +844,8 @@ class _IngresoLoteViewState extends State<IngresoLoteView> {
                                 ),
                               ),
                               const SizedBox(height: 18),
-                              DropdownButtonFormField<String>(
-                                itemHeight: null,
-                                isDense: false,
+                              SelectorCatalogo(
                                 value: _justificacion,
-                                isExpanded: true,
                                 decoration: const InputDecoration(
                                   labelText: 'Justificación',
                                   prefixIcon: Icon(Icons.fact_check_outlined),

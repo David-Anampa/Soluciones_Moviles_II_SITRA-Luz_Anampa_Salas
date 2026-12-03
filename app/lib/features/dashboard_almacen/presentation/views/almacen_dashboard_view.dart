@@ -1,10 +1,12 @@
+import '../../../almacen/data/repositories/laboratorios_repository.dart';
+import '../../../almacen/presentation/views/gestion_laboratorios_view.dart';
+import '../../../../core/utils/periodo_pedidos.dart';
+import '../../../../core/theme/paleta_alertas_stock.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/avisos_pendientes.dart';
 import 'gestion_inventario_almacen_view.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
-import '../../../almacen/presentation/views/diferencias_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/ingresos_correcciones_view.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sitra_app_bar.dart';
@@ -14,8 +16,6 @@ import '../../../almacen/presentation/views/ingreso_lote_view.dart';
 import '../../../almacen/presentation/views/escaner_gtin_view.dart';
 import '../../../almacen/presentation/views/registro_medicamento_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/crear_solicitud_abastecimiento_view.dart';
-import '../../../almacen/presentation/views/stock_ubicaciones_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 
 class AlmacenDashboardView extends StatefulWidget {
@@ -26,11 +26,59 @@ class AlmacenDashboardView extends StatefulWidget {
 }
 
 class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
+  final _laboratoriosRepo = LaboratoriosRepository();
+  int? _totalLaboratorios;
+  bool _errorLaboratorios = false;
+  bool _laboratoriosEnCarga = false;
+
+  Future<void> _cargarLaboratorios() async {
+    if (_laboratoriosEnCarga) return;
+    _laboratoriosEnCarga = true;
+    try {
+      final labs = await _laboratoriosRepo.listar();
+      if (mounted) {
+        setState(() {
+          _totalLaboratorios = labs.length;
+          _errorLaboratorios = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _errorLaboratorios = true);
+    } finally {
+      _laboratoriosEnCarga = false;
+    }
+  }
+
+  Future<void> _cargarResumen() => Future.wait([
+    context.read<AlmacenViewModel>().cargarInventario(
+      pedidosDesde: PeriodoPedidos.mesActual,
+      pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+      incluirArrastre: true,
+    ),
+    _cargarLaboratorios(),
+  ]);
+
+  Future<void> _abrirInventario([String filtro = 'TODOS']) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GestionInventarioAlmacenView(filtroInicial: filtro),
+      ),
+    );
+    if (mounted) await _cargarResumen();
+  }
+
+  Future<void> _abrirLaboratorios() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const GestionLaboratoriosView()));
+    if (mounted) await _cargarResumen();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AlmacenViewModel>().cargarInventario();
+      if (mounted) _cargarResumen();
     });
   }
 
@@ -38,48 +86,48 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const SolicitudesAbastecimientoView()),
     );
+    if (mounted) {
+      await context.read<AlmacenViewModel>().cargarInventario(
+        pedidosDesde: PeriodoPedidos.mesActual,
+        pedidosHasta: PeriodoPedidos.finMes(PeriodoPedidos.mesActual),
+        incluirArrastre: true,
+      );
+    }
   }
 
-  void _abrirEscanerCamara() {
-    Navigator.of(
+  Future<void> _abrirEscanerCamara() async {
+    await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const EscanerGtinView()));
+    if (mounted) await _cargarResumen();
   }
 
-  void _abrirRegistroMedicamento() {
-    Navigator.of(
+  Future<void> _abrirRegistroMedicamento() async {
+    await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const RegistroMedicamentoView()));
+    if (mounted) await _cargarResumen();
   }
 
-  void _abrirIngresoLote(AlmacenLoaded loaded) {
-    Navigator.of(context).push(
+  Future<void> _abrirIngresoLote(AlmacenLoaded loaded) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => IngresoLoteView(catalogo: loaded.catalogo),
       ),
     );
-  }
-
-  Future<void> _abrirEnvioFarmacia() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            const CrearSolicitudAbastecimientoView(iniciadoPorAlmacen: true),
-      ),
-    );
-    if (mounted) await context.read<AlmacenViewModel>().cargarInventario();
-  }
-
-  void _abrirStockUbicaciones() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const StockUbicacionesView(puedeEnviar: true),
-      ),
-    );
+    if (mounted) await _cargarResumen();
   }
 
   @override
   Widget build(BuildContext context) {
+    // También inicia la consulta si esta pantalla ya existía durante un hot reload.
+    if (_totalLaboratorios == null &&
+        !_errorLaboratorios &&
+        !_laboratoriosEnCarga) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cargarLaboratorios();
+      });
+    }
     final user = context.watch<AuthViewModel>().currentUser;
     final almacenVM = context.watch<AlmacenViewModel>();
     final state = almacenVM.state;
@@ -87,6 +135,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: SitraAppBar(
+        colorModulo: AppColors.almacenColor,
         alto: DisenoAdaptable.altoCabecera(context),
         title: 'Almacén General',
         subtitle: 'Recepción, Lotes y Cadena de Frío',
@@ -97,7 +146,7 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
         child: SafeArea(
           child: RefreshIndicator(
             color: AppColors.almacenColor,
-            onRefresh: () => almacenVM.cargarInventario(),
+            onRefresh: _cargarResumen,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -195,144 +244,120 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                   const SizedBox(height: 20),
 
                   // 2. MÉTRICAS OPERATIVAS REALES DE ALMACÉN
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.almacenColor,
                     titulo: 'Estado del Almacén General',
                     icono: Icons.warehouse_outlined,
+
+                    children: [
+                      if (state is AlmacenLoaded) ...[
+                        CuadriculaPanel(
+                          esResumen: true,
+                          children: [
+                            _buildMetricCard(
+                              title: 'Medicamentos con stock',
+                              value:
+                                  '${state.inventario.where((i) => i.areaCodigo == 'ALMACEN' && i.cantidad > 0).map((i) => i.medicamento.id).toSet().length}',
+                              subtitle: 'Existencias actuales',
+                              icon: Icons.medication_outlined,
+                              onTap: () => _abrirInventario('CON_STOCK'),
+                            ),
+                            _buildMetricCard(
+                              title: 'Laboratorios',
+                              value: _errorLaboratorios
+                                  ? '—'
+                                  : _totalLaboratorios?.toString() ?? '…',
+                              subtitle: _errorLaboratorios
+                                  ? 'No se pudo actualizar'
+                                  : 'Catálogo registrado',
+                              icon: Icons.science_outlined,
+                              onTap: _abrirLaboratorios,
+                            ),
+                            _buildMetricCard(
+                              title: 'Alertas FEFO',
+                              acento: PaletaAlertasStock.fefo,
+                              fondo: PaletaAlertasStock.fefoFondo,
+                              value: '${state.lotesCriticos}',
+                              subtitle: 'Lotes que vencen en 1–30 días',
+                              icon: Icons.event_busy_outlined,
+                              onTap: () => _abrirInventario('FEFO'),
+                            ),
+                            _buildMetricCard(
+                              title: 'Cadena de frío',
+                              acento: PaletaAlertasStock.frio,
+                              fondo: PaletaAlertasStock.frioFondo,
+                              value: '${state.articulosCadenaFrio}',
+                              subtitle: 'Lotes refrigerados',
+                              icon: Icons.ac_unit_rounded,
+                              onTap: () => _abrirInventario('FRIO'),
+                            ),
+                          ],
+                        ),
+                      ] else if (state is AlmacenLoading) ...[
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(
+                              color: AppColors.almacenColor,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const Text('Sin datos disponibles'),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 12),
-
-                  if (state is AlmacenLoaded) ...[
-                    CuadriculaPanel(
-                      esResumen: true,
-                      children: [
-                        _buildMetricCard(
-                          title: 'Total Unidades',
-                          value: '${state.totalUnidades}',
-                          subtitle: 'Físico en Almacén',
-                          icon: Icons.inventory_rounded,
-                          color: AppColors.almacenColor,
-                        ),
-                        _buildMetricCard(
-                          title: 'Lotes Registrados',
-                          value: '${state.inventario.length}',
-                          subtitle: 'Lotes únicos',
-                          icon: Icons.numbers_rounded,
-                          color: AppColors.primary,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    CuadriculaPanel(
-                      esResumen: true,
-                      children: [
-                        _buildMetricCard(
-                          title: 'Alertas FEFO',
-                          value: '${state.lotesCriticos}',
-                          subtitle: 'Vence < 30 días',
-                          icon: Icons.warning_amber_rounded,
-                          color: state.lotesCriticos > 0
-                              ? AppColors.error
-                              : AppColors.success,
-                        ),
-                        _buildMetricCard(
-                          title: 'Cadena de Frío',
-                          value: '${state.articulosCadenaFrio}',
-                          subtitle: '2.0 °C a 8.0 °C',
-                          icon: Icons.ac_unit_rounded,
-                          color: Colors.teal,
-                        ),
-                      ],
-                    ),
-                  ] else if (state is AlmacenLoading) ...[
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(
-                          color: AppColors.almacenColor,
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    const Text('Sin datos disponibles'),
-                  ],
-
                   const SizedBox(height: 24),
 
                   // 3. ACCIONES RÁPIDAS
-                  const CabeceraMenu(
+                  SeccionMenu(
                     color: AppColors.almacenColor,
                     titulo: 'Operaciones de Almacén',
                     icono: Icons.inventory_2_outlined,
-                  ),
-                  const SizedBox(height: 12),
 
-                  CuadriculaPanel(
                     children: [
-                      BotonModulo(
-                        nombre: 'Registrar medicamento',
-                        icono: Icons.medication_outlined,
-                        onTap: _abrirRegistroMedicamento,
-                      ),
-                      BotonModulo(
-                        nombre: 'Escanear medicamento',
-                        icono: Icons.qr_code_scanner_rounded,
-                        onTap: _abrirEscanerCamara,
-                      ),
-                      BotonModulo(
-                        nombre: 'Ingresar lote',
-                        icono: Icons.playlist_add_rounded,
-                        onTap: state is AlmacenLoaded
-                            ? () => _abrirIngresoLote(state)
-                            : null,
-                      ),
-                      BotonModulo(
-                        nombre: 'Atender solicitudes de Farmacia',
-                        icono: Icons.inventory_2_outlined,
-                        onTap: _abrirSolicitudesAbastecimiento,
-                      ),
-                      BotonModulo(
-                        nombre: 'Enviar a Farmacia',
-                        icono: Icons.local_shipping_outlined,
-                        onTap: _abrirEnvioFarmacia,
-                      ),
-                      BotonModulo(
-                        nombre: 'Consultar existencias',
-                        icono: Icons.warehouse_outlined,
-                        onTap: _abrirStockUbicaciones,
-                      ),
-                      BotonModulo(
-                        nombre: 'Ingresos y correcciones',
-                        icono: Icons.receipt_long_outlined,
-                        onTap: () async {
-                          final vm = context.read<AlmacenViewModel>();
-                          await Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const IngresosCorreccionesView(),
-                            ),
-                          );
-                          if (mounted) await vm.cargarInventario();
-                        },
-                      ),
-                      BotonModulo(
-                        nombre: 'Resolver diferencias',
-                        icono: Icons.fact_check_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const DiferenciasAbastecimientoView(),
+                      CuadriculaPanel(
+                        children: [
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Registrar medicamento',
+                            icono: Icons.medication_outlined,
+                            onTap: _abrirRegistroMedicamento,
                           ),
-                        ),
-                      ),
-                      BotonModulo(
-                        nombre: 'Gestionar inventario',
-                        icono: Icons.inventory_outlined,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                const GestionInventarioAlmacenView(),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Escanear medicamento',
+                            icono: Icons.qr_code_scanner_rounded,
+                            onTap: _abrirEscanerCamara,
                           ),
-                        ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Ingresar lote',
+                            icono: Icons.playlist_add_rounded,
+                            onTap: state is AlmacenLoaded
+                                ? () => _abrirIngresoLote(state)
+                                : null,
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Abastecimiento de Farmacia',
+                            icono: Icons.inventory_2_outlined,
+                            onTap: _abrirSolicitudesAbastecimiento,
+                          ),
+
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Kardex',
+                            icono: Icons.menu_book_outlined,
+                            onTap: () => _abrirInventario(),
+                          ),
+                          BotonModulo(
+                            color: AppColors.almacenColor,
+                            nombre: 'Gestionar laboratorios',
+                            icono: Icons.science_outlined,
+                            onTap: _abrirLaboratorios,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -351,59 +376,85 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
     required String value,
     required String subtitle,
     required IconData icon,
-    required Color color,
+    required VoidCallback onTap,
+    Color? acento,
+    Color? fondo,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    final color = acento ?? AppColors.almacenColor;
+    return Material(
+      color: fondo ?? color.withValues(alpha: .06),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: color.withValues(alpha: .20)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 158),
+          child: Stack(
+            children: [
+              Positioned(
+                top: 16,
+                right: -12,
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: Icon(
+                      icon,
+                      size: 106,
+                      color: color.withValues(alpha: .09),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, color: color, size: 24),
+                        const Spacer(),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: color,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

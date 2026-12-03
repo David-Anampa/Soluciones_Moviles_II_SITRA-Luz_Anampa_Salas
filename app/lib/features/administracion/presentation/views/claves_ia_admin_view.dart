@@ -1,3 +1,6 @@
+import '../../../../core/utils/fecha_peru.dart';
+import 'detalle_clave_ia_view.dart';
+import '../../../../core/widgets/accion_gestion.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -43,7 +46,7 @@ ThemeData _temaClaves(BuildContext context) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
+        backgroundColor: CatalogoEstilo.pastel,
         foregroundColor: CatalogoEstilo.rojo,
         minimumSize: const Size(48, 48),
         side: const BorderSide(color: Color(0xFFE9BBBB)),
@@ -60,16 +63,12 @@ ThemeData _temaClaves(BuildContext context) {
   );
 }
 
-Widget _accionIcono(String etiqueta, IconData icono, VoidCallback? onPressed) =>
-    IconButton.filledTonal(
-      tooltip: etiqueta,
-      onPressed: onPressed,
-      icon: Icon(icono),
-      style: IconButton.styleFrom(
-        backgroundColor: CatalogoEstilo.pastel,
-        foregroundColor: CatalogoEstilo.rojo,
-      ),
-    );
+Widget _accionIcono(
+  BuildContext context,
+  String etiqueta,
+  IconData icono,
+  VoidCallback? onPressed,
+) => AccionGestion(ayuda: etiqueta, icono: icono, onPressed: onPressed);
 
 class _ComprobacionClaveDialog extends StatefulWidget {
   const _ComprobacionClaveDialog();
@@ -96,7 +95,7 @@ class _ComprobacionClaveDialogState extends State<_ComprobacionClaveDialog> {
           .descubrirModelosDisponibles();
       exito = modelos.isNotEmpty;
       mensaje = exito
-          ? 'Comprobación exitosa. Tu API key está lista para el reconocimiento.'
+          ? 'Conexión aceptada. La clave permite consultar modelos; el resultado del OCR se verifica al reconocer una foto.'
           : 'La API key respondió, pero no tiene modelos de reconocimiento habilitados.';
     } catch (e) {
       mensaje = e is MedicamentoIaException
@@ -169,6 +168,7 @@ class _ComprobacionClaveDialogState extends State<_ComprobacionClaveDialog> {
           ),
           const SizedBox(height: 16),
           _accionIcono(
+            context,
             'Cerrar',
             Icons.close_rounded,
             () => Navigator.of(context).pop(),
@@ -180,13 +180,14 @@ class _ComprobacionClaveDialogState extends State<_ComprobacionClaveDialog> {
 }
 
 class ClavesIaAdminView extends StatefulWidget {
-  const ClavesIaAdminView({super.key});
+  final ClavesIaRepository? repositorio;
+  const ClavesIaAdminView({super.key, this.repositorio});
   @override
   State<ClavesIaAdminView> createState() => _ClavesIaAdminViewState();
 }
 
 class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
-  final _repo = ClavesIaRepository();
+  late final _repo = widget.repositorio ?? ClavesIaRepository();
   List<ClaveIa> _claves = [];
   bool _cargando = true, _operando = false;
   String? _error;
@@ -234,8 +235,8 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
       context,
       titulo: eliminar ? 'Eliminar clave' : 'Usar esta clave',
       mensaje: eliminar
-          ? '¿Eliminar “${clave.nombre}”?${clave.activa ? ' El reconocimiento por IA quedará sin una clave activa hasta que elijas otra.' : ''} Su registro de auditoría se conserva.'
-          : '“${clave.nombre}” será la clave utilizada en los próximos reconocimientos. Las demás quedarán guardadas sin uso.',
+          ? '¿Eliminar “${clave.nombre}”?${clave.activa ? ' Las otras llaves guardadas seguirán disponibles como alternativas.' : ''} Su registro de auditoría se conserva.'
+          : '“${clave.nombre}” será la llave preferida para los próximos reconocimientos. Si esta falla, se probarán las otras llaves guardadas.',
       accion: eliminar ? 'Eliminar clave' : 'Usar clave',
       destructivo: eliminar,
     );
@@ -298,8 +299,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
     }
   }
 
-  String _fecha(DateTime f) =>
-      '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}/${f.year} · ${f.hour.toString().padLeft(2, '0')}:${f.minute.toString().padLeft(2, '0')}';
+  String _fecha(DateTime f) => FechaPeru.fechaHora(f);
 
   Widget _resumen(String titulo, int cantidad, IconData icono) => Container(
     padding: const EdgeInsets.all(16),
@@ -332,70 +332,8 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
 
   Future<void> _verDetalle(ClaveIa clave) async {
     if (_operando) return;
-    final accion = await showDialog<String>(
-      context: context,
-      builder: (ctx) => Theme(
-        data: _temaClaves(context),
-        child: AlertaAdaptable(
-          title: Text(clave.nombre),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MensajesApp.nota(
-                'La clave está cifrada y no se puede revelar. ${clave.activa ? 'Se utiliza para el reconocimiento.' : 'Está guardada y no se utiliza actualmente.'}',
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Fecha de creación',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(_fecha(clave.creada), style: const TextStyle(fontSize: 13)),
-              const SizedBox(height: 14),
-              const Text(
-                'Última edición',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _fecha(clave.actualizada),
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
-          ),
-          actions: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.end,
-              children: [
-                if (!clave.activa)
-                  _accionIcono(
-                    'Usar clave',
-                    Icons.check_circle_rounded,
-                    () => Navigator.pop(ctx, 'ACTIVAR'),
-                  ),
-                _accionIcono(
-                  'Editar clave',
-                  Icons.edit_rounded,
-                  () => Navigator.pop(ctx, 'EDITAR'),
-                ),
-                _accionIcono(
-                  'Eliminar clave',
-                  Icons.delete_outline_rounded,
-                  () => Navigator.pop(ctx, 'ELIMINAR'),
-                ),
-                _accionIcono(
-                  'Cerrar',
-                  Icons.close_rounded,
-                  () => Navigator.pop(ctx),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+    final accion = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => DetalleClaveIaView(clave: clave)),
     );
     if (!mounted) return;
     if (accion == 'EDITAR') {
@@ -464,7 +402,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    clave.activa ? 'En uso' : 'Guardada',
+                    clave.activa ? 'Preferida' : 'Alternativa',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -569,7 +507,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                               Icons.key_rounded,
                             ),
                             _resumen(
-                              'En uso',
+                              'Preferida',
                               _claves.where((c) => c.activa).length,
                               Icons.verified_user_outlined,
                             ),
@@ -585,8 +523,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                               label: const Text('Añadir clave'),
                             ),
                             OutlinedButton.icon(
-                              onPressed:
-                                  _operando || !_claves.any((c) => c.activa)
+                              onPressed: _operando || _claves.isEmpty
                                   ? null
                                   : _comprobarConexion,
                               icon: const Icon(Icons.verified_user_rounded),
@@ -601,7 +538,7 @@ class _ClavesIaAdminViewState extends State<ClavesIaAdminView> {
                           )
                         else if (!_claves.any((c) => c.activa))
                           MensajesApp.nota(
-                            'No hay una clave en uso. Elige una para activar el reconocimiento.',
+                            'No hay una llave preferida. Se probarán las guardadas en orden de registro.',
                             tipo: TipoMensaje.advertencia,
                           ),
                         if (_claves.isNotEmpty) ...[
@@ -735,7 +672,7 @@ class _FormularioClaveState extends State<_FormularioClave> {
           const SizedBox(height: 12),
           Text(
             widget.clave == null
-                ? 'La primera clave se activa automáticamente. Las siguientes quedan guardadas hasta que elijas usarlas.'
+                ? 'La primera clave se activa automáticamente. Las siguientes se usarán como alternativas si falla la preferida.'
                 : 'Deja vacía la nueva clave para conservar la actual. La clave guardada no se puede revelar.',
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
@@ -751,6 +688,7 @@ class _FormularioClaveState extends State<_FormularioClave> {
           alignment: WrapAlignment.end,
           children: [
             _accionIcono(
+              context,
               'Cancelar',
               Icons.close_rounded,
               _guardando ? null : () => Navigator.pop(context),

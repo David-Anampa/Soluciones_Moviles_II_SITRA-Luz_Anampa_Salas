@@ -10,11 +10,13 @@ import 'kardex_producto_view.dart';
 /// HU-023: cantidades separadas; el tránsito no es disponibilidad en Farmacia.
 class StockUbicacionesView extends StatefulWidget {
   final bool puedeSolicitar, puedeEnviar;
+  final bool mostrarKardex;
   final StockUbicacionesRepository repositorio;
   const StockUbicacionesView({
     super.key,
     this.puedeSolicitar = false,
     this.puedeEnviar = false,
+    this.mostrarKardex = true,
     this.repositorio = const StockUbicacionesRepository(),
   });
   @override
@@ -200,16 +202,24 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
                                     TemaPedidos.rolActual(context),
                                   ),
                                 ),
-                                OutlinedButton.icon(
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          KardexProductoView(producto: p),
+                                if (widget.mostrarKardex &&
+                                    [
+                                      'ALMACEN',
+                                      'JEFATURA_FARMACIA',
+                                      'ADMINISTRADOR',
+                                    ].contains(TemaPedidos.rolActual(context)))
+                                  OutlinedButton.icon(
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            KardexProductoView(producto: p),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.timeline_rounded),
+                                    label: const Text(
+                                      'Ver Kardex y movimientos',
                                     ),
                                   ),
-                                  icon: const Icon(Icons.timeline_rounded),
-                                  label: const Text('Ver Kardex y movimientos'),
-                                ),
                                 if (p.farmacia == 0 && p.almacen > 0)
                                   const Text(
                                     'Disponible en Almacén. Requiere traslado y recepción para utilizarse en Farmacia.',

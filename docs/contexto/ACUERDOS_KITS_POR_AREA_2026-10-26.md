@@ -1,5 +1,15 @@
 # Acuerdos de kits por área — 26/10/2026
 
+**Actualización vinculante del 30/11/2026:** el usuario acordó quitar Guardar
+avance, descontar/separar Farmacia al marcar listo, recibir desde el área sin
+descontar otra vez y permitir cancelación antes del recojo con confirmación física
+y motivo. Observación obligatoria por producto si prepara menos o más que lo
+solicitado, limitada por stock. Avisos de ambos circuitos operativos habilitados.
+Este acuerdo sustituye los apartados históricos de descuento al recibir y push
+desactivado que siguen abajo. Consultar el [plan vigente](PLAN_REVISION_Y_CIERRE_SPRINTS_6_7_8_2026-11-22.md)
+y la [validación del flujo](VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md).
+
+
 ## Temas de área y mensajes — actualización posterior
 
 Administrador elige en Gestión de áreas una paleta persistida en `areas.tema_color`: Rojo, Azul, Celeste, Lavanda, Rosa o Gris azulado. Cada paleta tiene principal y pastel; los encabezados mantienen texto/iconos blancos. La elección se aplica en Kits al seleccionar área y en sus formularios; Administración sin selección conserva rojo.

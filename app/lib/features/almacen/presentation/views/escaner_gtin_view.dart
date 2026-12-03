@@ -7,19 +7,34 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/mensajes_app.dart';
+import '../../../../core/widgets/menu_modulos.dart';
 import '../../data/services/medicamento_ia_service.dart';
 import '../../domain/entities/medicamento_entity.dart';
 import '../../domain/entities/medicamento_extraccion_ia.dart';
 import '../states/almacen_state.dart';
 import '../viewmodels/almacen_viewmodel.dart';
 import 'registro_medicamento_view.dart';
+import '../widgets/opcion_guardado_galeria.dart';
 
 /// Vista de escaneo de código de barras GS1/GTIN y captura multi-ángulo (3 a 4 fotos)
 /// del empaque con guardado en Galería y Validación Cruzada por IA (HU-014 / HU-015 / RNF-011).
 class EscanerGtinView extends StatefulWidget {
-  const EscanerGtinView({super.key});
+  final MedicamentoIaService? iaService;
+  final ImagePicker? imagePicker;
+  final bool guardarEnGaleria;
+  final bool devolverCodigo;
+  final String rolVisual;
+  const EscanerGtinView({
+    super.key,
+    this.iaService,
+    this.imagePicker,
+    this.guardarEnGaleria = false,
+    this.devolverCodigo = false,
+    this.rolVisual = 'ALMACEN',
+  });
 
   @override
   State<EscanerGtinView> createState() => _EscanerGtinViewState();
@@ -32,8 +47,9 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     torchEnabled: false,
   );
 
-  final MedicamentoIaService _iaService = MedicamentoIaService();
-  final ImagePicker _imagePicker = ImagePicker();
+  late final MedicamentoIaService _iaService =
+      widget.iaService ?? MedicamentoIaService();
+  late final ImagePicker _imagePicker = widget.imagePicker ?? ImagePicker();
 
   String? _codigoBrutoEscaneado;
   Gs1ParseResult? _gs1Local;
@@ -53,13 +69,22 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   ];
 
   static const List<String> _subtitulosCaras = [
-    'Marca, concentración (ej. 8M/2ML), presentación y X unidades',
+    'Marca, concentración (ej. 8MG/2ML), presentación y X unidades',
     'Solapa o lateral con Nº de Lote y Fecha de Caducidad',
     'Registro Sanitario (RS DIGEMID), principio activo y fabricante',
     'Opcional: otra cara del empaque o detalle adicional',
   ];
 
   bool _isProcessingIA = false;
+  bool _analizandoFotos = false;
+  bool _capturandoFoto = false;
+  bool _confirmandoProducto = false;
+  bool _pendienteConsultaCatalogo = false;
+  DateTime? _reanudarLecturaDesde;
+  late bool _guardarEnGaleria = widget.guardarEnGaleria;
+  bool? _resultadoGuardadoGaleria;
+  bool get _ocupado =>
+      _isProcessingIA || _capturandoFoto || _confirmandoProducto;
   bool _torchOn = false;
   String? _errorSinRedMensaje;
 
@@ -84,6 +109,10 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
   /// Paso 1 (RNF-011): Cuando el lector detecta un código de barras localmente sin red.
   void _onBarcodeDetected(BarcodeCapture capture) {
+    if (_reanudarLecturaDesde != null &&
+        DateTime.now().isBefore(_reanudarLecturaDesde!)) {
+      return;
+    }
     if (_codigoBrutoEscaneado != null || _isProcessingIA) return;
 
     final barcodes = capture.barcodes;
@@ -95,35 +124,228 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     }
   }
 
-  void _seleccionarCodigoLocal(String rawCode) {
+  Future<void> _seleccionarCodigoLocal(
+    String rawCode, {
+    bool irDirectoAlFormulario = false,
+  }) async {
+    if (_ocupado) return;
     final limpio = rawCode.trim();
     if (limpio.isEmpty) return;
-
     final parsed = Gs1BarcodeParser.parsear(limpio);
     if (parsed.gtin.isEmpty) {
-      if (mounted) {
-        MensajesApp.mostrar(
-          context,
-          'El código ingresado no es válido. Ingresa dígitos numéricos o una cadena GS1.',
-          tipo: TipoMensaje.advertencia,
-        );
-      }
+      MensajesApp.mostrar(
+        context,
+        'Ingresa un código GTIN o GS1 válido.',
+        tipo: TipoMensaje.advertencia,
+      );
       return;
     }
-
-    if (!_esPlataformaEscritorio) {
-      try {
-        _scannerController.stop();
-      } catch (_) {}
+    if (widget.devolverCodigo) {
+      _codigoBrutoEscaneado = limpio;
+      if (!_esPlataformaEscritorio) {
+        try {
+          await _scannerController.stop();
+        } catch (_) {}
+      }
+      if (mounted) Navigator.of(context).pop(parsed.gtin);
+      return;
     }
-
-    if (!mounted) return;
     setState(() {
       _codigoBrutoEscaneado = limpio;
       _gs1Local = parsed;
+      _isProcessingIA = true;
+      _analizandoFotos = false;
+      _pendienteConsultaCatalogo = false;
       _errorSinRedMensaje = null;
     });
+    if (!_esPlataformaEscritorio) {
+      try {
+        await _scannerController.stop();
+      } catch (_) {
+        /* La consulta no depende de la cámara. */
+      }
+    }
+    Map<String, dynamic>? catalogo;
+    try {
+      catalogo = await _iaService
+          .buscarPorGtinEnSupabase(parsed)
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isProcessingIA = false;
+        _pendienteConsultaCatalogo = true;
+        _errorSinRedMensaje =
+            'No se pudo consultar el catálogo. Aún no podemos confirmar si este código está registrado. Reintenta o continúa conservando el código y las fotos.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (catalogo == null) {
+      setState(() => _isProcessingIA = false);
+      if (irDirectoAlFormulario) _continuarConDatosLocales(limpio);
+      return;
+    }
+    final datos =
+        MedicamentoExtraccionIA.fromStructuredJson(
+          const {},
+          gtinEscaneado: parsed.gtin,
+          gs1: parsed,
+          catalogoExistente: catalogo,
+          fotosPaths: _fotosCapturadasValidas,
+        ).copyWith(
+          extraidoPorIaReal: false,
+          confianza: 'CATALOGO',
+          origenDatos: 'Catálogo Maestro Supabase',
+        );
+    setState(() {
+      _isProcessingIA = false;
+      _confirmandoProducto = true;
+    });
+    final continuar = await _confirmarMedicamentoExistente(
+      datos,
+      habilitado: catalogo['activo'] != false,
+    );
+    if (!mounted) return;
+    if (!continuar) {
+      _reanudarLecturaDesde = DateTime.now().add(const Duration(seconds: 2));
+      _reiniciarEscaneo();
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => RegistroMedicamentoView(
+          datosIniciales: datos,
+          iaService: _iaService,
+          guardarEnGaleria: _guardarEnGaleria,
+        ),
+      ),
+    );
   }
+
+  Future<bool> _confirmarMedicamentoExistente(
+    MedicamentoExtraccionIA datos, {
+    required bool habilitado,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Theme(
+          data: TemaPedidos.aplicar(ctx, 'ALMACEN'),
+          child: Dialog(
+            backgroundColor: Colors.white,
+            insetPadding: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 480,
+                maxHeight: MediaQuery.sizeOf(ctx).height * .85,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CabeceraMenu(
+                      titulo: habilitado
+                          ? 'Medicamento ya registrado'
+                          : 'Medicamento deshabilitado',
+                      icono: Icons.medication_outlined,
+                      color: AppColors.almacenColor,
+                    ),
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.almacenColor.withValues(
+                                  alpha: .06,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.almacenColor.withValues(
+                                    alpha: .25,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    datos.nombreComercial,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'GTIN: ${datos.gtin}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Presentación: ${datos.presentacion}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Laboratorio: ${datos.laboratorio ?? 'No especificado'}',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              habilitado
+                                  ? 'Completa el lote, vencimiento, cantidad y datos del ingreso. No se creará otro medicamento.'
+                                  : 'Administración debe habilitar este medicamento antes de registrar otro lote.',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.4,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AccionesAdaptables(
+                      anchoMinimo: 180,
+                      acciones: [
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Cancelar'),
+                        ),
+                        if (habilitado)
+                          FilledButton.icon(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            icon: const Icon(Icons.inventory_2_outlined),
+                            label: const Text(
+                              'Ingresar nuevo lote',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ) ==
+      true;
 
   /// Busca coincidencias del GTIN en la lista ya cargada en memoria por AlmacenViewModel.
   MedicamentoEntity? _buscarEnCatalogoLocalMemoria(Gs1ParseResult gs1) {
@@ -148,8 +370,11 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   }
 
   /// Captura una fotografía para una de las 4 ranuras y, si proviene de cámara,
-  /// la guarda automáticamente en la Galería del celular (`Pictures/SITRA_Luz`).
+  /// copia al álbum público solo si el usuario activó Guardar fotos en galería.
   Future<void> _capturarFotoEnRanura(int index, ImageSource source) async {
+    if (_ocupado) return;
+    setState(() => _capturandoFoto = true);
+    _resultadoGuardadoGaleria = null;
     try {
       final XFile? photo = await _imagePicker.pickImage(
         source: source,
@@ -159,19 +384,13 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
       if (photo == null) return;
 
-      if (source == ImageSource.camera) {
+      if (source == ImageSource.camera && _guardarEnGaleria) {
         final guardada =
             await MedicamentoIaService.guardarFotoEnGaleriaDispositivo(
               photo.path,
               etiqueta: 'CARA_${index + 1}',
             );
-        if (mounted && guardada) {
-          MensajesApp.mostrar(
-            context,
-            'Foto ${index + 1} guardada en la Galería del dispositivo (álbum SITRA_Luz).',
-            tipo: TipoMensaje.exito,
-          );
-        }
+        if (mounted) _resultadoGuardadoGaleria = guardada;
       }
 
       if (!mounted) return;
@@ -186,6 +405,8 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
         'No se pudo capturar la foto ${index + 1}: $e',
         tipo: TipoMensaje.error,
       );
+    } finally {
+      if (mounted) setState(() => _capturandoFoto = false);
     }
   }
 
@@ -198,7 +419,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
   /// Procesa el código escaneado y todas las fotos capturadas (1 a 4) con Gemini Vision IA.
   Future<void> _ejecutarValidacionCruzadaIA() async {
-    if (_codigoBrutoEscaneado == null) return;
+    if (_codigoBrutoEscaneado == null || _ocupado) return;
 
     final fotos = _fotosCapturadasValidas;
     if (fotos.isEmpty) {
@@ -208,6 +429,8 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
     setState(() {
       _isProcessingIA = true;
+      _pendienteConsultaCatalogo = false;
+      _analizandoFotos = true;
       _errorSinRedMensaje = null;
     });
 
@@ -223,6 +446,8 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
         MaterialPageRoute(
           builder: (_) => RegistroMedicamentoView(
             datosIniciales: resultadoIA,
+            iaService: _iaService,
+            guardarEnGaleria: _guardarEnGaleria,
             mostrarAdvertenciaIaInicial: resultadoIA.extraidoPorIaReal,
           ),
         ),
@@ -252,22 +477,22 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   /// consultando el catálogo en memoria y en Supabase sin arrojar error si es un código nuevo.
   Future<void> _continuarSoloConCodigoGtin([String? codigoOpcional]) async {
     final codigo = (codigoOpcional ?? _codigoBrutoEscaneado ?? '').trim();
-    if (codigo.isEmpty) return;
+    if (codigo.isEmpty || _ocupado) return;
 
     final gs1 = Gs1BarcodeParser.parsear(codigo);
     final fotos = _fotosCapturadasValidas;
 
     setState(() {
       _isProcessingIA = true;
+      _analizandoFotos = false;
       _errorSinRedMensaje = null;
     });
 
     try {
       // 1. Intentar consultar Supabase o generar borrador desde el servicio
-      var resultado = await _iaService.procesarEscaneoYFoto(
-        gtinEscaneado: codigo,
-        fotoCajaPath: fotos.isNotEmpty ? fotos.first : null,
-        fotosCajaPaths: fotos,
+      var resultado = await _iaService.prepararLlenadoManual(
+        codigoBruto: codigo,
+        fotosPaths: fotos,
       );
 
       // 2. Si no se encontró en Supabase pero existe en la memoria de AlmacenViewModel, autocompletar
@@ -289,6 +514,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
             precioKairos: localMed.precioKairos,
             numeroLote: gs1.numeroLote ?? '',
             fechaVencimiento: gs1.fechaVencimiento,
+            fechaFabricacion: gs1.fechaFabricacion,
             registroSanitario: localMed.registroSanitario,
             requiereCadenaFrio: localMed.requiereCadenaFrio,
             temperaturaMin: localMed.temperaturaMin,
@@ -307,6 +533,8 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
         MaterialPageRoute(
           builder: (_) => RegistroMedicamentoView(
             datosIniciales: resultado,
+            iaService: _iaService,
+            guardarEnGaleria: _guardarEnGaleria,
             mostrarAdvertenciaIaInicial: false,
           ),
         ),
@@ -332,15 +560,21 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => RegistroMedicamentoView(datosIniciales: borradorLocal),
+        builder: (_) => RegistroMedicamentoView(
+          datosIniciales: borradorLocal,
+          iaService: _iaService,
+          guardarEnGaleria: _guardarEnGaleria,
+        ),
       ),
     );
   }
 
-  void _reiniciarEscaneo() {
+  Future<void> _reiniciarEscaneo() async {
     setState(() {
       _codigoBrutoEscaneado = null;
       _gs1Local = null;
+      _confirmandoProducto = false;
+      _pendienteConsultaCatalogo = false;
       for (var i = 0; i < _fotosCaras.length; i++) {
         _fotosCaras[i] = null;
       }
@@ -349,7 +583,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     });
     if (!_esPlataformaEscritorio) {
       try {
-        _scannerController.start();
+        await _scannerController.start();
       } catch (_) {}
     }
   }
@@ -358,20 +592,20 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   Future<void> _mostrarDialogoIngresoManualGtin() async {
     final resultado = await showDialog<_ResultadoDialogoGtinManual>(
       context: context,
-      builder: (ctx) => const _DialogoIngresoManualGtin(),
+      builder: (ctx) => Theme(
+        data: TemaPedidos.aplicar(ctx, 'ALMACEN'),
+        child: const _DialogoIngresoManualGtin(),
+      ),
     );
 
     if (!mounted || resultado == null || resultado.codigo.trim().isEmpty) {
       return;
     }
 
-    final codigoLimpio = resultado.codigo.trim();
-    if (resultado.irDirectoAlFormulario) {
-      _seleccionarCodigoLocal(codigoLimpio);
-      await _continuarSoloConCodigoGtin(codigoLimpio);
-    } else {
-      _seleccionarCodigoLocal(codigoLimpio);
-    }
+    await _seleccionarCodigoLocal(
+      resultado.codigo.trim(),
+      irDirectoAlFormulario: resultado.irDirectoAlFormulario,
+    );
   }
 
   /// Muestra un selector conectado en vivo a `public.medicamentos` en Supabase.
@@ -536,16 +770,22 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: TemaPedidos.aplicar(context, widget.rolVisual),
+    child: _buildContenido(context),
+  );
+
+  Widget _buildContenido(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        backgroundColor: Colors.black87,
+        backgroundColor: TemaPedidos.colorRol(widget.rolVisual),
+        surfaceTintColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: Text(
           _codigoBrutoEscaneado == null
-              ? '1. Escanear Código GS1 / GTIN'
-              : '2. Captura de 3 a 4 Fotos + IA',
+              ? 'Escanear código de barras'
+              : 'Captura y reconocimiento con IA',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -563,7 +803,18 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
             ),
         ],
       ),
-      body: _codigoBrutoEscaneado == null
+      body: _confirmandoProducto
+          ? const ColoredBox(
+              color: Colors.white,
+              child: Center(
+                child: Icon(
+                  Icons.inventory_2_outlined,
+                  size: 64,
+                  color: AppColors.almacenColor,
+                ),
+              ),
+            )
+          : _codigoBrutoEscaneado == null
           ? _buildVistaEscanerCamara()
           : _buildVistaCapturaFotosMultiplesIA(),
     );
@@ -665,18 +916,19 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.amberAccent,
-                        side: const BorderSide(color: Colors.amberAccent),
+                    if (!widget.devolverCodigo)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.amberAccent,
+                          side: const BorderSide(color: Colors.amberAccent),
+                        ),
+                        onPressed: _mostrarSelectorCatalogoRealSupabase,
+                        icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                        label: const Text(
+                          'Catálogo Supabase',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
-                      onPressed: _mostrarSelectorCatalogoRealSupabase,
-                      icon: const Icon(Icons.inventory_2_outlined, size: 16),
-                      label: const Text(
-                        'Catálogo Supabase',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -687,7 +939,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
     );
   }
 
-  /// Paso 2: Captura de 3 a 4 fotografías de la caja (con guardado automático en Galería) y análisis IA.
+  /// Captura del empaque y análisis IA, con copia opcional a Galería.
   Widget _buildVistaCapturaFotosMultiplesIA() {
     final gs1 = _gs1Local;
     final fotosValidas = _fotosCapturadasValidas;
@@ -749,7 +1001,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: _isProcessingIA ? null : _reiniciarEscaneo,
+                          onPressed: _ocupado ? null : _reiniciarEscaneo,
                           icon: const Icon(Icons.refresh_rounded, size: 18),
                           label: const Text('Cambiar'),
                         ),
@@ -830,14 +1082,18 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                         runSpacing: 8,
                         children: [
                           FilledButton.tonalIcon(
-                            onPressed: _isProcessingIA
+                            onPressed: _ocupado
                                 ? null
+                                : _pendienteConsultaCatalogo
+                                ? () => _seleccionarCodigoLocal(
+                                    _codigoBrutoEscaneado!,
+                                  )
                                 : _ejecutarValidacionCruzadaIA,
                             icon: const Icon(Icons.refresh_rounded, size: 16),
                             label: const Text('Reintentar conexión'),
                           ),
                           OutlinedButton.icon(
-                            onPressed: _isProcessingIA
+                            onPressed: _ocupado
                                 ? null
                                 : _continuarConDatosLocales,
                             icon: const Icon(Icons.edit_note_rounded, size: 16),
@@ -888,7 +1144,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text(
-                                      'Captura las Caras de la Caja (3 + 1 Opcional)',
+                                      'Fotografías del empaque',
                                       style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.bold,
@@ -896,7 +1152,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                                       ),
                                     ),
                                     Text(
-                                      'Cada foto tomada con cámara se guarda en tu Galería (álbum SITRA_Luz) • Capturadas: $cantidadFotos / 4',
+                                      'Mínimo 1 foto; recomendamos 3 caras de la misma caja. $cantidadFotos de 4 fotos añadidas.',
                                       style: const TextStyle(
                                         fontSize: 11.5,
                                         color: AppColors.textSecondary,
@@ -920,57 +1176,84 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
               const SizedBox(height: 16),
 
-              if (!_isProcessingIA) ...[
-                if (cantidadFotos < 4)
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.almacenColor,
-                      side: const BorderSide(color: AppColors.almacenColor),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+              if (!_isProcessingIA)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.surfaceVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OpcionGuardadoGaleria(
+                        guardar: _guardarEnGaleria,
+                        resultadoGuardado: _resultadoGuardadoGaleria,
+                        onChanged: _ocupado
+                            ? null
+                            : (v) => setState(() {
+                                _guardarEnGaleria = v;
+                                _resultadoGuardadoGaleria = null;
+                              }),
                       ),
-                    ),
-                    onPressed: _tomarSiguienteFotoPendiente,
-                    icon: const Icon(Icons.add_a_photo_rounded),
-                    label: Text(
-                      'Tomar Foto ${(_fotosCaras.indexWhere((f) => f == null) + 1).clamp(1, 4)} con Cámara (Guarda en Galería)',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.almacenColor,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: cantidadFotos > 0
-                      ? _ejecutarValidacionCruzadaIA
-                      : null,
-                  icon: const Icon(Icons.auto_awesome_rounded),
-                  label: Text(
-                    cantidadFotos == 0
-                        ? 'CAPTURA AL MENOS 1 FOTO (RECOMENDADO 3) PARA IA'
-                        : 'ANALIZAR $cantidadFotos FOTO(S) CON IA Y RELLENAR DATOS',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                      const SizedBox(height: 16),
+                      if (cantidadFotos < 4) ...[
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.almacenColor.withValues(
+                              alpha: 0.12,
+                            ),
+                            foregroundColor: AppColors.almacenColor,
+                          ),
+                          onPressed: _ocupado
+                              ? null
+                              : _tomarSiguienteFotoPendiente,
+                          icon: const Icon(Icons.add_a_photo_rounded),
+                          label: Text(
+                            _capturandoFoto
+                                ? 'Abriendo cámara o galería…'
+                                : 'Tomar foto ${(_fotosCaras.indexWhere((f) => f == null) + 1).clamp(1, 4)}',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      FilledButton.icon(
+                        onPressed: !_ocupado && cantidadFotos > 0
+                            ? _ejecutarValidacionCruzadaIA
+                            : null,
+                        icon: const Icon(Icons.document_scanner_rounded),
+                        label: Text(
+                          cantidadFotos == 0
+                              ? 'Analizar fotos'
+                              : 'Analizar $cantidadFotos ${cantidadFotos == 1 ? 'foto' : 'fotos'}',
+                        ),
+                      ),
+                      if (cantidadFotos == 0) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Añade al menos una foto para habilitar el análisis.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => _continuarSoloConCodigoGtin(),
+                        icon: const Icon(Icons.edit_note_rounded),
+                        label: const Text(
+                          'Continuar con llenado manual',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: () => _continuarSoloConCodigoGtin(),
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                  label: const Text(
-                    'Continuar solo con código GTIN / llenado manual',
-                    style: TextStyle(
-                      color: AppColors.almacenColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -980,7 +1263,7 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
 
   /// Interfaz de carga compacta y moderna mientras Gemini Vision IA o el catálogo procesan la captura.
   Widget _buildEstadoCargaIA(int cantidadFotos, List<String> fotosValidas) {
-    final analizandoFotos = cantidadFotos > 0;
+    final analizandoFotos = _analizandoFotos;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
       child: Column(
@@ -1059,25 +1342,26 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
             ),
           ],
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: const [
-              _PildoraPasoIA(
-                icono: Icons.medication_outlined,
-                texto: 'Nombre y Conc.',
-              ),
-              _PildoraPasoIA(
-                icono: Icons.event_available_outlined,
-                texto: 'Lote y Venc.',
-              ),
-              _PildoraPasoIA(
-                icono: Icons.verified_outlined,
-                texto: 'R.S. y Lab.',
-              ),
-            ],
-          ),
+          if (analizandoFotos)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: const [
+                _PildoraPasoIA(
+                  icono: Icons.medication_outlined,
+                  texto: 'Nombre y Conc.',
+                ),
+                _PildoraPasoIA(
+                  icono: Icons.event_available_outlined,
+                  texto: 'Lote y Venc.',
+                ),
+                _PildoraPasoIA(
+                  icono: Icons.verified_outlined,
+                  texto: 'R.S. y Lab.',
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -1242,8 +1526,9 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: () =>
-                      _capturarFotoEnRanura(index, ImageSource.camera),
+                  onPressed: _ocupado
+                      ? null
+                      : () => _capturarFotoEnRanura(index, ImageSource.camera),
                   icon: const Icon(Icons.camera_alt_rounded, size: 16),
                   label: Text(
                     tieneFoto ? 'Repetir' : 'Cámara',
@@ -1258,8 +1543,13 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    side: BorderSide(color: Colors.grey.shade300),
+                    foregroundColor: AppColors.almacenColor,
+                    backgroundColor: AppColors.almacenColor.withValues(
+                      alpha: 0.07,
+                    ),
+                    side: BorderSide(
+                      color: AppColors.almacenColor.withValues(alpha: 0.2),
+                    ),
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -1269,8 +1559,9 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: () =>
-                      _capturarFotoEnRanura(index, ImageSource.gallery),
+                  onPressed: _ocupado
+                      ? null
+                      : () => _capturarFotoEnRanura(index, ImageSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined, size: 16),
                   label: const Text(
                     'Galería',
@@ -1290,7 +1581,9 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: () => setState(() => _fotosCaras[index] = null),
+                  onPressed: _ocupado
+                      ? null
+                      : () => setState(() => _fotosCaras[index] = null),
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 ),
               ],
@@ -1354,19 +1647,22 @@ class _EscanerGtinViewState extends State<EscanerGtinView> {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.almacenColor,
-                  side: const BorderSide(color: AppColors.almacenColor),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+            if (!widget.devolverCodigo)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.almacenColor,
+                    side: const BorderSide(color: AppColors.almacenColor),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: _mostrarSelectorCatalogoRealSupabase,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text(
+                    'SELECCIONAR DEL CATÁLOGO REAL EN SUPABASE',
+                  ),
                 ),
-                onPressed: _mostrarSelectorCatalogoRealSupabase,
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: const Text('SELECCIONAR DEL CATÁLOGO REAL EN SUPABASE'),
               ),
-            ),
           ],
         ),
       ),

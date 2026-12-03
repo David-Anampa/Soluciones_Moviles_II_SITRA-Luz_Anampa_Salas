@@ -5,6 +5,8 @@ class PedidoAbastecimientoItemEntity {
   final String medicamentoId;
   final String nombreMedicamento;
   final String? formaFarmaceutica;
+  final String laboratorio;
+  final String categoriaItem;
   final int cantidadSolicitada;
   final int cantidadDespachada;
   final String? loteId;
@@ -19,6 +21,8 @@ class PedidoAbastecimientoItemEntity {
     required this.medicamentoId,
     required this.nombreMedicamento,
     this.formaFarmaceutica = '',
+    this.laboratorio = '',
+    this.categoriaItem = 'MEDICAMENTO',
     required this.cantidadSolicitada,
     this.cantidadDespachada = 0,
     this.loteId,
@@ -37,7 +41,9 @@ class PedidoAbastecimientoEntity {
   final bool despachoEnTransito;
 
   final String? responsableAlmacenId;
+  final String? responsableAlmacenNombre;
   final String? responsableFarmaciaId;
+  final String? responsableFarmaciaNombre;
 
   final String areaOrigen;
   final String areaDestino;
@@ -80,7 +86,9 @@ class PedidoAbastecimientoEntity {
     this.iniciativa = 'SOLICITUD_FARMACIA',
     this.despachoEnTransito = false,
     this.responsableAlmacenId,
+    this.responsableAlmacenNombre,
     this.responsableFarmaciaId,
+    this.responsableFarmaciaNombre,
     this.areaOrigen = 'FARMACIA',
     this.areaDestino = 'ALMACEN',
     this.estado = 'PENDIENTE',
@@ -114,6 +122,8 @@ class PedidoAbastecimientoEntity {
   bool get esCompletado => estado == 'COMPLETADO';
   bool get esCancelado => estado == 'CANCELADO';
   bool get esRechazado => estado == 'RECHAZADO';
+  bool get esEnCurso =>
+      esPendiente || esEnPreparacion || (esListo && !confirmadoFarmacia);
 
   /// Total de unidades solicitadas en la orden
   int get totalUnidadesSolicitadas =>

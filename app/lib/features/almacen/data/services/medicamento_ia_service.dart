@@ -1,3 +1,4 @@
+import '../repositories/laboratorios_repository.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -94,8 +95,17 @@ class MedicamentoIaService {
         jsonEncode(cuerpo['respuesta']),
         (cuerpo['estado'] as num).toInt(),
       );
+    } on TimeoutException {
+      throw const MedicamentoIaException(
+        'Se agotó el tiempo de espera del reconocimiento. Conserva tus fotografías y vuelve a intentar.',
+      );
     } on FunctionException catch (e) {
       final detalle = e.details;
+      if (detalle is TimeoutException) {
+        throw const MedicamentoIaException(
+          'Se agotó el tiempo de espera del reconocimiento. Conserva tus fotografías y vuelve a intentar.',
+        );
+      }
       throw MedicamentoIaException(
         detalle is Map && detalle['error'] is String
             ? detalle['error'] as String
@@ -116,7 +126,7 @@ class MedicamentoIaService {
         final bodyMap = jsonDecode(response.body);
         detalle = bodyMap['error']?['message']?.toString() ?? detalle;
       } catch (_) {}
-      throw MedicamentoIaException('Clave API rechazada por Google: $detalle');
+      throw MedicamentoIaException(detalle);
     }
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
@@ -139,7 +149,7 @@ class MedicamentoIaService {
       final lower = shortName.toLowerCase();
 
       // Filtrar solo modelos Gemini multimodales de texto/visión (excluir TTS, generación de imagen/video/audio, embeddings o gemma)
-      if (!lower.startsWith('gemini-')) continue;
+      if (!lower.startsWith('gemini-') || !lower.contains('flash')) continue;
       if (lower.contains('tts') ||
           lower.contains('image') ||
           lower.contains('imagen') ||
@@ -165,8 +175,6 @@ class MedicamentoIaService {
       'gemini-3-flash-preview',
       'gemini-2.0-flash',
       'gemini-2.0-flash-lite',
-      'gemini-2.5-pro',
-      'gemini-pro-latest',
     ];
 
     final ordenados = <String>[];
@@ -247,8 +255,8 @@ class MedicamentoIaService {
       principioActivo: '',
       presentacion: '',
       categoria: 'MEDICAMENTO',
-      unidadPresentacion: 'tableta',
-      cantidadPorPresentacion: 1,
+      unidadPresentacion: 'unidad',
+      cantidadPorPresentacion: 0,
       numeroLote: gs1.numeroLote ?? '',
       fechaVencimiento: gs1.fechaVencimiento,
       fechaFabricacion: gs1.fechaFabricacion,
@@ -262,36 +270,41 @@ class MedicamentoIaService {
     );
   }
 
-  /// Consulta la lista de laboratorios ya registrados en `public.medicamentos` y `public.lotes`
+  /// Prepara revisión manual sin llamar a Gemini, aunque haya fotografías.
+  Future<MedicamentoExtraccionIA> prepararLlenadoManual({
+    required String codigoBruto,
+    List<String> fotosPaths = const [],
+  }) async {
+    final local = construirBorradorLocal(
+      codigoBruto: codigoBruto,
+      fotosCajaPaths: fotosPaths,
+    );
+    try {
+      if (!await verificarConectividadActiva()) return local;
+      final gs1 = Gs1BarcodeParser.parsear(codigoBruto);
+      final catalogo = await buscarPorGtinEnSupabase(gs1);
+      if (catalogo == null) return local;
+      return MedicamentoExtraccionIA.fromStructuredJson(
+        const {},
+        gtinEscaneado: gs1.gtin,
+        gs1: gs1,
+        fotosPaths: fotosPaths,
+        catalogoExistente: catalogo,
+      ).copyWith(
+        extraidoPorIaReal: false,
+        confianza: 'CATALOGO',
+        origenDatos: 'Catálogo Maestro Supabase',
+      );
+    } catch (_) {
+      return local;
+    }
+  }
+
+  /// Consulta el catálogo compartido, incluidos laboratorios aún sin medicamentos.
   /// para que la IA y el homologador seleccionen el mismo laboratorio si ya existe uno parecido.
   Future<List<String>> listarLaboratoriosRegistradosEnBd() async {
-    final labs = <String>{};
-    try {
-      final rowsMed = await _supabase
-          .from('medicamentos')
-          .select('laboratorio')
-          .not('laboratorio', 'is', null)
-          .limit(300);
-      for (final r in (rowsMed as List)) {
-        final l = (r as Map)['laboratorio']?.toString().trim() ?? '';
-        if (l.isNotEmpty) labs.add(l);
-      }
-    } catch (_) {}
-
-    try {
-      final rowsLotes = await _supabase
-          .from('lotes')
-          .select('laboratorio')
-          .not('laboratorio', 'is', null)
-          .limit(300);
-      for (final r in (rowsLotes as List)) {
-        final l = (r as Map)['laboratorio']?.toString().trim() ?? '';
-        if (l.isNotEmpty) labs.add(l);
-      }
-    } catch (_) {}
-
-    final sorted = labs.toList()..sort();
-    return sorted;
+    final laboratorios = await LaboratoriosRepository().listar();
+    return laboratorios.map((l) => l.nombre).toList();
   }
 
   /// Consulta el catálogo maestro real en Supabase (`public.medicamentos`).
@@ -384,7 +397,7 @@ class MedicamentoIaService {
       // permitimos avanzar al formulario directamente sin bloquearlo con error.
       if (fotosValidas.isEmpty) {
         return construirBorradorLocal(
-          codigoBruto: codigoEfectivo,
+          codigoBruto: limpioInput,
           avisoAdicional:
               'Modo sin conexión (RNF-011): código GS1/GTIN procesado localmente. Complete los datos del medicamento en el formulario.',
         );
@@ -590,7 +603,7 @@ Usa estrictamente estas abreviaturas oficiales para la presentación:
 - INHALADOR = INH
 - UNIDAD / DISPOSITIVO = UND
 - SOBRES = SOB
-Ejemplo exacto: si es Dexafar de 8mg/2ml Inyectable caja por 1 unidad -> "DEXAFAR 8M/2ML INY X 1" (o "DEXAFAR 8MG/2ML INY X 1").
+Ejemplo exacto: si es Dexafar de 8mg/2ml Inyectable caja por 1 unidad -> "DEXAFAR 8MG/2ML INY X 1".
 Si es Paracetamol 500mg Tabletas caja por 100 -> "PARACETAMOL 500MG TAB X 100".
 
 REGLA OBLIGATORIA 2 — LABORATORIO EN SIGLAS Y HOMOLOGADO CON BD:
@@ -607,8 +620,8 @@ Busca con máxima atención en todas las fotos:
 Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta (usa "" o null solo si el dato no aparece en ninguna de las fotos):
 {
   "nombre_base": "Marca o nombre principal sin presentación (ej. DEXAFAR)",
-  "concentracion": "Concentración o fuerza (ej. 8M/2ML, 500MG, 1G/100ML)",
-  "nombre_comercial": "Nombre estandarizado completo (ej. DEXAFAR 8M/2ML INY X 1)",
+  "concentracion": "Concentración o fuerza (ej. 8MG/2ML, 500MG, 1G/100ML)",
+  "nombre_comercial": "Nombre estandarizado completo (ej. DEXAFAR 8MG/2ML INY X 1)",
   "principio_activo": "Denominación Común Internacional / principio activo (ej. Dexametasona Fosfato, Amoxicilina)",
   "presentacion": "Una de: Solución Inyectable, Ampolla, Jarabe, Ungüento, Tableta, Tableta Recubierta, Cápsula, Inhalador, Sobre, Dispositivo Médico / Insumo",
   "categoria": "MEDICAMENTO o DISPOSITIVO_MEDICO",

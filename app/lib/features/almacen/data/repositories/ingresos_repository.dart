@@ -40,6 +40,10 @@ class IngresosRepository {
         .toList();
   }
 
+  Future<void> editarLote(Map<String, dynamic> datos) async {
+    await _db.rpc('editar_lote_kardex', params: datos);
+  }
+
   Future<void> corregir({
     required String loteId,
     required int total,

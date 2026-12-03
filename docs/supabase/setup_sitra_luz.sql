@@ -6832,3 +6832,4148 @@ $patch_entrega$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
+
+
+-- PROFESIONALES_ADMIN_2026_11_27
+-- Catálogo administrativo. Conserva IDs y fichas históricas; no crea usuarios.
+begin;
+alter table public.colegios_profesionales add column if not exists sigla text;
+update public.colegios_profesionales set sigla=codigo where sigla is null;
+insert into public.colegios_profesionales(codigo,nombre,fuente_url,sigla) values
+ ('COP_ODONTO','Colegio Odontológico del Perú','https://www.cop.org.pe/','COP'),
+ ('COP_OBST','Colegio de Obstetras del Perú','https://colegiodeobstetras.pe/','COP')
+on conflict(codigo) do nothing;
+
+create or replace function public.normalizar_colegiatura(p_numero text)
+returns text language sql immutable strict set search_path='' as $$
+ select case when n ~ '^[0-9]+$' then coalesce(nullif(ltrim(n,'0'),''),'0') else n end
+ from (select upper(regexp_replace(regexp_replace(btrim(p_numero),'^(CMP|CTMP|COP|CEP|CQFP)[[:space:]./-]*([0-9 ./-]+)$','\2','i'),'[^A-Za-z0-9]','','g')) n) x;
+$$;
+alter table public.doctores add column if not exists colegio_codigo text references public.colegios_profesionales(codigo);
+alter table public.doctores add column if not exists numero_colegiatura text;
+alter table public.doctores add column if not exists numero_normalizado text
+ generated always as (public.normalizar_colegiatura(numero_colegiatura)) stored;
+alter table public.doctores add column if not exists updated_at timestamptz not null default now();
+create unique index if not exists profesionales_identidad_unica on public.doctores(colegio_codigo,numero_normalizado)
+ where colegio_codigo is not null and numero_normalizado is not null;
+create table if not exists public.doctor_areas (
+ doctor_id uuid references public.doctores(id) on delete restrict,
+ area_codigo text references public.areas(codigo) on delete restrict,
+ primary key(doctor_id,area_codigo)
+);
+alter table public.doctor_areas enable row level security;
+drop policy if exists doctor_areas_lectura on public.doctor_areas;
+create policy doctor_areas_lectura on public.doctor_areas for select to authenticated
+ using(public.sitra_rol_actual() is not null);
+grant select on public.doctor_areas to authenticated;
+revoke insert,update,delete on public.doctores,public.doctor_areas,public.colegios_profesionales from authenticated,anon;
+
+create or replace function public.listar_profesionales_admin()
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then
+  raise exception 'Solo Administración puede gestionar profesionales' using errcode='42501';
+ end if;
+ return jsonb_build_object(
+  'profesionales',coalesce((select jsonb_agg(to_jsonb(d)||jsonb_build_object('areas',
+    coalesce((select jsonb_agg(area_codigo order by area_codigo) from public.doctor_areas where doctor_id=d.id),'[]'::jsonb)) order by lower(d.nombre),d.id)
+    from public.doctores d),'[]'::jsonb),
+  'colegios',coalesce((select jsonb_agg(to_jsonb(c) order by c.nombre) from public.colegios_profesionales c where c.activo),'[]'::jsonb),
+  'areas',coalesce((select jsonb_agg(jsonb_build_object('codigo',a.codigo,'nombre',a.nombre,'activo',a.activo) order by a.nombre)
+     from public.areas a),'[]'::jsonb));
+end; $$;
+
+create or replace function public.guardar_profesional_admin(p_id uuid,p_nombre text,p_colegio text,p_numero text,p_areas text[],p_version timestamptz default null)
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
+declare anterior jsonb; nuevo jsonb; d public.doctores; ids text[];
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then
+  raise exception 'Solo Administración puede gestionar profesionales' using errcode='42501'; end if;
+ if p_id is null or length(btrim(coalesce(p_nombre,''))) not between 3 and 160 then raise exception 'Ingresa el nombre completo (3 a 160 caracteres)'; end if;
+ if not exists(select 1 from public.colegios_profesionales where codigo=p_colegio and activo) then raise exception 'Selecciona un colegio activo'; end if;
+ if coalesce(p_numero,'') !~ '^[A-Za-z0-9 ./-]{1,40}$' or length(public.normalizar_colegiatura(p_numero)) not between 1 and 30 then raise exception 'Ingresa un número de colegiatura válido'; end if;
+ select array_agg(distinct x) into ids from unnest(p_areas) x;
+ if coalesce(cardinality(ids),0)=0 or exists(select 1 from unnest(ids) x where x is null or not exists(select 1 from public.areas a where a.codigo=x and a.activo)) then raise exception 'Selecciona una o varias áreas activas'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_id::text,0));
+ select * into d from public.doctores where id=p_id for update;
+ if found then
+  -- Reintento idéntico de una creación cuya respuesta se perdió.
+  if p_version is null and d.nombre=btrim(p_nombre) and d.colegio_codigo=p_colegio and d.numero_colegiatura=btrim(p_numero)
+    and not exists((select unnest(ids) except select area_codigo from public.doctor_areas where doctor_id=p_id)
+      union all (select area_codigo from public.doctor_areas where doctor_id=p_id except select unnest(ids))) then return p_id; end if;
+  if p_version is null or d.updated_at<>p_version then raise exception 'El registro cambió. Actualiza la lista antes de editar'; end if;
+  anterior:=to_jsonb(d)||jsonb_build_object('areas',(select jsonb_agg(area_codigo) from public.doctor_areas where doctor_id=p_id));
+  update public.doctores set nombre=btrim(p_nombre),colegio_codigo=p_colegio,numero_colegiatura=btrim(p_numero),
+   colegiatura=btrim(p_numero),updated_at=clock_timestamp() where id=p_id;
+ else
+  if p_version is not null then raise exception 'El profesional no existe'; end if;
+  insert into public.doctores(id,nombre,colegio_codigo,numero_colegiatura,colegiatura)
+   values(p_id,btrim(p_nombre),p_colegio,btrim(p_numero),btrim(p_numero));
+ end if;
+ delete from public.doctor_areas where doctor_id=p_id;
+ insert into public.doctor_areas select p_id,unnest(ids);
+ select to_jsonb(t)||jsonb_build_object('areas',to_jsonb(ids)) into nuevo from public.doctores t where id=p_id;
+ insert into public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_anterior,estado_nuevo,descripcion)
+ values(case when anterior is null then 'PROFESIONAL_CREAR' else 'PROFESIONAL_EDITAR' end,p_id,'doctores',auth.uid(),anterior,nuevo,'Catálogo administrativo de profesionales');
+ return p_id;
+exception when unique_violation then raise exception 'Ya existe un profesional con ese colegio y número de colegiatura' using errcode='23505';
+end; $$;
+
+create or replace function public.estado_profesional_admin(p_id uuid,p_activo boolean,p_version timestamptz)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare d public.doctores;
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then raise exception 'Solo Administración puede gestionar profesionales' using errcode='42501'; end if;
+ select * into d from public.doctores where id=p_id for update;
+ if not found or p_version is null or d.updated_at<>p_version then raise exception 'Actualiza la lista antes de cambiar el estado'; end if;
+ if p_activo is null then raise exception 'Estado no válido'; end if;
+ if p_activo and (d.colegio_codigo is null or d.numero_normalizado is null or not exists(select 1 from public.doctor_areas da join public.areas a on a.codigo=da.area_codigo where da.doctor_id=p_id and a.activo)) then raise exception 'Completa colegiatura y áreas antes de activar'; end if;
+ if d.activo=p_activo then return; end if;
+ update public.doctores set activo=p_activo,updated_at=clock_timestamp() where id=p_id;
+ insert into public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_anterior,estado_nuevo,descripcion)
+ values('PROFESIONAL_ESTADO',p_id,'doctores',auth.uid(),to_jsonb(d),jsonb_build_object('activo',p_activo),'Cambio de disponibilidad del profesional; historial conservado');
+end; $$;
+
+create or replace function public.agregar_colegio_admin(p_nombre text,p_sigla text)
+returns text language plpgsql security definer set search_path=public,pg_temp as $$
+declare clave text; nombre_limpio text:=regexp_replace(btrim(coalesce(p_nombre,'')),'\s+',' ','g');
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then raise exception 'Solo Administración puede gestionar colegios' using errcode='42501'; end if;
+ if length(nombre_limpio) not between 5 and 160 or coalesce(p_sigla,'') !~ '^[A-Za-z0-9]{2,12}$' then raise exception 'Completa nombre oficial y sigla del colegio'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(lower(regexp_replace(translate(nombre_limpio,'ÁÉÍÓÚÜÑáéíóúüñ','AEIOUUNaeiouun'),'[^A-Za-z0-9]','','g')),0));
+ select codigo into clave from public.colegios_profesionales where lower(regexp_replace(translate(nombre,'ÁÉÍÓÚÜÑáéíóúüñ','AEIOUUNaeiouun'),'[^A-Za-z0-9]','','g'))=lower(regexp_replace(translate(nombre_limpio,'ÁÉÍÓÚÜÑáéíóúüñ','AEIOUUNaeiouun'),'[^A-Za-z0-9]','','g'));
+ if clave is not null and not exists(select 1 from public.colegios_profesionales where codigo=clave and activo) then raise exception 'Ese colegio ya existe y está inactivo'; end if;
+ if clave is not null then return clave; end if;
+ clave:='CP_'||gen_random_uuid()::text;
+ insert into public.colegios_profesionales(codigo,nombre,sigla,fuente_url) values(clave,nombre_limpio,upper(p_sigla),'');
+ insert into public.auditoria_trazabilidad(tipo_evento,tabla_referencia,usuario_id,estado_nuevo,descripcion)
+ values('COLEGIO_CREAR','colegios_profesionales',auth.uid(),jsonb_build_object('codigo',clave,'nombre',nombre_limpio,'sigla',upper(p_sigla)),'Colegio registrado por Administración');
+ return clave;
+end; $$;
+
+-- La restricción de área se aplica al guardar, aunque se altere el cliente.
+create or replace function public.validar_profesional_area_ficha()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if new.doctor_id is null or not exists(select 1 from public.doctores d join public.doctor_areas da on da.doctor_id=d.id
+    join public.areas a on a.codigo=da.area_codigo join public.colegios_profesionales c on c.codigo=d.colegio_codigo and c.activo where d.id=new.doctor_id and d.activo
+    and d.colegio_codigo is not null and d.numero_normalizado is not null and a.activo and da.area_codigo=new.area_origen) then
+  raise exception 'Selecciona un profesional activo registrado para el área solicitante'; end if;
+ return new;
+end; $$;
+drop trigger if exists validar_profesional_area on public.dispensaciones;
+create trigger validar_profesional_area before insert or update of doctor_id,area_origen on public.dispensaciones
+ for each row execute function public.validar_profesional_area_ficha();
+
+-- Extender contexto vigente sin reemplazar correcciones previas de receptor/stock.
+do $patch$
+declare def text; nuevo text;
+begin
+ def:=pg_get_functiondef('public.contexto_registro_ficha_hu003(text)'::regprocedure);
+ if position('colegio_sigla' in def)>0 then return; end if;
+ nuevo:=replace(def,'''especialidad'', d.especialidad',
+   '''especialidad'', d.especialidad, ''colegio_codigo'', d.colegio_codigo, ''colegio_sigla'', (select c.sigla from public.colegios_profesionales c where c.codigo=d.colegio_codigo), ''areas'', coalesce((select jsonb_agg(da.area_codigo) from public.doctor_areas da where da.doctor_id=d.id),''[]''::jsonb)');
+ if nuevo=def and position('colegio_sigla' in def)=0 then raise exception 'Versión de contexto no reconocida; revisar migración'; end if;
+ execute nuevo;
+end; $patch$;
+revoke all on function public.listar_profesionales_admin(),public.guardar_profesional_admin(uuid,text,text,text,text[],timestamptz),public.estado_profesional_admin(uuid,boolean,timestamptz),public.agregar_colegio_admin(text,text) from public,anon;
+grant execute on function public.listar_profesionales_admin(),public.guardar_profesional_admin(uuid,text,text,text,text[],timestamptz),public.estado_profesional_admin(uuid,boolean,timestamptz),public.agregar_colegio_admin(text,text) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+
+-- Procedencias compartidas HU-003, 27/11/2026
+begin;
+create or replace function public.normalizar_procedencia(p_nombre text)
+returns text language sql immutable strict set search_path='' as $$
+ select lower(regexp_replace(translate(p_nombre,'ÁÉÍÓÚÜÑáéíóúüñ','AEIOUUNaeiouun'),'[^A-Za-z0-9]','','g'));
+$$;
+create table if not exists public.procedencias_paciente (
+ codigo text primary key default ('PROC_'||gen_random_uuid()::text),
+ nombre text not null check(length(nombre) between 2 and 120),
+ normalizado text generated always as (public.normalizar_procedencia(nombre)) stored unique,
+ activo boolean not null default true,
+ creado_por uuid references public.profiles(id),
+ creado_en timestamptz not null default now()
+);
+insert into public.procedencias_paciente(codigo,nombre) values
+ ('EMERGENCIA','Emergencia'),('HOSPITALIZACION','Hospitalización') on conflict do nothing;
+alter table public.procedencias_paciente enable row level security;
+revoke all on public.procedencias_paciente from public,anon,authenticated;
+
+create or replace function public.registrar_procedencia_ficha(p_nombre text)
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare limpio text:=regexp_replace(btrim(coalesce(p_nombre,'')),'\s+',' ','g'); r public.procedencias_paciente;
+begin
+ if coalesce(public.sitra_rol_actual(),'') not in ('ADMINISTRADOR','FARMACIA','ENFERMERIA') then
+  raise exception 'No tienes permiso para registrar procedencias' using errcode='42501'; end if;
+ if length(limpio) not between 2 and 120 or length(public.normalizar_procedencia(limpio))<2
+   or public.normalizar_procedencia(limpio) in ('otro','otros') then raise exception 'Especifica el nombre de la procedencia (2 a 120 caracteres)'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(public.normalizar_procedencia(limpio),0));
+ select * into r from public.procedencias_paciente where normalizado=public.normalizar_procedencia(limpio);
+ if found then
+  if not r.activo then raise exception 'Esa procedencia está desactivada. Consulta a Administración'; end if;
+  return jsonb_build_object('codigo',r.codigo,'nombre',r.nombre);
+ end if;
+ insert into public.procedencias_paciente(nombre,creado_por) values(limpio,auth.uid()) returning * into r;
+ insert into public.auditoria_trazabilidad(tipo_evento,tabla_referencia,usuario_id,estado_nuevo,descripcion)
+ values('PROCEDENCIA_CREAR','procedencias_paciente',auth.uid(),jsonb_build_object('codigo',r.codigo,'nombre',r.nombre),'Procedencia compartida registrada');
+ return jsonb_build_object('codigo',r.codigo,'nombre',r.nombre);
+end; $$;
+revoke all on function public.registrar_procedencia_ficha(text) from public,anon;
+grant execute on function public.registrar_procedencia_ficha(text) to authenticated;
+
+-- Conservar el contrato histórico EMERGENCIA/HOSPITALIZACION/OTRO + detalle.
+-- Alta/reutilización y ficha quedan atómicas si se guarda directamente Otro.
+create or replace function public.catalogar_procedencia_ficha()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare dato jsonb;
+begin
+ if new.tipo_ficha='GENERAL' and new.procedencia='OTRO' then
+  dato:=public.registrar_procedencia_ficha(new.procedencia_detalle);
+  if dato->>'codigo' in ('EMERGENCIA','HOSPITALIZACION') then
+   new.procedencia:=dato->>'codigo'; new.procedencia_detalle:=null;
+  else new.procedencia_detalle:=dato->>'nombre'; end if;
+ end if;
+ return new;
+end; $$;
+drop trigger if exists catalogar_procedencia on public.dispensaciones;
+create trigger catalogar_procedencia before insert or update of procedencia,procedencia_detalle,tipo_ficha
+ on public.dispensaciones for each row execute function public.catalogar_procedencia_ficha();
+
+do $patch$
+declare def text; nuevo text;
+begin
+ def:=pg_get_functiondef('public.contexto_registro_ficha_hu003(text)'::regprocedure);
+ if position('procedencias_paciente' in def)>0 then return; end if;
+ nuevo:=replace(def,'''doctores'', v_doctores,',
+  '''doctores'', v_doctores, ''procedencias'', coalesce((select jsonb_agg(jsonb_build_object(''codigo'',p.codigo,''nombre'',p.nombre) order by p.nombre) from public.procedencias_paciente p where p.activo),''[]''::jsonb),');
+ if nuevo=def then raise exception 'Versión de contexto no reconocida; revisar migración'; end if;
+ execute nuevo;
+end; $patch$;
+notify pgrst,'reload schema';
+commit;
+
+
+-- Acciones de gestión y eliminación protegida, 27/11/2026
+begin;
+-- Conteo de uso real. Asignaciones de configuración y auditoría administrativa
+-- se conservan como instantáneas; no constituyen uso clínico por sí solas.
+create or replace function public.referencias_gestion_admin(p_entidad text,p_id uuid)
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare tabla text; fila jsonb; fk record; valor text; n bigint; refs jsonb:='[]'; motivo text; audits bigint; desglose jsonb;
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then raise exception 'Solo Administración puede consultar relaciones' using errcode='42501'; end if;
+ tabla:=case p_entidad when 'AREA' then 'areas' when 'FINANCIAMIENTO' then 'financiamientos' when 'PROFESIONAL' then 'doctores' when 'USUARIO' then 'profiles' end;
+ if tabla is null then raise exception 'Tipo de registro inválido'; end if;
+ execute format('select to_jsonb(t) from public.%I t where id=$1',tabla) into fila using p_id;
+ if fila is null then raise exception 'El registro ya no existe'; end if;
+ -- Una misma fila cuenta una sola vez aunque vincule varios roles (solicitante/receptor…).
+ for fk in
+  select c.conrelid::regclass as origen, string_agg(format('t.%I = %L::%s',a.attname,fila->>b.attname,format_type(a.atttypid,null)),' OR ') as condicion
+  from pg_constraint c join pg_attribute a on a.attrelid=c.conrelid and a.attnum=c.conkey[1]
+  join pg_attribute b on b.attrelid=c.confrelid and b.attnum=c.confkey[1]
+  join pg_class t on t.oid=c.conrelid join pg_namespace ns on ns.oid=t.relnamespace
+  where c.contype='f' and c.confrelid=('public.'||tabla)::regclass and ns.nspname='public'
+   and array_length(c.conkey,1)=1
+   and not (tabla='doctores' and c.conrelid='public.doctor_areas'::regclass)
+   and not (tabla='financiamientos' and c.conrelid='public.financiamiento_medicamentos'::regclass)
+   and not (tabla='profiles' and c.conrelid='public.profile_areas'::regclass)
+  group by c.conrelid
+ loop
+  execute format('select count(*) from %s t where %s',fk.origen,fk.condicion) into n;
+  if n>0 then
+   execute format('select coalesce(jsonb_agg(to_jsonb(g)),''[]''::jsonb) from (
+     select a.nombre as area,count(distinct t.ctid) as cantidad from %s t
+     cross join lateral (select distinct x.valor from (values
+       (to_jsonb(t)->>''area_origen''),(to_jsonb(t)->>''area_destino''),
+       (to_jsonb(t)->>''area_codigo''),(to_jsonb(t)->>''area_id'')) x(valor) where x.valor is not null) x
+     join public.areas a on a.codigo=x.valor or a.id::text=x.valor
+     where %s group by a.id,a.nombre order by a.nombre) g',fk.origen,fk.condicion) into desglose;
+   refs:=refs||jsonb_build_array(jsonb_build_object('tabla',fk.origen::text,'cantidad',n,'areas',desglose));
+  end if;
+ end loop;
+ if p_entidad='AREA' then
+  if fila->>'codigo' in ('FARMACIA','ALMACEN') then motivo:='Área esencial para el abastecimiento'; end if;
+  select count(*) into n from public.dispensaciones where area_origen=fila->>'codigo';
+  if n>0 then refs:=refs||jsonb_build_array(jsonb_build_object('tabla','fichas del área','cantidad',n)); end if;
+  select count(*) into n from public.kits where area_destino=fila->>'codigo';
+  if n>0 then refs:=refs||jsonb_build_array(jsonb_build_object('tabla','kits del área','cantidad',n)); end if;
+  select count(*) into n from public.profiles p where exists(select 1 from unnest(p.areas_asignadas) x where lower(btrim(x)) in(lower(fila->>'codigo'),lower(fila->>'codigo_interno'),lower(fila->>'nombre')));
+  -- profile_areas ya está contado; este agregado refleja asignaciones históricas sin fila puente.
+  if n>0 and not exists(select 1 from jsonb_array_elements(refs) x where x->>'tabla'='profile_areas') then refs:=refs||jsonb_build_array(jsonb_build_object('tabla','usuarios asignados','cantidad',n)); end if;
+ end if;
+ if p_entidad='AREA' then
+  select coalesce(jsonb_agg(case when x ? 'areas' then x else x||jsonb_build_object('areas',jsonb_build_array(jsonb_build_object('area',fila->>'nombre','cantidad',x->'cantidad'))) end),'[]'::jsonb) into refs from jsonb_array_elements(refs) x;
+ end if;
+ select count(*) into audits from public.auditoria_trazabilidad where entidad_referencia_id=p_id and tabla_referencia=tabla and (tipo_evento like 'CATALOGO_%' or tipo_evento like 'PROFESIONAL_%' or tipo_evento like 'USUARIO_%' or tipo_evento like 'GESTION_%');
+ select count(*) into n from public.auditoria_trazabilidad where entidad_referencia_id=p_id and tabla_referencia=tabla
+  and tipo_evento not like 'CATALOGO_%' and tipo_evento not like 'PROFESIONAL_%' and tipo_evento not like 'USUARIO_%' and tipo_evento not like 'GESTION_%';
+ if n>0 then refs:=refs||jsonb_build_array(jsonb_build_object('tabla','auditoría operativa','cantidad',n)); end if;
+ if p_entidad='USUARIO' then
+  if p_id=auth.uid() then motivo:='No puedes eliminar tu propia cuenta'; end if;
+  if exists(select 1 from auth.users where id=p_id and last_sign_in_at is not null) then motivo:='La cuenta ya inició sesión; corresponde deshabilitarla'; end if;
+  if fila->>'rol'='ADMINISTRADOR' and (fila->>'activo')::boolean and (select count(*) from public.profiles where rol='ADMINISTRADOR' and activo)<2 then motivo:='Debe conservarse al menos un administrador activo'; end if;
+  select count(*) into n from storage.objects where owner_id=p_id::text;
+  if n>0 then refs:=refs||jsonb_build_array(jsonb_build_object('tabla','archivos del usuario','cantidad',n)); end if;
+ end if;
+ if jsonb_array_length(refs)>0 and motivo is null then motivo:='Tiene registros relacionados. Desactívalo para conservar el historial'; end if;
+ return jsonb_build_object('puede_eliminar',motivo is null,'motivo',motivo,'relaciones',refs,'auditoria_conservada',coalesce(audits,0),'version',fila->>'updated_at');
+end; $$;
+
+create or replace function public.relaciones_gestion_admin()
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare r record; resultado jsonb:='{}';
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then raise exception 'Solo Administración puede consultar relaciones' using errcode='42501'; end if;
+ for r in select 'AREA' entidad,id from public.areas union all select 'FINANCIAMIENTO',id from public.financiamientos union all select 'PROFESIONAL',id from public.doctores union all select 'USUARIO',id from public.profiles
+ loop resultado:=resultado||jsonb_build_object(r.entidad||':'||r.id,public.referencias_gestion_admin(r.entidad,r.id)); end loop;
+ return resultado;
+end; $$;
+
+create or replace function public.eliminar_registro_gestion_admin(p_entidad text,p_id uuid,p_version text)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare tabla text; antes jsonb; estado jsonb; actor jsonb; nombre_actor text;
+ nombre_registro text; tipo text; areas jsonb:='[]'; configuracion jsonb:='[]';
+ resumen text; detalle jsonb; total_operativo bigint;
+begin
+ if public.sitra_rol_actual() is distinct from 'ADMINISTRADOR' then raise exception 'Solo Administración puede eliminar registros' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(12012,1);
+ tabla:=case p_entidad when 'AREA' then 'areas' when 'FINANCIAMIENTO' then 'financiamientos' when 'PROFESIONAL' then 'doctores' when 'USUARIO' then 'profiles' end;
+ if tabla is null then raise exception 'Tipo de registro inválido'; end if;
+ if p_entidad='AREA' then lock table public.kits,public.dispensaciones in share mode; end if;
+ if p_entidad='USUARIO' then perform 1 from auth.users where id=p_id for update; end if;
+ execute format('select to_jsonb(t) from public.%I t where id=$1 for update',tabla) into antes using p_id;
+ if antes is null then raise exception 'El registro ya no existe. Actualiza la lista'; end if;
+ if (antes->>'updated_at')::timestamptz is distinct from p_version::timestamptz then raise exception 'El registro cambió. Actualiza y revisa los datos antes de eliminar'; end if;
+ estado:=public.referencias_gestion_admin(p_entidad,p_id);
+ if not (estado->>'puede_eliminar')::boolean then raise exception '%',estado->>'motivo'; end if;
+ -- Auditar antes de borrar: se conserva identidad, instantánea y actor.
+ select to_jsonb(p) into actor from public.profiles p where id=auth.uid();
+ nombre_actor:=coalesce(nullif(btrim(actor->>'nombre'),''),nullif(btrim(concat_ws(' ',actor->>'nombres',actor->>'apellidos')),''),actor->>'email','Administrador');
+ nombre_registro:=coalesce(nullif(btrim(antes->>'nombre'),''),nullif(btrim(concat_ws(' ',antes->>'nombres',antes->>'apellidos')),''),antes->>'email',p_id::text);
+ tipo:=case p_entidad when 'USUARIO' then 'al usuario' when 'PROFESIONAL' then 'al profesional' when 'AREA' then 'el área' else case when antes->>'tipo'='SEGURO' then 'el seguro' else 'el convenio' end end;
+ if p_entidad='PROFESIONAL' then
+  select coalesce(jsonb_agg(jsonb_build_object('codigo',a.codigo,'nombre',a.nombre,'cantidad',1) order by a.nombre),'[]'::jsonb) into areas from public.doctor_areas da join public.areas a on a.codigo=da.area_codigo where da.doctor_id=p_id;
+ elsif p_entidad='USUARIO' then
+  select coalesce(jsonb_agg(jsonb_build_object('codigo',a.codigo,'nombre',a.nombre,'cantidad',1) order by a.nombre),'[]'::jsonb) into areas from public.areas a where exists(select 1 from public.profile_areas pa where pa.area_id=a.id and pa.profile_id=p_id)
+   or exists(select 1 from jsonb_array_elements_text(case when jsonb_typeof(antes->'areas_asignadas')='array' then antes->'areas_asignadas' else '[]'::jsonb end) x where lower(btrim(x)) in(lower(a.codigo),lower(a.codigo_interno),lower(a.nombre)));
+ elsif p_entidad='AREA' then
+  areas:=jsonb_build_array(jsonb_build_object('codigo',antes->>'codigo','nombre',nombre_registro,'cantidad',0));
+ elsif p_entidad='FINANCIAMIENTO' then
+  configuracion:=jsonb_build_array(jsonb_build_object('tipo','Medicamentos de cobertura','cantidad',(select count(*) from public.financiamiento_medicamentos where financiamiento_id=p_id)));
+ end if;
+ if p_entidad in ('PROFESIONAL','USUARIO') then configuracion:=configuracion||jsonb_build_array(jsonb_build_object('tipo','Asignaciones de áreas','cantidad',jsonb_array_length(areas))); end if;
+ select coalesce(sum((r->>'cantidad')::bigint),0) into total_operativo from jsonb_array_elements(estado->'relaciones') r;
+ detalle:=jsonb_build_object(
+  'accion','ELIMINAR','entidad',p_entidad,
+  'administrador',jsonb_build_object('id',auth.uid(),'nombre',nombre_actor,'usuario',actor->>'usuario','correo',actor->>'email'),
+  'registro',jsonb_build_object('id',p_id,'nombre',nombre_registro,'codigo',coalesce(antes->>'codigo_interno',antes->>'codigo'),'colegiatura',antes->>'numero_colegiatura'),
+  'total_registros_operativos',total_operativo,'registros_por_tipo_y_area',estado->'relaciones',
+  'areas_asignadas',areas,'configuracion_relacionada',configuracion,
+  'auditoria_previa_conservada',estado->'auditoria_conservada');
+ resumen:=format('%s eliminó %s «%s» (ID: %s). Registros operativos relacionados: %s. Áreas: %s. Configuración: %s. Auditoría previa conservada: %s registros.',
+  nombre_actor,tipo,nombre_registro,p_id,total_operativo,
+  coalesce((select string_agg(a->>'nombre',', ' order by a->>'nombre') from jsonb_array_elements(areas) a),'sin áreas asignadas'),
+  coalesce((select string_agg((c->>'tipo')||': '||(c->>'cantidad'),'; ') from jsonb_array_elements(configuracion) c),'0 registros de configuración'),estado->>'auditoria_conservada');
+ insert into public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_anterior,estado_nuevo,descripcion,detalles_extra)
+ values('GESTION_ELIMINAR',p_id,tabla,auth.uid(),antes,estado,resumen,detalle);
+ if p_entidad='USUARIO' then
+  delete from auth.users where id=p_id;
+  if exists(select 1 from public.profiles where id=p_id) then raise exception 'No se confirmó la eliminación de la cuenta y su perfil'; end if;
+ elsif p_entidad='PROFESIONAL' then
+  delete from public.doctor_areas where doctor_id=p_id;
+  delete from public.doctores where id=p_id;
+ elsif p_entidad='AREA' or p_entidad='FINANCIAMIENTO' then
+  perform public.administrar_catalogo_hu012(p_entidad,'ELIMINAR',p_id);
+ end if;
+end; $$;
+-- La vía previa de catálogo también debe respetar el mismo bloqueo de historial.
+create or replace function public.proteger_borrado_gestion()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare e text; estado jsonb;
+begin
+ e:=case tg_table_name when 'areas' then 'AREA' when 'financiamientos' then 'FINANCIAMIENTO' when 'doctores' then 'PROFESIONAL' end;
+ estado:=public.referencias_gestion_admin(e,old.id);
+ if not (estado->>'puede_eliminar')::boolean then raise exception '%',estado->>'motivo'; end if;
+ return old;
+end; $$;
+drop trigger if exists proteger_borrado_gestion on public.areas;
+create trigger proteger_borrado_gestion before delete on public.areas for each row execute function public.proteger_borrado_gestion();
+drop trigger if exists proteger_borrado_gestion on public.financiamientos;
+create trigger proteger_borrado_gestion before delete on public.financiamientos for each row execute function public.proteger_borrado_gestion();
+drop trigger if exists proteger_borrado_gestion on public.doctores;
+create trigger proteger_borrado_gestion before delete on public.doctores for each row execute function public.proteger_borrado_gestion();
+revoke all on function public.referencias_gestion_admin(text,uuid),public.relaciones_gestion_admin(),public.eliminar_registro_gestion_admin(text,uuid,text),public.proteger_borrado_gestion() from public,anon;
+revoke all on function public.proteger_borrado_gestion() from authenticated;
+grant execute on function public.referencias_gestion_admin(text,uuid),public.relaciones_gestion_admin(),public.eliminar_registro_gestion_admin(text,uuid,text) to authenticated;
+notify pgrst,'reload schema';
+commit;
+
+
+-- Secciones manuales de componentes de kits, 29/11/2026.
+-- Sección manual de cada componente; no reclasifica productos del catálogo.
+-- Los componentes históricos empiezan en Medicamentos por acuerdo del usuario.
+BEGIN;
+ALTER TABLE public.kit_items
+  ADD COLUMN IF NOT EXISTS seccion text NOT NULL DEFAULT 'MEDICAMENTO';
+ALTER TABLE public.kit_items DROP CONSTRAINT IF EXISTS kit_items_seccion_check;
+ALTER TABLE public.kit_items ADD CONSTRAINT kit_items_seccion_check
+  CHECK (seccion IN ('MEDICAMENTO','DISPOSITIVO_MEDICO'));
+COMMENT ON COLUMN public.kit_items.seccion IS
+  'Sección elegida en este kit; independiente del tipo del catálogo maestro.';
+
+CREATE OR REPLACE FUNCTION public.administrar_kit_hu018(p_accion text, p_id uuid DEFAULT NULL::uuid, p_datos jsonb DEFAULT '{}'::jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE v_uid UUID:=auth.uid(); v_kit public.kits%ROWTYPE; v_area public.areas%ROWTYPE;
+ v_origen public.kits%ROWTYPE; v_id UUID:=p_id; v_nombre TEXT; v_items JSONB; v_item JSONB;
+ v_med UUID; v_cantidad INTEGER; v_ids UUID[]:='{}'; v_antes JSONB; v_despues JSONB; v_evento TEXT;
+BEGIN
+ -- Bloquea el perfil frente a una revocación concurrente y rechaza explícitamente NULL/inactivos.
+ PERFORM 1 FROM public.profiles WHERE id=v_uid AND activo FOR SHARE;
+ IF NOT FOUND OR public.sitra_rol_actual() IS NULL THEN
+   RAISE EXCEPTION 'Inicia sesión con un perfil activo.' USING ERRCODE='42501'; END IF;
+ IF p_accion IS NULL OR p_accion NOT IN ('GUARDAR','ESTADO','ELIMINAR') OR p_datos IS NULL
+ OR jsonb_typeof(p_datos)<>'object' THEN RAISE EXCEPTION 'Operación de kit inválida.'; END IF;
+ IF p_id IS NOT NULL THEN
+   SELECT * INTO v_kit FROM public.kits WHERE id=p_id FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'El kit ya no existe.'; END IF;
+   IF NOT public.puede_gestionar_area_kits(v_kit.area_destino) THEN
+     RAISE EXCEPTION 'No tienes permisos para gestionar kits de esta área.' USING ERRCODE='42501'; END IF;
+   SELECT to_jsonb(v_kit)||jsonb_build_object('items',COALESCE(jsonb_agg(to_jsonb(ki)),'[]'))
+   INTO v_antes FROM public.kit_items ki WHERE ki.kit_id=p_id;
+ ELSIF p_accion<>'GUARDAR' THEN RAISE EXCEPTION 'Indica el kit.';
+ END IF;
+ IF p_accion='ELIMINAR' THEN
+   IF EXISTS(SELECT 1 FROM public.dispensaciones WHERE kit_id=p_id) THEN
+     RAISE EXCEPTION 'El kit tiene fichas y dispensaciones históricas asociadas. Inhabilítalo para conservarlo.'; END IF;
+   DELETE FROM public.kit_items WHERE kit_id=p_id;
+   DELETE FROM public.kits WHERE kits.id=p_id;
+   v_evento:='KIT_ELIMINADO';
+ ELSIF p_accion='ESTADO' THEN
+   IF jsonb_typeof(p_datos->'activo') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'Estado inválido.'; END IF;
+   SELECT * INTO STRICT v_area FROM public.areas WHERE codigo=v_kit.area_destino FOR SHARE;
+   IF (p_datos->>'activo')::BOOLEAN AND NOT v_area.activo THEN RAISE EXCEPTION 'Habilita primero el área del kit.'; END IF;
+   UPDATE public.kits SET activo=(p_datos->>'activo')::BOOLEAN,updated_at=now() WHERE kits.id=p_id;
+   v_evento:='KIT_ESTADO';
+ ELSE
+   v_nombre:=regexp_replace(btrim(COALESCE(p_datos->>'nombre','')),'\s+',' ','g');
+   IF length(v_nombre) NOT BETWEEN 3 AND 120 THEN RAISE EXCEPTION 'El nombre debe tener de 3 a 120 caracteres.'; END IF;
+   IF length(COALESCE(p_datos->>'descripcion',''))>300 THEN RAISE EXCEPTION 'La descripción admite hasta 300 caracteres.'; END IF;
+   -- Coincidencia exacta: nunca convertir UUID/alias operativos a mayúsculas.
+   SELECT * INTO v_area FROM public.areas WHERE codigo=p_datos->>'area_destino' FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'El área indicada no existe.'; END IF;
+   IF NOT public.puede_gestionar_area_kits(v_area.codigo) THEN
+     RAISE EXCEPTION 'No tienes permisos para gestionar kits de esta área.' USING ERRCODE='42501'; END IF;
+   IF NOT v_area.activo AND (p_id IS NULL OR v_kit.area_destino IS DISTINCT FROM v_area.codigo) THEN
+     RAISE EXCEPTION 'No se pueden asignar nuevos kits a un área deshabilitada.'; END IF;
+   -- Serializa la comprobación de nombre por área sin imponer cambios a datos históricos.
+   PERFORM pg_advisory_xact_lock(hashtextextended(v_area.id::TEXT,171819));
+   IF EXISTS(SELECT 1 FROM public.kits k WHERE k.area_destino=v_area.codigo
+     AND lower(btrim(k.nombre))=lower(v_nombre) AND k.id IS DISTINCT FROM p_id) THEN
+     RAISE EXCEPTION 'Ya existe un kit con el nombre indicado en esta área.'; END IF;
+   IF p_datos->>'kit_origen_id' IS NOT NULL THEN
+     IF p_id IS NOT NULL THEN RAISE EXCEPTION 'Una variante debe crearse como otro kit.'; END IF;
+     SELECT * INTO v_origen FROM public.kits WHERE kits.id=(p_datos->>'kit_origen_id')::UUID FOR SHARE;
+     IF NOT FOUND OR NOT public.puede_gestionar_area_kits(v_origen.area_destino)
+        OR v_origen.area_destino<>v_area.codigo THEN
+       RAISE EXCEPTION 'La variante debe pertenecer al área del kit original.' USING ERRCODE='42501'; END IF;
+   END IF;
+   v_items:=p_datos->'items';
+   IF jsonb_typeof(v_items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Indica la composición del kit.'; END IF;
+   IF jsonb_array_length(v_items) NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Incluye entre 1 y 500 medicamentos.'; END IF;
+   FOR v_item IN SELECT * FROM jsonb_array_elements(v_items) LOOP
+     v_med:=(v_item->>'medicamento_id')::UUID;
+     IF COALESCE(v_item->>'seccion','MEDICAMENTO') NOT IN ('MEDICAMENTO','DISPOSITIVO_MEDICO') THEN
+       RAISE EXCEPTION 'Sección del producto inválida.'; END IF;
+     IF jsonb_typeof(v_item->'cantidad') IS DISTINCT FROM 'number' OR COALESCE(v_item->>'cantidad','') !~ '^[0-9]+$' THEN
+       RAISE EXCEPTION 'La cantidad debe ser un entero positivo.'; END IF;
+     v_cantidad:=(v_item->>'cantidad')::INTEGER;
+     IF v_cantidad<=0 OR v_med IS NULL OR v_med=ANY(v_ids) THEN RAISE EXCEPTION 'Cantidad inválida o medicamento repetido.'; END IF;
+     -- Permite conservar un componente histórico inactivo; no incorporarlo a un kit nuevo.
+     IF NOT EXISTS(SELECT 1 FROM public.medicamentos m WHERE m.id=v_med AND (m.activo OR
+       EXISTS(SELECT 1 FROM public.kit_items ki WHERE ki.kit_id=p_id AND ki.medicamento_id=v_med AND ki.cantidad=v_cantidad))) THEN
+       RAISE EXCEPTION 'Un medicamento está inactivo o ya no existe. Retíralo o conserva su cantidad histórica.'; END IF;
+     v_ids:=array_append(v_ids,v_med);
+   END LOOP;
+   IF p_id IS NULL THEN
+     INSERT INTO public.kits(nombre,descripcion,area_destino,activo)
+     VALUES(v_nombre,NULLIF(btrim(p_datos->>'descripcion'),''),v_area.codigo,true) RETURNING kits.id INTO v_id;
+     v_evento:=CASE WHEN v_origen.id IS NULL THEN 'KIT_CREADO' ELSE 'KIT_DUPLICADO' END;
+   ELSE
+     UPDATE public.kits SET nombre=v_nombre,descripcion=NULLIF(btrim(p_datos->>'descripcion'),''),
+       area_destino=v_area.codigo,updated_at=now() WHERE kits.id=p_id;
+     DELETE FROM public.kit_items WHERE kit_id=p_id;
+     v_evento:='KIT_ACTUALIZADO';
+   END IF;
+   INSERT INTO public.kit_items(kit_id,medicamento_id,cantidad,seccion)
+     SELECT v_id,(x->>'medicamento_id')::UUID,(x->>'cantidad')::INTEGER,COALESCE(x->>'seccion','MEDICAMENTO') FROM jsonb_array_elements(v_items) x;
+ END IF;
+ IF p_accion<>'ELIMINAR' THEN
+   SELECT to_jsonb(k)||jsonb_build_object('items',(SELECT COALESCE(jsonb_agg(to_jsonb(ki)),'[]')
+     FROM public.kit_items ki WHERE ki.kit_id=v_id)) INTO v_despues FROM public.kits k WHERE k.id=v_id;
+ END IF;
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,
+   estado_anterior,estado_nuevo,descripcion)
+ VALUES(v_evento,v_id,'kits',v_uid,v_antes,v_despues||jsonb_build_object('kit_origen_id',v_origen.id),
+   'Gestión de plantilla por área; no mueve stock ni modifica fichas anteriores.');
+ RETURN v_id;
+END; $function$
+;
+CREATE OR REPLACE FUNCTION public.listar_kits_hu017(p_area text DEFAULT NULL::text, p_solo_activos boolean DEFAULT NULL::boolean)
+ RETURNS TABLE(id uuid, nombre text, descripcion text, area_destino text, area_nombre text, area_codigo_interno text, activo boolean, created_at timestamp with time zone, updated_at timestamp with time zone, total_items bigint, items jsonb)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+ PERFORM public.contexto_kits_por_area();
+ RETURN QUERY SELECT k.id,k.nombre,k.descripcion,k.area_destino,COALESCE(a.nombre,k.area_destino),
+ COALESCE(a.codigo_interno,k.area_destino),k.activo,k.created_at,k.updated_at,count(ki.id),
+ COALESCE(jsonb_agg(jsonb_build_object('id',ki.id,'medicamento_id',ki.medicamento_id,
+ 'nombre_comercial',m.nombre_comercial,'presentacion',m.presentacion,'laboratorio',m.laboratorio,
+ 'seccion',ki.seccion,'cantidad',ki.cantidad,'activo',m.activo) ORDER BY m.nombre_comercial,ki.id)
+ FILTER(WHERE ki.id IS NOT NULL),'[]')
+ FROM public.kits k LEFT JOIN public.areas a ON a.codigo=k.area_destino
+ LEFT JOIN public.kit_items ki ON ki.kit_id=k.id LEFT JOIN public.medicamentos m ON m.id=ki.medicamento_id
+ WHERE public.puede_consultar_area_kits(k.area_destino)
+ AND (p_area IS NULL OR a.codigo=p_area OR a.id::TEXT=p_area)
+ AND (p_solo_activos IS NULL OR k.activo=p_solo_activos)
+ GROUP BY k.id,a.nombre,a.codigo_interno ORDER BY k.activo DESC,lower(k.nombre),k.id;
+END; $function$
+;
+CREATE OR REPLACE FUNCTION public.contexto_registro_ficha_hu003(p_area text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_perfil public.profiles%ROWTYPE;
+  v_areas JSONB;
+  v_financiamientos JSONB;
+  v_doctores JSONB;
+  v_receptores JSONB;
+  v_kits JSONB;
+BEGIN
+  SELECT * INTO v_perfil FROM public.profiles WHERE id = auth.uid() AND activo;
+  IF NOT FOUND OR v_perfil.rol IS NULL OR v_perfil.rol NOT IN ('ADMINISTRADOR', 'ENFERMERIA', 'FARMACIA', 'JEFATURA_FARMACIA') THEN
+    RAISE EXCEPTION 'No tienes permisos para acceder al registro de fichas.' USING ERRCODE = '42501';
+  END IF;
+
+  -- Áreas clínicas activas autorizadas para el usuario
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', a.id,
+        'codigo', a.codigo,
+        'codigo_interno', a.codigo_interno,
+        'nombre', a.nombre,
+        'tema_color', a.tema_color,
+        'activo', a.activo
+      ) ORDER BY a.nombre
+    ),
+    '[]'::JSONB
+  ) INTO v_areas
+  FROM public.areas a
+  WHERE a.activo
+    AND upper(translate(btrim(a.codigo), 'ÁÉÍÓÚáéíóú', 'AEIOUaeiou')) !~ '^(FARMACIA|ALMACEN|JEFATURA)([ _-]|$)'
+    AND (
+      v_perfil.rol IN ('ADMINISTRADOR', 'FARMACIA', 'JEFATURA_FARMACIA')
+      OR EXISTS (
+        SELECT 1 FROM public.profile_areas pa
+        WHERE pa.profile_id = v_perfil.id AND pa.area_id = a.id
+      )
+    );
+
+  -- Financiamientos activos y su lista de medicamentos cubiertos
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', f.id,
+        'nombre', f.nombre,
+        'tipo', f.tipo,
+        'descripcion', f.descripcion,
+        'porcentaje_descuento', f.porcentaje_descuento,
+        'medicamentos', COALESCE(
+          (
+            SELECT jsonb_agg(fm.medicamento_id)
+            FROM public.financiamiento_medicamentos fm
+            WHERE fm.financiamiento_id = f.id
+          ),
+          '[]'::JSONB
+        )
+      ) ORDER BY f.tipo, f.nombre
+    ),
+    '[]'::JSONB
+  ) INTO v_financiamientos
+  FROM public.financiamientos f
+  WHERE f.activo;
+
+  -- Doctores registrados activos en public.doctores
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', d.id,
+        'nombre', d.nombre,
+        'colegiatura', d.colegiatura,
+        'especialidad', d.especialidad, 'colegio_codigo', d.colegio_codigo, 'colegio_sigla', (select c.sigla from public.colegios_profesionales c where c.codigo=d.colegio_codigo), 'areas', coalesce((select jsonb_agg(da.area_codigo) from public.doctor_areas da where da.doctor_id=d.id),'[]'::jsonb)
+      ) ORDER BY lower(d.nombre), d.id
+    ),
+    '[]'::JSONB
+  ) INTO v_doctores
+  FROM public.doctores d
+  WHERE d.activo;
+
+  -- Personal receptor activo de Enfermería/Técnico asignado a las áreas clínicas
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', p.id,
+        'nombre', p.nombre,
+        'cargo', COALESCE(p.cargo, 'Enfermería / Técnico'),
+        'areas', COALESCE(
+          (
+            SELECT jsonb_agg(a.codigo ORDER BY a.codigo)
+            FROM public.profile_areas pa
+            JOIN public.areas a ON a.id = pa.area_id
+            WHERE pa.profile_id = p.id AND a.activo
+          ),
+          '[]'::JSONB
+        )
+      ) ORDER BY lower(p.nombre), p.id
+    ),
+    '[]'::JSONB
+  ) INTO v_receptores
+  FROM public.profiles p
+  WHERE p.activo
+    AND p.rol = 'ENFERMERIA'
+    AND (
+      p_area IS NULL
+      OR EXISTS (
+        SELECT 1 FROM public.profile_areas pa
+        JOIN public.areas a ON a.id = pa.area_id
+        WHERE pa.profile_id = p.id AND a.codigo = p_area
+      )
+    );
+
+  -- Kits activos disponibles para el área con stock disponible actual en Farmacia por cada ítem
+  WITH stock_actual AS (
+    SELECT
+      s.medicamento_id,
+      s.farmacia_disponible,
+      s.almacen_disponible,
+      s.en_transito
+    FROM public.consultar_stock_ubicaciones('', 0, 500) s
+  )
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', k.id,
+        'nombre', k.nombre,
+        'descripcion', k.descripcion,
+        'area_destino', k.area_destino,
+        'area_nombre', COALESCE(a.nombre, k.area_destino),
+        'items', COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'medicamento_id', ki.medicamento_id,
+                'nombre_comercial', m.nombre_comercial,
+                'principio_activo', m.principio_activo,
+                'presentacion', m.presentacion,
+                'laboratorio', m.laboratorio,
+                'unidad', m.unidad_presentacion,
+                'categoria', ki.seccion,
+                'precio_kairos', m.precio_kairos,
+                'cantidad', ki.cantidad,
+                'activo', m.activo,
+                'farmacia_disponible', COALESCE(st.farmacia_disponible, 0),
+                'almacen_disponible', COALESCE(st.almacen_disponible, 0),
+                'en_transito', COALESCE(st.en_transito, 0)
+              ) ORDER BY m.nombre_comercial, ki.id
+            )
+            FROM public.kit_items ki
+            JOIN public.medicamentos m ON m.id = ki.medicamento_id
+            LEFT JOIN stock_actual st ON st.medicamento_id = ki.medicamento_id
+            WHERE ki.kit_id = k.id
+          ),
+          '[]'::JSONB
+        )
+      ) ORDER BY lower(k.nombre), k.id
+    ),
+    '[]'::JSONB
+  ) INTO v_kits
+  FROM public.kits k
+  JOIN public.areas a ON a.codigo = k.area_destino
+  WHERE k.activo
+    AND a.activo
+    AND public.puede_consultar_area_kits(k.area_destino)
+    AND (p_area IS NULL OR k.area_destino = p_area);
+
+  RETURN jsonb_build_object(
+    'rol', v_perfil.rol,
+    'usuario_id', v_perfil.id,
+    'usuario_nombre', v_perfil.nombre,
+    'areas', v_areas,
+    'financiamientos', v_financiamientos,
+    'doctores', v_doctores, 'procedencias', coalesce((select jsonb_agg(jsonb_build_object('codigo',p.codigo,'nombre',p.nombre) order by p.nombre) from public.procedencias_paciente p where p.activo),'[]'::jsonb),
+    'receptores', v_receptores,
+    'kits', v_kits
+  );
+END;
+$function$
+;
+NOTIFY pgrst, 'reload schema';
+COMMIT;
+
+
+-- Detalle y sugerencia de preparación, 29/11/2026.
+-- Proyección visual de Farmacia y consulta separada de Almacén.
+-- Sin columnas nuevas ni movimientos de inventario; preserva permisos e idempotencia.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.obtener_detalle_ficha_hu007(p_ficha_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_ficha RECORD;
+  v_items JSONB;
+  v_historial JSONB;
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL THEN
+    RAISE EXCEPTION 'Debes iniciar sesión para consultar el detalle de la ficha.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_ficha_id IS NULL THEN
+    RAISE EXCEPTION 'Identificador de ficha inválido.';
+  END IF;
+
+  SELECT
+    d.*,
+    COALESCE(a.nombre, d.area_origen) AS area_nombre,
+    COALESCE(a.tema_color, 'AZUL') AS area_tema_color,
+    k.nombre AS kit_nombre,
+    ps.nombre AS solicitado_por_nombre,
+    pp.nombre AS preparado_por_nombre,
+    pe.nombre AS entregado_por_nombre,
+    pa.nombre AS anulado_por_nombre
+  INTO v_ficha
+  FROM public.dispensaciones d
+  LEFT JOIN public.areas a ON a.codigo = d.area_origen
+  LEFT JOIN public.kits k ON k.id = d.kit_id
+  LEFT JOIN public.profiles ps ON ps.id = d.solicitado_por
+  LEFT JOIN public.profiles pp ON pp.id = d.preparado_por
+  LEFT JOIN public.profiles pe ON pe.id = d.entregado_por
+  LEFT JOIN public.profiles pa ON pa.id = d.anulado_por
+  WHERE d.id = p_ficha_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La ficha solicitada no existe.';
+  END IF;
+
+  IF v_rol = 'ENFERMERIA'
+     AND NOT public.sitra_usuario_tiene_area(v_ficha.area_origen)
+     AND v_ficha.solicitado_por IS DISTINCT FROM v_uid THEN
+    RAISE EXCEPTION 'No tienes permiso para ver esta ficha del área %.', v_ficha.area_origen USING ERRCODE = '42501';
+  END IF;
+
+  WITH stock_farmacia AS (
+    SELECT
+      l.medicamento_id,
+      COALESCE(SUM(s.cantidad), 0)::INTEGER AS farmacia_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id = s.lote_id
+    WHERE s.area_codigo = 'FARMACIA'
+      AND s.cantidad > 0
+      AND l.activo = true
+      AND l.fecha_vencimiento >= CURRENT_DATE
+    GROUP BY l.medicamento_id
+  ), stock_almacen AS (
+    SELECT l.medicamento_id, COALESCE(SUM(s.cantidad),0)::integer AS almacen_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id=s.lote_id
+    WHERE s.area_codigo='ALMACEN' AND s.cantidad>0
+      AND l.activo=true AND l.fecha_vencimiento>=CURRENT_DATE
+    GROUP BY l.medicamento_id
+  )
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', di.id,
+        'medicamento_id', di.medicamento_id,
+        'nombre_comercial', m.nombre_comercial,
+        'principio_activo', m.principio_activo,
+        'presentacion', m.presentacion,
+        'laboratorio', m.laboratorio,
+        'unidad', m.unidad_presentacion,
+        'categoria_item', di.categoria_item,
+        'cantidad_solicitada', di.cantidad_solicitada,
+        'cantidad_entregada', di.cantidad_entregada,
+        'observacion_item', di.observacion_item,
+        'origen_kit', di.origen_kit,
+        'precio_kairos_aplicado', di.precio_kairos_aplicado,
+        'porcentaje_descuento_aplicado', di.porcentaje_descuento_aplicado,
+        'precio_unitario_aplicado', di.precio_unitario_aplicado,
+        'costo_unitario_aplicado', di.costo_unitario_aplicado,
+        'farmacia_disponible', COALESCE(sf.farmacia_disponible, 0),
+        'almacen_disponible', COALESCE(sa.almacen_disponible, 0),
+        'lotes_despachados', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', dil.id,
+              'lote_id', dil.lote_id,
+              'numero_lote', l.numero_lote,
+              'fecha_vencimiento', l.fecha_vencimiento,
+              'cantidad', dil.cantidad,
+              'cantidad_reingresada', dil.cantidad_reingresada,
+              'costo_compra_lote', dil.costo_compra_lote,
+              'precio_venta_lote', dil.precio_venta_lote,
+              'created_at', dil.created_at,
+              'reingresado_at', dil.reingresado_at
+            )
+            ORDER BY l.fecha_vencimiento ASC, dil.created_at ASC
+          )
+          FROM public.dispensacion_item_lotes dil
+          JOIN public.lotes l ON l.id = dil.lote_id
+          WHERE dil.dispensacion_item_id = di.id
+        ), '[]'::JSONB)
+      )
+      ORDER BY di.categoria_item ASC, m.nombre_comercial ASC
+    ),
+    '[]'::JSONB
+  ) INTO v_items
+  FROM public.dispensacion_items di
+  JOIN public.medicamentos m ON m.id = di.medicamento_id
+  LEFT JOIN stock_farmacia sf ON sf.medicamento_id = di.medicamento_id
+  LEFT JOIN stock_almacen sa ON sa.medicamento_id = di.medicamento_id
+  WHERE di.dispensacion_id = p_ficha_id;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', a.id,
+        'tipo_evento', a.tipo_evento,
+        'fecha_evento', a.fecha,
+        'usuario_id', a.usuario_id,
+        'usuario_nombre', COALESCE(u.nombre, 'Sistema'),
+        'usuario_rol', u.rol,
+        'area_origen', a.area_origen,
+        'area_destino', a.area_destino,
+        'medicamento_id', a.medicamento_id,
+        'medicamento_nombre', m.nombre_comercial,
+        'lote_id', a.lote_id,
+        'numero_lote', l.numero_lote,
+        'cantidad', a.cantidad,
+        'descripcion', a.descripcion,
+        'detalles_extra', a.detalles_extra
+      )
+      ORDER BY a.fecha ASC, a.id ASC
+    ),
+    '[]'::JSONB
+  ) INTO v_historial
+  FROM public.auditoria_trazabilidad a
+  LEFT JOIN public.profiles u ON u.id = a.usuario_id
+  LEFT JOIN public.medicamentos m ON m.id = a.medicamento_id
+  LEFT JOIN public.lotes l ON l.id = a.lote_id
+  WHERE (a.tabla_referencia = 'dispensaciones' AND a.entidad_referencia_id = p_ficha_id)
+     OR (a.detalles_extra->>'ficha_id' = p_ficha_id::text);
+
+  RETURN jsonb_build_object(
+    'id', v_ficha.id,
+    'numero_ficha', v_ficha.numero_ficha,
+    'tipo', v_ficha.tipo,
+    'tipo_ficha', v_ficha.tipo_ficha,
+    'kit_id', v_ficha.kit_id,
+    'kit_nombre', v_ficha.kit_nombre,
+    'area_origen', v_ficha.area_origen,
+    'area_nombre', v_ficha.area_nombre,
+    'area_tema_color', v_ficha.area_tema_color,
+    'turno', v_ficha.turno,
+    'prioridad', v_ficha.prioridad,
+    'estado', v_ficha.estado,
+    'tipo_atencion', v_ficha.tipo_atencion,
+    'financiamiento_id', v_ficha.financiamiento_id,
+    'financiamiento_nombre_aplicado', v_ficha.financiamiento_nombre_aplicado,
+    'doctor_id', v_ficha.doctor_id,
+    'doctor_nombre', v_ficha.doctor_nombre,
+    'receptor_id', v_ficha.receptor_id,
+    'recibido_por', v_ficha.recibido_por,
+    'paciente_nombre', v_ficha.paciente_nombre,
+    'procedencia', v_ficha.procedencia,
+    'procedencia_detalle', v_ficha.procedencia_detalle,
+    'diagnostico_motivo', v_ficha.diagnostico_motivo,
+    'madre_nombre', v_ficha.madre_nombre,
+    'habitacion', v_ficha.habitacion,
+    'recien_nacido_apellidos', v_ficha.recien_nacido_apellidos,
+    'tipo_parto', v_ficha.tipo_parto,
+    'observaciones', v_ficha.observaciones,
+    'notas_farmacia', v_ficha.notas_farmacia,
+    'observacion_entrega', v_ficha.observacion_entrega,
+    'solicitado_por', v_ficha.solicitado_por,
+    'solicitado_por_nombre', v_ficha.solicitado_por_nombre,
+    'preparado_por', v_ficha.preparado_por,
+    'preparado_por_nombre', v_ficha.preparado_por_nombre,
+    'entregado_por', v_ficha.entregado_por,
+    'entregado_por_nombre', v_ficha.entregado_por_nombre,
+    'anulado_por', v_ficha.anulado_por,
+    'anulado_por_nombre', v_ficha.anulado_por_nombre,
+    'motivo_anulacion', v_ficha.motivo_anulacion,
+    'fecha_creacion', v_ficha.fecha_creacion,
+    'fecha_preparacion', v_ficha.fecha_preparacion,
+    'fecha_listo_recojo', v_ficha.fecha_listo_recojo,
+    'fecha_entrega', v_ficha.fecha_entrega,
+    'fecha_anulacion', v_ficha.fecha_anulacion,
+    'updated_at', v_ficha.updated_at,
+    'items', v_items,
+    'historial', v_historial
+  );
+END;
+$function$
+;
+
+DO $migration$
+DECLARE
+  v_firma regprocedure := 'public.procesar_ficha_dispensacion_hu008_hu011(uuid,uuid,text,jsonb,text,text,uuid,text)'::regprocedure;
+  v_def text;
+  v_antes text := 'SET cantidad_entregada = LEAST(v_item_row.cantidad_solicitada, v_stock_disp),';
+  v_despues text := 'SET cantidad_entregada = v_item_row.cantidad_solicitada,';
+BEGIN
+  SELECT pg_get_functiondef(v_firma) INTO v_def;
+  IF position(v_antes in v_def)>0 THEN
+    EXECUTE replace(v_def,v_antes,v_despues);
+  ELSIF position(v_despues in v_def)=0 THEN
+    RAISE EXCEPTION 'La función de atención cambió: revisar la sugerencia inicial antes de migrar.';
+  END IF;
+END;
+$migration$;
+
+NOTIFY pgrst, 'reload schema';
+COMMIT;
+
+
+-- migracion_hu004_stock_por_producto_2026_11_29.sql
+-- HU-004: consulta por identidad y paginación del catálogo antes de consultar stock.
+-- Misma definición vigente de stock utilizable: excluye vencidos, inactivos y tránsito.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.stock_ficha_productos_hu004(p_ids uuid[])
+RETURNS TABLE(id uuid,nombre text,principio_activo text,presentacion text,laboratorio text,
+  unidad text,categoria text,precio_kairos numeric,activo boolean,
+  farmacia_disponible bigint,almacen_disponible bigint,en_transito bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $func$
+BEGIN
+  IF public.sitra_rol_actual() IS NULL THEN
+    RAISE EXCEPTION 'Inicia sesión con un perfil activo.' USING ERRCODE='42501';
+  END IF;
+  IF p_ids IS NULL OR cardinality(p_ids)>500 THEN
+    RAISE EXCEPTION 'Consulta entre cero y 500 productos por identidad.' USING ERRCODE='22023';
+  END IF;
+  RETURN QUERY
+  WITH mov AS (
+    SELECT d.lote_id,
+      COALESCE(sum(CASE WHEN p.despacho_en_transito
+        THEN d.cantidad-d.cantidad_recibida-d.cantidad_devuelta ELSE 0 END),0)::BIGINT nuevo,
+      COALESCE(sum(CASE WHEN NOT p.despacho_en_transito
+        THEN d.cantidad-d.cantidad_devuelta ELSE 0 END),0)::BIGINT legado
+    FROM public.pedido_abastecimiento_despachos d
+    JOIN public.pedidos_abastecimiento_items i ON i.id=d.item_id
+    JOIN public.pedidos_abastecimiento p ON p.id=i.pedido_id
+    WHERE p.estado='LISTO' AND NOT p.confirmado_farmacia GROUP BY d.lote_id
+  ), saldos AS (
+    SELECT s.lote_id,
+      COALESCE(sum(s.cantidad) FILTER(WHERE s.area_codigo='ALMACEN'),0)::BIGINT almacen,
+      COALESCE(sum(s.cantidad) FILTER(WHERE s.area_codigo='FARMACIA'),0)::BIGINT farmacia
+    FROM public.inventario_stock s WHERE s.area_codigo IN ('ALMACEN','FARMACIA') GROUP BY s.lote_id
+  ), por_producto AS (
+    SELECT l.medicamento_id,
+      COALESCE(sum(CASE WHEN l.activo AND l.fecha_vencimiento>CURRENT_DATE THEN COALESCE(s.almacen,0) ELSE 0 END),0)::BIGINT ad,
+      COALESCE(sum(CASE WHEN l.activo AND l.fecha_vencimiento>CURRENT_DATE
+        THEN GREATEST(COALESCE(s.farmacia,0)-COALESCE(mv.legado,0),0) ELSE 0 END),0)::BIGINT fd,
+      COALESCE(sum(COALESCE(mv.nuevo,0)+COALESCE(mv.legado,0)),0)::BIGINT tr,
+      COALESCE(sum(COALESCE(s.almacen,0)),0)::BIGINT af,
+      COALESCE(sum(GREATEST(COALESCE(s.farmacia,0)-COALESCE(mv.legado,0),0)),0)::BIGINT ff,
+      COALESCE(bool_or(COALESCE(mv.legado,0)>COALESCE(s.farmacia,0)),false) conciliar
+    FROM public.lotes l LEFT JOIN saldos s ON s.lote_id=l.id LEFT JOIN mov mv ON mv.lote_id=l.id
+    WHERE l.medicamento_id = ANY(p_ids)
+    GROUP BY l.medicamento_id
+  )
+  SELECT m.id,m.nombre_comercial,m.principio_activo,m.presentacion,m.laboratorio,
+    m.unidad_presentacion,m.categoria,m.precio_kairos,m.activo,
+    CASE WHEN m.activo THEN COALESCE(pp.fd,0) ELSE 0 END,
+    CASE WHEN m.activo THEN COALESCE(pp.ad,0) ELSE 0 END,COALESCE(pp.tr,0)
+  FROM public.medicamentos m LEFT JOIN por_producto pp ON pp.medicamento_id=m.id
+  WHERE m.id=ANY(p_ids) ORDER BY lower(m.nombre_comercial),m.id;
+END;
+$func$;
+REVOKE ALL ON FUNCTION public.stock_ficha_productos_hu004(uuid[]) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.stock_ficha_productos_hu004(uuid[]) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.catalogo_stock_ficha_hu004(
+  p_busqueda text DEFAULT '',p_desde integer DEFAULT 0,p_limite integer DEFAULT 100)
+RETURNS TABLE(id uuid,nombre text,principio_activo text,presentacion text,laboratorio text,
+  unidad text,categoria text,precio_kairos numeric,activo boolean,
+  farmacia_disponible bigint,almacen_disponible bigint,en_transito bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $func$
+DECLARE v_ids uuid[];
+BEGIN
+  IF public.sitra_rol_actual() IS NULL THEN
+    RAISE EXCEPTION 'Inicia sesión con un perfil activo.' USING ERRCODE='42501';
+  END IF;
+  IF p_desde IS NULL OR p_desde<0 OR p_limite IS NULL OR p_limite<1 OR p_limite>500 THEN
+    RAISE EXCEPTION 'Paginación inválida.' USING ERRCODE='22023';
+  END IF;
+  SELECT COALESCE(array_agg(p.id),'{}'::uuid[]) INTO v_ids FROM (
+    SELECT m.id FROM public.medicamentos m
+    WHERE m.activo AND (COALESCE(btrim(p_busqueda),'')=''
+      OR m.nombre_comercial ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.principio_activo ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.presentacion ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.laboratorio ILIKE '%'||btrim(p_busqueda)||'%'
+      OR m.gtin ILIKE '%'||btrim(p_busqueda)||'%')
+    ORDER BY lower(m.nombre_comercial),m.id OFFSET p_desde LIMIT p_limite
+  ) p;
+  RETURN QUERY SELECT s.* FROM public.stock_ficha_productos_hu004(v_ids) s
+    ORDER BY lower(s.nombre),s.id;
+END;
+$func$;
+
+DO $patch$
+DECLARE
+  v_firma regprocedure:='public.registrar_ficha_hu003(uuid,uuid,jsonb)'::regprocedure;
+  v_def text;
+  v_antes text := $old$    FROM public.consultar_stock_ubicaciones('', 0, 500) s
+    WHERE s.medicamento_id = v_med_id;$old$;
+  v_despues text := $new$    FROM public.stock_ficha_productos_hu004(ARRAY[v_med_id]) s
+    WHERE s.id = v_med_id;$new$;
+BEGIN
+  SELECT replace(pg_get_functiondef(v_firma),E'\r','') INTO v_def;
+  v_antes:=replace(v_antes,chr(13),'');
+  v_despues:=replace(v_despues,chr(13),'');
+  IF position(v_antes in v_def)>0 THEN EXECUTE replace(v_def,v_antes,v_despues);
+  ELSIF position(v_despues in v_def)=0 THEN
+    RAISE EXCEPTION 'Registro HU-003 no reconocido: revisar el bloque de stock antes de migrar.';
+  END IF;
+END;
+$patch$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- migracion_hu004_origen_kit_por_item_2026_11_29.sql
+-- HU-004: procedencia por componente autorizada en servidor; no mueve stock.
+BEGIN;
+ALTER TABLE public.dispensacion_items ADD COLUMN IF NOT EXISTS kit_origen_id uuid
+  REFERENCES public.kits(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS dispensacion_items_kit_origen_idx
+  ON public.dispensacion_items(kit_origen_id) WHERE kit_origen_id IS NOT NULL;
+COMMENT ON COLUMN public.dispensacion_items.kit_origen_id IS
+  'Plantilla origen validada del componente; independiente de su sección y cantidad editable.';
+
+CREATE OR REPLACE FUNCTION public.validar_origen_item_ficha_hu004(
+  p_item jsonb,p_medicamento uuid,p_area text,p_ficha uuid,p_kit_cabecera uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $func$
+DECLARE v_origen uuid; v_kit public.kits%ROWTYPE;
+BEGIN
+  IF NOT public.puede_registrar_ficha_area(p_area) THEN
+    RAISE EXCEPTION 'No tienes permiso para registrar productos en esta área.' USING ERRCODE='42501';
+  END IF;
+  v_origen:=NULLIF(p_item->>'kit_origen_id','')::uuid;
+  IF NOT COALESCE((p_item->>'origen_kit')::boolean,false) THEN
+    IF v_origen IS NOT NULL THEN
+      RAISE EXCEPTION 'Un producto individual no puede declarar un kit de origen.' USING ERRCODE='22023';
+    END IF;
+    RETURN NULL;
+  END IF;
+  v_origen:=COALESCE(v_origen,p_kit_cabecera);
+  IF v_origen IS NULL THEN
+    RAISE EXCEPTION 'El producto marcado como kit no identifica una plantilla válida.' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_kit FROM public.kits WHERE id=v_origen FOR SHARE;
+  IF NOT FOUND OR v_kit.area_destino<>p_area THEN
+    RAISE EXCEPTION 'El kit de origen no pertenece al área solicitante.' USING ERRCODE='22023';
+  END IF;
+  -- Una copia ya acreditada conserva su origen al cambiar/inactivar la plantilla.
+  IF p_ficha IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.dispensacion_items i JOIN public.dispensaciones d ON d.id=i.dispensacion_id
+    WHERE d.id=p_ficha AND d.area_origen=p_area AND d.estado='SOLICITADO'
+      AND i.medicamento_id=p_medicamento AND i.origen_kit
+      AND (i.kit_origen_id=v_origen OR (i.kit_origen_id IS NULL AND d.kit_id=v_origen
+        AND EXISTS(SELECT 1 FROM public.kit_items ki WHERE ki.kit_id=v_origen AND ki.medicamento_id=p_medicamento)))
+  ) THEN RETURN v_origen; END IF;
+  IF NOT v_kit.activo THEN
+    RAISE EXCEPTION 'El kit de origen está inactivo para incorporar nuevos productos.' USING ERRCODE='22023';
+  END IF;
+  PERFORM ki.id FROM public.kit_items ki
+    WHERE ki.kit_id=v_origen AND ki.medicamento_id=p_medicamento FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El producto no pertenece al kit de origen declarado.' USING ERRCODE='22023';
+  END IF;
+  RETURN v_origen;
+END;
+$func$;
+REVOKE ALL ON FUNCTION public.validar_origen_item_ficha_hu004(jsonb,uuid,text,uuid,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.validar_origen_item_ficha_hu004(jsonb,uuid,text,uuid,uuid) TO authenticated;
+
+DO $patch$
+DECLARE v_def text; v_firma regprocedure;
+  v_marca text:=$old$    v_origen_kit := COALESCE((v_item->>'origen_kit')::BOOLEAN, false);$old$;
+  v_reemplazo text:=$new$    v_kit_origen_id := public.validar_origen_item_ficha_hu004(v_item,v_med_id,v_area.codigo,p_id,v_kit_id);
+    v_origen_kit := v_kit_origen_id IS NOT NULL;
+    v_items_validados := v_items_validados || jsonb_build_array(v_item ||
+      jsonb_build_object('kit_origen_id',v_kit_origen_id,'origen_kit',v_origen_kit));$new$;
+  v_pos integer;
+BEGIN
+  v_firma:='public.registrar_ficha_hu003(uuid,uuid,jsonb)'::regprocedure;
+  SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+  v_marca:=replace(v_marca,chr(13),''); v_reemplazo:=replace(v_reemplazo,chr(13),'');
+  IF position('v_items_validados JSONB' in v_def)=0 THEN
+    IF position(v_marca in v_def)=0 OR position('  -- Persistencia de cabecera (INSERT o UPDATE)' in v_def)=0 THEN
+      RAISE EXCEPTION 'Registro HU-003 no reconocido: revisar contrato antes de migrar.';
+    END IF;
+    v_def:=replace(v_def,'  v_origen_kit BOOLEAN;',E'  v_origen_kit BOOLEAN;\n  v_kit_origen_id UUID;\n  v_items_validados JSONB := ''[]''::jsonb;');
+    v_pos:=position(v_marca in v_def);
+    v_def:=overlay(v_def placing v_reemplazo from v_pos for length(v_marca));
+    v_def:=replace(v_def,v_marca,E'    v_kit_origen_id := NULLIF(v_item->>''kit_origen_id'','''')::uuid;\n    v_origen_kit := v_kit_origen_id IS NOT NULL;');
+    v_def:=replace(v_def,'  -- Persistencia de cabecera (INSERT o UPDATE)',E'  v_items := v_items_validados;\n  p_datos := jsonb_set(p_datos,''{items}'',v_items);\n\n  -- Persistencia de cabecera (INSERT o UPDATE)');
+    v_def:=replace(v_def,E'      origen_kit,\n      precio_kairos_aplicado,',E'      origen_kit,\n      kit_origen_id,\n      precio_kairos_aplicado,');
+    v_def:=replace(v_def,E'      v_origen_kit,\n      v_med.precio_kairos,',E'      v_origen_kit,\n      v_kit_origen_id,\n      v_med.precio_kairos,');
+    IF position(E'      kit_origen_id,\n' in v_def)=0 THEN RAISE EXCEPTION 'No se pudo ampliar la persistencia por ítem.'; END IF;
+    EXECUTE v_def;
+  END IF;
+  FOR v_firma IN SELECT oid::regprocedure FROM pg_proc
+    WHERE pronamespace='public'::regnamespace AND proname IN
+      ('obtener_detalle_ficha_hu007','listar_fichas_hu006','listar_fichas_recientes_hu003') LOOP
+    SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+    IF position('''kit_origen_id''' in v_def)=0 THEN
+      IF position('''origen_kit'', di.origen_kit,' in v_def)>0 THEN
+        EXECUTE replace(v_def,'''origen_kit'', di.origen_kit,',E'''origen_kit'', di.origen_kit,\n          ''kit_origen_id'', di.kit_origen_id,');
+      ELSIF position('to_jsonb(i)' in v_def)=0 THEN
+        RAISE EXCEPTION 'Revisar respuesta de % para conservar procedencia por producto.',v_firma;
+      END IF;
+    END IF;
+  END LOOP;
+  v_firma:='public.administrar_kit_hu018(text,uuid,jsonb)'::regprocedure;
+  SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+  IF position('kit_origen_id=p_id' in v_def)=0 THEN
+    v_def:=replace(v_def,
+      'IF EXISTS(SELECT 1 FROM public.dispensaciones WHERE kit_id=p_id) THEN',
+      'IF EXISTS(SELECT 1 FROM public.dispensaciones WHERE kit_id=p_id) OR EXISTS(SELECT 1 FROM public.dispensacion_items WHERE kit_origen_id=p_id) THEN');
+    IF position('kit_origen_id=p_id' in v_def)=0 THEN
+      RAISE EXCEPTION 'Revisar protección de borrado del kit antes de migrar.';
+    END IF;
+    EXECUTE v_def;
+  END IF;
+END;
+$patch$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- HU-005: confirmación final y fotografía calculada por servidor. Sin cambio de stock.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.previsualizar_pedido_kit_hu005(p_datos jsonb,p_ficha uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE
+  v_area text:=p_datos->>'area_origen'; v_kit uuid:=NULLIF(p_datos->>'kit_id','')::uuid;
+  v_nombre text; v_original jsonb; v_base jsonb; v_items jsonb; v_excluidos jsonb;
+  v_actual jsonb; v_item jsonb; v_med uuid; v_origen uuid; v_kit_fuentes uuid[];
+BEGIN
+  IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ENFERMERIA','ADMINISTRADOR')
+    OR NOT public.puede_registrar_ficha_area(v_area) THEN
+    RAISE EXCEPTION 'No tienes permiso para confirmar un pedido de esta área.' USING ERRCODE='42501'; END IF;
+  IF p_ficha IS NOT NULL THEN
+    SELECT d.solicitud_datos->'confirmacion_kit' INTO v_original FROM public.dispensaciones d
+      WHERE d.id=p_ficha AND d.area_origen=v_area AND d.estado='SOLICITADO';
+    IF NOT FOUND THEN RAISE EXCEPTION 'La ficha no está disponible para editar en esta área.' USING ERRCODE='42501'; END IF;
+  END IF;
+  IF jsonb_typeof(p_datos->'items') IS DISTINCT FROM 'array'
+    OR jsonb_array_length(p_datos->'items') NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'Selecciona entre 1 y 500 productos.' USING ERRCODE='22023'; END IF;
+  IF (SELECT count(DISTINCT i->>'medicamento_id') FROM jsonb_array_elements(p_datos->'items') i)
+    <>jsonb_array_length(p_datos->'items') THEN
+    RAISE EXCEPTION 'No se permiten productos duplicados.' USING ERRCODE='22023'; END IF;
+  IF v_kit IS NOT NULL THEN
+    SELECT k.nombre INTO v_nombre FROM public.kits k WHERE k.id=v_kit AND k.area_destino=v_area
+      AND (k.activo OR EXISTS(SELECT 1 FROM public.dispensaciones d WHERE d.id=p_ficha AND d.kit_id=k.id));
+    IF NOT FOUND THEN RAISE EXCEPTION 'Selecciona un kit activo de esta área.' USING ERRCODE='22023'; END IF;
+  END IF;
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_datos->'items') LOOP
+    v_med:=(v_item->>'medicamento_id')::uuid;
+    IF COALESCE((v_item->>'cantidad')::integer,0)<=0 THEN
+      RAISE EXCEPTION 'Las cantidades deben ser mayores que cero.' USING ERRCODE='22023'; END IF;
+    v_origen:=public.validar_origen_item_ficha_hu004(v_item,v_med,v_area,p_ficha,v_kit);
+    IF v_origen IS NOT NULL THEN v_kit_fuentes:=array_append(v_kit_fuentes,v_origen); END IF;
+  END LOOP;
+  v_kit_fuentes:=array_append(v_kit_fuentes,v_kit);
+  IF v_original->>'kit_id' IS NOT DISTINCT FROM v_kit::text THEN
+    v_nombre:=COALESCE(v_original->>'kit_nombre',v_nombre);
+    v_base:=v_original->'contenido_base';
+  END IF;
+  IF v_base IS NULL THEN
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('medicamento_id',ki.medicamento_id,
+      'cantidad',ki.cantidad,'categoria_item',ki.seccion) ORDER BY ki.medicamento_id),'[]'::jsonb)
+      INTO v_base FROM public.kit_items ki JOIN public.medicamentos m ON m.id=ki.medicamento_id
+      WHERE ki.kit_id=v_kit AND m.activo;
+  END IF;
+  SELECT jsonb_agg(jsonb_build_object('medicamento_id',m.id,'nombre',m.nombre_comercial,
+      'laboratorio',m.laboratorio,'categoria_item',i->>'categoria_item','solicitado',(i->>'cantidad')::integer,
+      'disponible',CASE WHEN m.activo THEN COALESCE(s.farmacia_disponible,0) ELSE 0 END,
+      'faltante',GREATEST((i->>'cantidad')::integer-CASE WHEN m.activo THEN COALESCE(s.farmacia_disponible,0) ELSE 0 END,0),
+      'activo',m.activo,'origen_kit',COALESCE((i->>'origen_kit')::boolean,false)) ORDER BY m.id)
+    INTO v_items FROM jsonb_array_elements(p_datos->'items') i JOIN public.medicamentos m ON m.id=(i->>'medicamento_id')::uuid
+    LEFT JOIN public.stock_ficha_productos_hu004(ARRAY(SELECT (x->>'medicamento_id')::uuid
+      FROM jsonb_array_elements(p_datos->'items') x)) s ON s.id=m.id;
+  IF jsonb_array_length(COALESCE(v_items,'[]'))<>jsonb_array_length(p_datos->'items') THEN
+    RAISE EXCEPTION 'Uno de los productos ya no existe.' USING ERRCODE='22023'; END IF;
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('kit_id',ki.kit_id,'medicamento_id',m.id,
+    'nombre',m.nombre_comercial,'cantidad',ki.cantidad,'solicitado',ki.cantidad,'disponible',0,'faltante',ki.cantidad,'motivo','Producto deshabilitado')
+    ORDER BY ki.kit_id,m.id),'[]'::jsonb) INTO v_excluidos
+    FROM public.kit_items ki JOIN public.medicamentos m ON m.id=ki.medicamento_id
+    WHERE ki.kit_id=ANY(v_kit_fuentes) AND NOT m.activo;
+  SELECT jsonb_agg(jsonb_build_object('medicamento_id',(i->>'medicamento_id')::uuid,
+    'cantidad',(i->>'cantidad')::integer,'categoria_item',i->>'categoria_item') ORDER BY (i->>'medicamento_id')::uuid)
+    INTO v_actual FROM jsonb_array_elements(p_datos->'items') i;
+  RETURN jsonb_build_object('version',1,'kit_id',v_kit,'kit_nombre',v_nombre,
+    'contenido_base',v_base,'pedido_personalizado',v_actual IS DISTINCT FROM v_base,
+    'items',v_items,'excluidos',v_excluidos,'completo',
+    NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_items) i WHERE (i->>'faltante')::integer>0)
+      AND jsonb_array_length(v_excluidos)=0,'generada_en',clock_timestamp());
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.previsualizar_pedido_kit_hu005(jsonb,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.previsualizar_pedido_kit_hu005(jsonb,uuid) TO authenticated;
+
+DO $patch$
+DECLARE v_def text; v_firma regprocedure;
+  v_marca text:=$old$  p_datos := jsonb_set(p_datos,'{items}',v_items);$old$;
+  v_nuevo text:=$new$  p_datos := jsonb_set(p_datos,'{items}',v_items);
+  -- HU005_CONFIRMACION_FINAL: recomputar y comparar antes de persistir.
+  IF v_kit_id IS NOT NULL OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_items) i WHERE (i->>'origen_kit')::boolean) THEN
+    v_confirmacion_hu005:=public.previsualizar_pedido_kit_hu005(p_datos,p_id);
+    IF p_datos->'confirmacion_kit' IS NULL OR p_datos->'confirmacion_kit'='null'::jsonb THEN
+      RAISE EXCEPTION 'Revisa la confirmación final del kit antes de enviar el pedido.' USING ERRCODE='22023'; END IF;
+    IF ((p_datos->'confirmacion_kit')-'generada_en') IS DISTINCT FROM (v_confirmacion_hu005-'generada_en') THEN
+      RAISE EXCEPTION 'La disponibilidad o el kit cambió. Revisa y confirma nuevamente el pedido.' USING ERRCODE='40001'; END IF;
+    v_confirmacion_hu005:=v_confirmacion_hu005||jsonb_build_object('confirmada_en',clock_timestamp(),'confirmada_por',auth.uid());
+    p_datos:=jsonb_set(p_datos,'{confirmacion_kit}',v_confirmacion_hu005);
+  ELSE
+    p_datos:=p_datos-'confirmacion_kit';
+  END IF;$new$;
+BEGIN
+  v_firma:='public.registrar_ficha_hu003(uuid,uuid,jsonb)'::regprocedure;
+  SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+  v_marca:=replace(v_marca,chr(13),''); v_nuevo:=replace(v_nuevo,chr(13),'');
+  IF position('HU005_CONFIRMACION_FINAL' in v_def)=0 THEN
+    IF position(v_marca in v_def)=0 OR position('  v_items JSONB;' in v_def)=0 THEN
+      RAISE EXCEPTION 'Revisar contrato de registro antes de aplicar HU-005'; END IF;
+    v_def:=replace(v_def,'  v_items JSONB;',E'  v_items JSONB;\n  v_confirmacion_hu005 JSONB;');
+    v_def:=replace(v_def,v_marca,v_nuevo);
+  END IF;
+  IF position('''confirmacion_kit'', p_datos->''confirmacion_kit''' in v_def)=0 THEN
+    IF position('''total_items'', jsonb_array_length(v_items)' in v_def)=0 THEN
+      RAISE EXCEPTION 'Revisar contrato de auditoría HU-005'; END IF;
+    v_def:=replace(v_def,'''total_items'', jsonb_array_length(v_items)',
+      '''total_items'', jsonb_array_length(v_items), ''confirmacion_kit'', p_datos->''confirmacion_kit''');
+  END IF;
+  EXECUTE v_def;
+  FOR v_firma IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='public'::regnamespace
+    AND proname IN ('obtener_detalle_ficha_hu007','listar_fichas_hu006','listar_fichas_recientes_hu003') LOOP
+    SELECT replace(pg_get_functiondef(v_firma),chr(13),'') INTO v_def;
+    v_def:=replace(v_def,'COALESCE(k.nombre, '''') ILIKE',
+      'COALESCE(d.solicitud_datos #>> ''{confirmacion_kit,kit_nombre}'',k.nombre, '''') ILIKE');
+    v_def:=replace(v_def,'k.nombre AS kit_nombre',
+      'COALESCE(d.solicitud_datos #>> ''{confirmacion_kit,kit_nombre}'',k.nombre) AS kit_nombre');
+    v_def:=replace(v_def,'''kit_nombre'', k.nombre,',
+      '''kit_nombre'', COALESCE(d.solicitud_datos #>> ''{confirmacion_kit,kit_nombre}'',k.nombre),');
+    IF position('''confirmacion_kit''' in v_def)=0 AND position('''kit_id'', v_ficha.kit_id,' in v_def)>0 THEN
+      v_def:=replace(v_def,'''kit_id'', v_ficha.kit_id,',
+        E'''kit_id'', v_ficha.kit_id,\n    ''confirmacion_kit'', v_ficha.solicitud_datos->''confirmacion_kit'',');
+    END IF;
+    EXECUTE v_def;
+  END LOOP;
+END;
+$patch$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Métricas de SITRA-Luz: no son el saldo/cuota global del proyecto de Google.
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.uso_claves_ia (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ clave_id uuid NOT NULL,
+ usuario_id uuid NOT NULL,
+ fecha timestamptz NOT NULL DEFAULT clock_timestamp(),
+ accion text NOT NULL CHECK (accion IN ('modelos','generar','comprobar')),
+ modelo text,
+ estado_http integer NOT NULL CHECK (estado_http BETWEEN 100 AND 599),
+ tokens_entrada bigint CHECK (tokens_entrada >= 0),
+ tokens_salida bigint CHECK (tokens_salida >= 0),
+ tokens_total bigint CHECK (tokens_total >= 0),
+ duracion_ms integer NOT NULL CHECK (duracion_ms >= 0),
+ reintentar_segundos integer CHECK (reintentar_segundos BETWEEN 0 AND 86400)
+);
+COMMENT ON TABLE public.uso_claves_ia IS
+ 'Métricas sin claves, fotografías ni prompts. Referencias históricas conservadas al eliminar la llave.';
+CREATE INDEX IF NOT EXISTS uso_claves_ia_clave_fecha ON public.uso_claves_ia(clave_id,fecha DESC);
+ALTER TABLE public.uso_claves_ia ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.uso_claves_ia FROM anon,authenticated;
+
+CREATE OR REPLACE FUNCTION public.registrar_uso_clave_ia(
+ p_clave uuid,p_usuario uuid,p_accion text,p_modelo text,p_estado integer,
+ p_entrada bigint,p_salida bigint,p_total bigint,p_duracion integer,p_reintento integer DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'Registro reservado al servidor.' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.uso_claves_ia(clave_id,usuario_id,accion,modelo,estado_http,
+  tokens_entrada,tokens_salida,tokens_total,duracion_ms,reintentar_segundos)
+ VALUES(p_clave,p_usuario,p_accion,left(p_modelo,100),p_estado,p_entrada,p_salida,p_total,
+  GREATEST(p_duracion,0),p_reintento);
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.registrar_uso_clave_ia(uuid,uuid,text,text,integer,bigint,bigint,bigint,integer,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.registrar_uso_clave_ia(uuid,uuid,text,text,integer,bigint,bigint,bigint,integer,integer) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.credencial_ia_por_id_servidor(p_id uuid)
+RETURNS TABLE(id uuid,clave text) LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'Acceso reservado al servidor.' USING ERRCODE='42501'; END IF;
+ RETURN QUERY SELECT c.id,s.decrypted_secret FROM public.claves_ia c
+  JOIN vault.decrypted_secrets s ON s.id=c.id WHERE c.id=p_id;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.credencial_ia_por_id_servidor(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.credencial_ia_por_id_servidor(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.resumen_uso_clave_ia(p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v_clave public.claves_ia%ROWTYPE;v_dias jsonb;v_totales jsonb;v_ultima jsonb;v_ocr jsonb;
+BEGIN
+ PERFORM public.exigir_admin_claves_ia();
+ SELECT * INTO v_clave FROM public.claves_ia WHERE id=p_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'La llave ya no está disponible.' USING ERRCODE='22023'; END IF;
+ SELECT jsonb_build_object('solicitudes',count(*),
+  'correctas',count(*) FILTER(WHERE estado_http BETWEEN 200 AND 299),
+  'errores',count(*) FILTER(WHERE estado_http NOT BETWEEN 200 AND 299),
+  'tokens',COALESCE(sum(tokens_total),0),
+  'con_tokens',count(*) FILTER(WHERE tokens_total IS NOT NULL),
+  'reconocimientos',count(*) FILTER(WHERE accion='generar')) INTO v_totales
+ FROM public.uso_claves_ia WHERE clave_id=p_id AND fecha>=(((now() AT TIME ZONE 'America/Lima')::date-6)::timestamp AT TIME ZONE 'America/Lima');
+ SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY d.fecha),'[]') INTO v_dias FROM (
+  SELECT dia::date AS fecha,count(u.id) AS solicitudes,
+   count(u.id) FILTER(WHERE u.estado_http NOT BETWEEN 200 AND 299) AS errores,
+   COALESCE(sum(u.tokens_total),0) AS tokens
+  FROM generate_series((now() AT TIME ZONE 'America/Lima')::date-6,
+    (now() AT TIME ZONE 'America/Lima')::date,interval '1 day') dia
+  LEFT JOIN public.uso_claves_ia u ON u.clave_id=p_id
+   AND (u.fecha AT TIME ZONE 'America/Lima')::date=dia::date
+  GROUP BY dia
+ ) d;
+ SELECT jsonb_build_object('fecha',fecha,'accion',accion,'modelo',modelo,'estado_http',estado_http,
+   'reintentar_segundos',reintentar_segundos) INTO v_ultima
+ FROM public.uso_claves_ia WHERE clave_id=p_id AND fecha>=v_clave.actualizado_en ORDER BY fecha DESC,id DESC LIMIT 1;
+ SELECT jsonb_build_object('fecha',fecha,'estado_http',estado_http,'modelo',modelo) INTO v_ocr
+ FROM public.uso_claves_ia WHERE clave_id=p_id AND fecha>=v_clave.actualizado_en AND accion='generar' ORDER BY fecha DESC,id DESC LIMIT 1;
+ RETURN jsonb_build_object('clave',to_jsonb(v_clave),'totales',v_totales,'dias',v_dias,
+  'ultima',v_ultima,'ultimo_ocr',v_ocr,'desde',((now() AT TIME ZONE 'America/Lima')::date-6),
+  'cuota_restante',null,'alcance','SITRA-Luz');
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.resumen_uso_clave_ia(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.resumen_uso_clave_ia(uuid) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Cierre HU-014/HU-015, 29/11/2026: rotación de llaves e ingreso atómico.
+-- HU-014/HU-015: rotación segura y registro completo en una transacción.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.credenciales_gemini_rotacion_servidor()
+RETURNS TABLE(id uuid,clave text) LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'Acceso reservado al servidor.' USING ERRCODE='42501'; END IF;
+ -- La activa es la preferida; las demás son alternativas guardadas, no deshabilitadas.
+ RETURN QUERY SELECT c.id,s.decrypted_secret FROM public.claves_ia c
+  JOIN vault.decrypted_secrets s ON s.id=c.id
+  ORDER BY c.activa DESC,c.creado_en,c.id;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.credenciales_gemini_rotacion_servidor() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.credenciales_gemini_rotacion_servidor() TO service_role;
+
+-- Disponible con cualquier llave guardada, aun si se eliminó la preferida.
+CREATE OR REPLACE FUNCTION public.estado_clave_ia() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND activo AND rol IN ('ADMINISTRADOR','ALMACEN')) THEN
+  RAISE EXCEPTION 'Sin permiso para consultar el servicio IA.' USING ERRCODE='42501'; END IF;
+ RETURN EXISTS(SELECT 1 FROM public.claves_ia);
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.estado_clave_ia() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.estado_clave_ia() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.registrar_ingreso_lote_hu024(p_operacion_id uuid, p_datos jsonb, p_medicamento jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE v_actor UUID:=auth.uid();v_rol TEXT;v_med UUID;v_lote public.lotes%ROWTYPE;
+ v_op RECORD;v_cantidad INTEGER;v_datos JSONB;v_numero TEXT;v_frio BOOLEAN;v_anterior JSONB;v_gtin TEXT;v_categoria TEXT;
+BEGIN
+ SELECT rol INTO v_rol FROM public.profiles WHERE id=v_actor AND activo;
+ IF v_actor IS NULL OR v_rol IS NULL OR v_rol NOT IN ('ALMACEN','ADMINISTRADOR') THEN
+  RAISE EXCEPTION 'Solo Almacén puede registrar ingresos.'; END IF;
+ IF p_operacion_id IS NULL OR p_datos IS NULL OR jsonb_typeof(p_datos)<>'object' THEN RAISE EXCEPTION 'Ingreso no válido.'; END IF;
+ v_datos:=jsonb_build_object('ingreso',p_datos,'medicamento',p_medicamento);
+ PERFORM pg_advisory_xact_lock(hashtextextended(v_actor::text||p_operacion_id::text,0));
+ SELECT * INTO v_op FROM public.operaciones_ingreso_lote WHERE usuario_id=v_actor AND operacion_id=p_operacion_id;
+ IF FOUND THEN
+  IF v_op.datos<>v_datos OR v_op.accion<>'INGRESO' THEN RAISE EXCEPTION 'La clave de envío corresponde a otro contenido.'; END IF;
+  RETURN v_op.resultado;
+ END IF;
+ IF COALESCE(p_datos->>'cantidad','') !~ '^[0-9]+$' OR (p_datos->>'cantidad')::numeric NOT BETWEEN 1 AND 2147483647 THEN
+  RAISE EXCEPTION 'La cantidad debe ser un entero positivo.'; END IF;
+ v_cantidad:=(p_datos->>'cantidad')::integer;v_numero:=upper(btrim(p_datos->>'numero_lote'));
+ IF v_numero IS NULL OR length(v_numero) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Ingrese un número de lote válido.'; END IF;
+ IF p_datos->>'fecha_vencimiento' IS NULL OR (p_datos->>'fecha_vencimiento')::date<=CURRENT_DATE THEN
+  RAISE EXCEPTION 'El vencimiento debe ser posterior a hoy.'; END IF;
+ IF NULLIF(p_datos->>'fecha_fabricacion','')::date>(p_datos->>'fecha_vencimiento')::date THEN RAISE EXCEPTION 'Fabricación posterior al vencimiento.'; END IF;
+ IF p_datos->>'justificacion' IS NULL OR p_datos->>'justificacion' NOT IN ('Compra','Donacion') THEN RAISE EXCEPTION 'Seleccione Compra o Donación.'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_datos) e WHERE e.key IN ('precio_compra','precio_venta') AND e.value<>'null'
+  AND (jsonb_typeof(e.value)<>'number' OR e.value::numeric<0 OR e.value::numeric>99999999.99)) THEN
+  RAISE EXCEPTION 'El precio debe ser un número entre cero y 99999999.99.'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.areas WHERE codigo='ALMACEN' AND activo) THEN RAISE EXCEPTION 'Almacén no está habilitado.'; END IF;
+ IF p_medicamento IS NOT NULL THEN
+  IF jsonb_typeof(p_medicamento)<>'object' OR NULLIF(btrim(p_medicamento->>'gtin'),'') IS NULL
+   OR NULLIF(btrim(p_medicamento->>'nombre_comercial'),'') IS NULL OR NULLIF(btrim(p_medicamento->>'principio_activo'),'') IS NULL
+   OR NULLIF(btrim(p_medicamento->>'presentacion'),'') IS NULL THEN RAISE EXCEPTION 'Complete los datos del medicamento nuevo.'; END IF;
+  IF COALESCE((p_medicamento->>'cantidad_por_presentacion')::integer,1)<=0
+   OR COALESCE((p_medicamento->>'precio_kairos')::numeric,0)<0
+   OR COALESCE((p_medicamento->>'temperatura_min')::numeric,2)>COALESCE((p_medicamento->>'temperatura_max')::numeric,8) THEN
+   RAISE EXCEPTION 'Revise presentación, precio y rango de temperatura del medicamento.'; END IF;
+  v_gtin:=btrim(p_medicamento->>'gtin');
+  v_categoria:=COALESCE(p_medicamento->>'categoria','MEDICAMENTO');
+  IF v_categoria NOT IN ('MEDICAMENTO','DISPOSITIVO_MEDICO') THEN RAISE EXCEPTION 'Categoría no válida.'; END IF;
+  -- Serializa también códigos equivalentes EAN-13 / GTIN-14 con cero inicial.
+  PERFORM pg_advisory_xact_lock(hashtextextended('medicamento:'||CASE WHEN length(v_gtin)=14 AND left(v_gtin,1)='0' THEN substr(v_gtin,2) ELSE v_gtin END,0));
+  v_med:=NULLIF(p_datos->>'medicamento_id','')::uuid;
+  IF v_med IS NULL THEN
+   SELECT id INTO v_med FROM public.medicamentos WHERE gtin=v_gtin
+    OR (length(v_gtin)=13 AND gtin='0'||v_gtin)
+    OR (length(v_gtin)=14 AND left(v_gtin,1)='0' AND gtin=substr(v_gtin,2));
+  END IF;
+  IF v_med IS NOT NULL THEN
+   SELECT to_jsonb(m) INTO v_anterior FROM public.medicamentos m WHERE id=v_med AND activo FOR UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'El medicamento no existe o está inhabilitado.'; END IF;
+   IF v_anterior->>'gtin' NOT IN (v_gtin,CASE WHEN length(v_gtin)=13 THEN '0'||v_gtin WHEN length(v_gtin)=14 AND left(v_gtin,1)='0' THEN substr(v_gtin,2) ELSE v_gtin END) THEN
+    RAISE EXCEPTION 'El GTIN no corresponde al medicamento seleccionado.'; END IF;
+   UPDATE public.medicamentos SET
+    nombre_comercial=btrim(p_medicamento->>'nombre_comercial'),principio_activo=btrim(p_medicamento->>'principio_activo'),
+    presentacion=btrim(p_medicamento->>'presentacion'),laboratorio=NULLIF(btrim(p_medicamento->>'laboratorio'),''),
+    cod_art=NULLIF(btrim(p_medicamento->>'cod_art'),''),registro_sanitario=NULLIF(btrim(p_medicamento->>'registro_sanitario'),''),
+    unidad_presentacion=COALESCE(NULLIF(btrim(p_medicamento->>'unidad_presentacion'),''),'unidad'),
+    cantidad_por_presentacion=COALESCE((p_medicamento->>'cantidad_por_presentacion')::integer,1),
+    requiere_cadena_frio=COALESCE((p_medicamento->>'requiere_cadena_frio')::boolean,false),
+    temperatura_min=COALESCE((p_medicamento->>'temperatura_min')::numeric,2),temperatura_max=COALESCE((p_medicamento->>'temperatura_max')::numeric,8),
+    precio_kairos=(p_medicamento->>'precio_kairos')::numeric,categoria=v_categoria WHERE id=v_med;
+  ELSE
+  INSERT INTO public.medicamentos(gtin,nombre_comercial,principio_activo,presentacion,laboratorio,cod_art,
+   registro_sanitario,unidad_presentacion,cantidad_por_presentacion,requiere_cadena_frio,temperatura_min,temperatura_max,precio_kairos,categoria)
+  VALUES(btrim(p_medicamento->>'gtin'),btrim(p_medicamento->>'nombre_comercial'),btrim(p_medicamento->>'principio_activo'),
+   btrim(p_medicamento->>'presentacion'),NULLIF(btrim(p_medicamento->>'laboratorio'),''),NULLIF(btrim(p_medicamento->>'cod_art'),''),
+   NULLIF(btrim(p_medicamento->>'registro_sanitario'),''),COALESCE(NULLIF(btrim(p_medicamento->>'unidad_presentacion'),''),'unidad'),
+   COALESCE((p_medicamento->>'cantidad_por_presentacion')::integer,1),COALESCE((p_medicamento->>'requiere_cadena_frio')::boolean,false),
+   COALESCE((p_medicamento->>'temperatura_min')::numeric,2),COALESCE((p_medicamento->>'temperatura_max')::numeric,8),
+   (p_medicamento->>'precio_kairos')::numeric,v_categoria) RETURNING id INTO v_med;
+  END IF;
+ ELSE v_med:=(p_datos->>'medicamento_id')::uuid;
+ END IF;
+ SELECT requiere_cadena_frio INTO v_frio FROM public.medicamentos WHERE id=v_med AND activo FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El medicamento no existe o está inhabilitado.'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(v_med::text||':'||v_numero,0));
+ IF EXISTS(SELECT 1 FROM public.lotes WHERE medicamento_id=v_med AND upper(btrim(numero_lote))=v_numero) THEN
+  RAISE EXCEPTION 'Este lote ya existe para el producto. Consulte Ingresos y correcciones; no registre otro ingreso.'; END IF;
+ INSERT INTO public.lotes(medicamento_id,numero_lote,fecha_fabricacion,fecha_vencimiento,laboratorio,proveedor,
+  precio_compra,precio_venta,num_boleta,justificacion,temperatura_recepcion,observaciones)
+ VALUES(v_med,v_numero,NULLIF(p_datos->>'fecha_fabricacion','')::date,(p_datos->>'fecha_vencimiento')::date,
+  NULLIF(btrim(p_datos->>'laboratorio'),''),NULLIF(btrim(p_datos->>'proveedor'),''),
+  (p_datos->>'precio_compra')::numeric,(p_datos->>'precio_venta')::numeric,NULLIF(btrim(p_datos->>'num_boleta'),''),
+  p_datos->>'justificacion',(p_datos->>'temperatura_recepcion')::numeric,NULLIF(btrim(p_datos->>'observaciones'),'')) RETURNING * INTO v_lote;
+ INSERT INTO public.inventario_stock(lote_id,area_codigo,cantidad) VALUES(v_lote.id,'ALMACEN',v_cantidad);
+ INSERT INTO public.ingresos_lote(lote_id,cantidad_original,cantidad_registrada,datos_originales)
+  VALUES(v_lote.id,v_cantidad,v_cantidad,to_jsonb(v_lote));
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,
+  medicamento_id,lote_id,area_destino,cantidad,descripcion,estado_nuevo,detalles_extra)
+ VALUES('INGRESO_ALMACEN',v_lote.id,'lotes',v_actor,v_med,v_lote.id,'ALMACEN',v_cantidad,
+  'Ingreso completo de lote y stock en Almacén',to_jsonb(v_lote),jsonb_build_object('cantidad',v_cantidad,
+  'documento',v_lote.num_boleta,'precio_compra',v_lote.precio_compra,'justificacion',v_lote.justificacion,
+  'medicamento_anterior',v_anterior,'medicamento_nuevo',(SELECT to_jsonb(m) FROM public.medicamentos m WHERE id=v_med)));
+ INSERT INTO public.operaciones_ingreso_lote(usuario_id,operacion_id,lote_id,accion,datos,resultado)
+ VALUES(v_actor,p_operacion_id,v_lote.id,'INGRESO',v_datos,to_jsonb(v_lote));
+ RETURN to_jsonb(v_lote);
+END $function$
+;
+COMMIT;
+
+-- Consolidación HU-006/HU-007, 30/11/2026: consulta completa y alcance clínico.
+-- HU-006/HU-007: consultas completas, páginas y alcance clínico.
+-- Incremental sobre las funciones vigentes: no modifica estados, cantidades ni movimientos.
+-- Almacén conserva su abastecimiento; las fichas clínicas corresponden al área,
+-- Farmacia, Jefatura y Administración. Las políticas restrictivas cubren accesos directos.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.puede_consultar_ficha_hu006(p_area text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND p.activo AND (
+   p.rol IN ('ADMINISTRADOR','FARMACIA','JEFATURA_FARMACIA') OR (p.rol='ENFERMERIA' AND (
+     EXISTS(SELECT 1 FROM unnest(COALESCE(p.areas_asignadas,'{}'::text[])) a(codigo) WHERE lower(a.codigo)=lower(btrim(p_area)))
+     OR EXISTS(SELECT 1 FROM public.profile_areas pa JOIN public.areas a ON a.id=pa.area_id
+       WHERE pa.profile_id=p.id AND a.activo AND lower(a.codigo)=lower(btrim(p_area)))))));
+$fn$;
+REVOKE ALL ON FUNCTION public.puede_consultar_ficha_hu006(text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.puede_consultar_ficha_hu006(text) TO authenticated;
+CREATE OR REPLACE FUNCTION public.consultar_fichas_hu006(p_area text DEFAULT NULL::text, p_estado text DEFAULT NULL::text, p_tipo_ficha text DEFAULT NULL::text, p_prioridad text DEFAULT NULL::text, p_turno text DEFAULT NULL::text, p_busqueda text DEFAULT NULL::text, p_limite integer DEFAULT 40, p_desde integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_area TEXT := NULLIF(btrim(COALESCE(p_area, '')), '');
+  v_estado TEXT := NULLIF(upper(btrim(COALESCE(p_estado, ''))), '');
+  v_tipo_ficha TEXT := NULLIF(upper(btrim(COALESCE(p_tipo_ficha, ''))), '');
+  v_prioridad TEXT := NULLIF(upper(btrim(COALESCE(p_prioridad, ''))), '');
+  v_turno TEXT := NULLIF(upper(btrim(COALESCE(p_turno, ''))), '');
+  v_busqueda TEXT := NULLIF(btrim(COALESCE(p_busqueda, '')), '');
+  v_limite INTEGER := LEAST(GREATEST(COALESCE(p_limite, 40), 1), 300);
+  v_resultado JSONB;
+  v_desde INTEGER := GREATEST(COALESCE(p_desde,0),0);
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL OR v_rol NOT IN ('ADMINISTRADOR','FARMACIA','JEFATURA_FARMACIA','ENFERMERIA') THEN
+    RAISE EXCEPTION 'Sin permiso para consultar pedidos clínicos.' USING ERRCODE='42501'; END IF;
+  IF upper(COALESCE(v_area,''))='TODAS' THEN v_area:=NULL; END IF;
+  IF v_area IS NOT NULL THEN
+    SELECT codigo INTO v_area FROM public.areas WHERE lower(codigo)=lower(v_area);
+    IF NOT FOUND THEN RAISE EXCEPTION 'El área solicitada no existe.' USING ERRCODE='22023'; END IF;
+    IF NOT public.puede_consultar_ficha_hu006(v_area) THEN
+      RAISE EXCEPTION 'No tienes permiso para consultar pedidos de esa área.' USING ERRCODE='42501'; END IF;
+  END IF;
+
+  WITH stock_farmacia AS (
+    SELECT
+      l.medicamento_id,
+      COALESCE(SUM(s.cantidad), 0)::INTEGER AS farmacia_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id = s.lote_id
+    WHERE s.area_codigo = 'FARMACIA'
+      AND s.cantidad > 0
+      AND l.activo = true
+      AND l.fecha_vencimiento >= CURRENT_DATE
+    GROUP BY l.medicamento_id
+  ),
+  fichas_contexto AS (
+    SELECT
+      d.*,
+      COALESCE(a.nombre, d.area_origen) AS area_nombre,
+      COALESCE(a.tema_color, 'AZUL') AS area_tema_color,
+      COALESCE(d.solicitud_datos #>> '{confirmacion_kit,kit_nombre}',k.nombre) AS kit_nombre,
+      ps.nombre AS solicitado_por_nombre,
+      pp.nombre AS preparado_por_nombre,
+      pe.nombre AS entregado_por_nombre,
+      pa.nombre AS anulado_por_nombre
+    FROM public.dispensaciones d
+    LEFT JOIN public.areas a ON a.codigo = d.area_origen
+    LEFT JOIN public.kits k ON k.id = d.kit_id
+    LEFT JOIN public.profiles ps ON ps.id = d.solicitado_por
+    LEFT JOIN public.profiles pp ON pp.id = d.preparado_por
+    LEFT JOIN public.profiles pe ON pe.id = d.entregado_por
+    LEFT JOIN public.profiles pa ON pa.id = d.anulado_por
+    WHERE public.puede_consultar_ficha_hu006(d.area_origen)
+      AND (v_area IS NULL OR d.area_origen=v_area)
+  ), fichas_filtradas AS (
+    SELECT d.* FROM fichas_contexto d
+    WHERE true
+      AND (v_estado IS NULL OR v_estado = 'TODOS' OR d.estado = v_estado)
+      AND (v_tipo_ficha IS NULL OR v_tipo_ficha = 'TODOS' OR d.tipo_ficha = v_tipo_ficha)
+      AND (v_prioridad IS NULL OR v_prioridad = 'TODAS' OR d.prioridad = v_prioridad)
+      AND (v_turno IS NULL OR v_turno = 'TODOS' OR d.turno = v_turno)
+      AND (
+        v_busqueda IS NULL
+        OR COALESCE(d.numero_ficha, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.paciente_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.madre_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recien_nacido_apellidos, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.doctor_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recibido_por, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.diagnostico_motivo, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.kit_nombre, '') ILIKE '%' || v_busqueda || '%'
+      )
+  ), pagina AS (
+    SELECT * FROM fichas_filtradas ORDER BY fecha_creacion DESC,id DESC LIMIT v_limite OFFSET v_desde
+  )
+  SELECT jsonb_build_object('fichas', COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', f.id,
+        'numero_ficha', f.numero_ficha,
+        'tipo', f.tipo,
+        'tipo_ficha', f.tipo_ficha,
+        'kit_id', f.kit_id,
+        'kit_nombre', f.kit_nombre,
+        'area_origen', f.area_origen,
+        'area_nombre', f.area_nombre,
+        'area_tema_color', f.area_tema_color,
+        'turno', f.turno,
+        'prioridad', f.prioridad,
+        'estado', f.estado,
+        'tipo_atencion', f.tipo_atencion,
+        'financiamiento_id', f.financiamiento_id,
+        'financiamiento_nombre_aplicado', f.financiamiento_nombre_aplicado,
+        'doctor_id', f.doctor_id,
+        'doctor_nombre', f.doctor_nombre,
+        'receptor_id', f.receptor_id,
+        'recibido_por', f.recibido_por,
+        'paciente_nombre', f.paciente_nombre,
+        'procedencia', f.procedencia,
+        'procedencia_detalle', f.procedencia_detalle,
+        'diagnostico_motivo', f.diagnostico_motivo,
+        'madre_nombre', f.madre_nombre,
+        'habitacion', f.habitacion,
+        'recien_nacido_apellidos', f.recien_nacido_apellidos,
+        'tipo_parto', f.tipo_parto,
+        'observaciones', f.observaciones,
+        'notas_farmacia', f.notas_farmacia,
+        'observacion_entrega', f.observacion_entrega,
+        'solicitado_por', f.solicitado_por,
+        'solicitado_por_nombre', f.solicitado_por_nombre,
+        'preparado_por', f.preparado_por,
+        'preparado_por_nombre', f.preparado_por_nombre,
+        'entregado_por', f.entregado_por,
+        'entregado_por_nombre', f.entregado_por_nombre,
+        'anulado_por', f.anulado_por,
+        'anulado_por_nombre', f.anulado_por_nombre,
+        'motivo_anulacion', f.motivo_anulacion,
+        'fecha_creacion', f.fecha_creacion,
+        'fecha_preparacion', f.fecha_preparacion,
+        'fecha_listo_recojo', f.fecha_listo_recojo,
+        'fecha_entrega', f.fecha_entrega,
+        'fecha_anulacion', f.fecha_anulacion,
+        'updated_at', f.updated_at,
+        'items', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', di.id,
+              'medicamento_id', di.medicamento_id,
+              'nombre_comercial', m.nombre_comercial,
+              'principio_activo', m.principio_activo,
+              'presentacion', m.presentacion,
+              'laboratorio', m.laboratorio,
+              'unidad', m.unidad_presentacion,
+              'categoria_item', di.categoria_item,
+              'cantidad_solicitada', di.cantidad_solicitada,
+              'cantidad_entregada', di.cantidad_entregada,
+              'observacion_item', di.observacion_item,
+              'origen_kit', di.origen_kit,
+          'kit_origen_id', di.kit_origen_id,
+              'precio_kairos_aplicado', di.precio_kairos_aplicado,
+              'porcentaje_descuento_aplicado', di.porcentaje_descuento_aplicado,
+              'precio_unitario_aplicado', di.precio_unitario_aplicado,
+              'costo_unitario_aplicado', di.costo_unitario_aplicado,
+              'farmacia_disponible', COALESCE(sf.farmacia_disponible, 0)
+            )
+            ORDER BY di.categoria_item ASC, m.nombre_comercial ASC
+          )
+          FROM public.dispensacion_items di
+          JOIN public.medicamentos m ON m.id = di.medicamento_id
+          LEFT JOIN stock_farmacia sf ON sf.medicamento_id = di.medicamento_id
+          WHERE di.dispensacion_id = f.id
+        ), '[]'::JSONB)
+      )
+      ORDER BY f.fecha_creacion DESC, f.id DESC
+    ),
+    '[]'::JSONB
+  ), 'total',(SELECT count(*) FROM fichas_filtradas),
+    'resumen',jsonb_build_object('ACTIVAS_URGENTES',(SELECT count(*) FROM fichas_contexto WHERE prioridad='URGENTE' AND estado IN ('SOLICITADO','EN_PREPARACION','LISTO_PARA_RECOJO')),'TODOS',(SELECT count(*) FROM fichas_contexto),'SOLICITADO',(SELECT count(*) FROM fichas_contexto WHERE estado='SOLICITADO'),'EN_PREPARACION',(SELECT count(*) FROM fichas_contexto WHERE estado='EN_PREPARACION'),'LISTO_PARA_RECOJO',(SELECT count(*) FROM fichas_contexto WHERE estado='LISTO_PARA_RECOJO'),'ENTREGADO',(SELECT count(*) FROM fichas_contexto WHERE estado='ENTREGADO'),'CANCELADO',(SELECT count(*) FROM fichas_contexto WHERE estado='CANCELADO')), 'desde',v_desde,'limite',v_limite) INTO v_resultado
+  FROM pagina f;
+
+  RETURN v_resultado;
+END;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.obtener_detalle_ficha_hu007(p_ficha_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_ficha RECORD;
+  v_items JSONB;
+  v_historial JSONB;
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL OR v_rol NOT IN ('ADMINISTRADOR','FARMACIA','JEFATURA_FARMACIA','ENFERMERIA') THEN
+    RAISE EXCEPTION 'Debes iniciar sesión para consultar el detalle de la ficha.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_ficha_id IS NULL THEN
+    RAISE EXCEPTION 'Identificador de ficha inválido.';
+  END IF;
+
+  SELECT
+    d.*,
+    COALESCE(a.nombre, d.area_origen) AS area_nombre,
+    COALESCE(a.tema_color, 'AZUL') AS area_tema_color,
+    COALESCE(d.solicitud_datos #>> '{confirmacion_kit,kit_nombre}',k.nombre) AS kit_nombre,
+    ps.nombre AS solicitado_por_nombre,
+    pp.nombre AS preparado_por_nombre,
+    pe.nombre AS entregado_por_nombre,
+    pa.nombre AS anulado_por_nombre
+  INTO v_ficha
+  FROM public.dispensaciones d
+  LEFT JOIN public.areas a ON a.codigo = d.area_origen
+  LEFT JOIN public.kits k ON k.id = d.kit_id
+  LEFT JOIN public.profiles ps ON ps.id = d.solicitado_por
+  LEFT JOIN public.profiles pp ON pp.id = d.preparado_por
+  LEFT JOIN public.profiles pe ON pe.id = d.entregado_por
+  LEFT JOIN public.profiles pa ON pa.id = d.anulado_por
+  WHERE d.id = p_ficha_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La ficha solicitada no existe.';
+  END IF;
+
+  IF NOT public.puede_consultar_ficha_hu006(v_ficha.area_origen) THEN
+    RAISE EXCEPTION 'No tienes permiso para ver esta ficha.' USING ERRCODE='42501'; END IF;
+
+  WITH stock_farmacia AS (
+    SELECT
+      l.medicamento_id,
+      COALESCE(SUM(s.cantidad), 0)::INTEGER AS farmacia_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id = s.lote_id
+    WHERE s.area_codigo = 'FARMACIA'
+      AND s.cantidad > 0
+      AND l.activo = true
+      AND l.fecha_vencimiento >= CURRENT_DATE
+    GROUP BY l.medicamento_id
+  ), stock_almacen AS (
+    SELECT l.medicamento_id, COALESCE(SUM(s.cantidad),0)::integer AS almacen_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id=s.lote_id
+    WHERE s.area_codigo='ALMACEN' AND s.cantidad>0
+      AND l.activo=true AND l.fecha_vencimiento>=CURRENT_DATE
+    GROUP BY l.medicamento_id
+  )
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', di.id,
+        'medicamento_id', di.medicamento_id,
+        'nombre_comercial', m.nombre_comercial,
+        'principio_activo', m.principio_activo,
+        'presentacion', m.presentacion,
+        'laboratorio', m.laboratorio,
+        'unidad', m.unidad_presentacion,
+        'categoria_item', di.categoria_item,
+        'cantidad_solicitada', di.cantidad_solicitada,
+        'cantidad_entregada', di.cantidad_entregada,
+        'observacion_item', di.observacion_item,
+        'origen_kit', di.origen_kit,
+          'kit_origen_id', di.kit_origen_id,
+        'precio_kairos_aplicado', di.precio_kairos_aplicado,
+        'porcentaje_descuento_aplicado', di.porcentaje_descuento_aplicado,
+        'precio_unitario_aplicado', di.precio_unitario_aplicado,
+        'costo_unitario_aplicado', di.costo_unitario_aplicado,
+        'farmacia_disponible', COALESCE(sf.farmacia_disponible, 0),
+        'almacen_disponible', COALESCE(sa.almacen_disponible, 0),
+        'lotes_despachados', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', dil.id,
+              'lote_id', dil.lote_id,
+              'numero_lote', l.numero_lote,
+              'fecha_vencimiento', l.fecha_vencimiento,
+              'cantidad', dil.cantidad,
+              'cantidad_reingresada', dil.cantidad_reingresada,
+              'costo_compra_lote', dil.costo_compra_lote,
+              'precio_venta_lote', dil.precio_venta_lote,
+              'created_at', dil.created_at,
+              'reingresado_at', dil.reingresado_at
+            )
+            ORDER BY l.fecha_vencimiento ASC, dil.created_at ASC
+          )
+          FROM public.dispensacion_item_lotes dil
+          JOIN public.lotes l ON l.id = dil.lote_id
+          WHERE dil.dispensacion_item_id = di.id
+        ), '[]'::JSONB)
+      )
+      ORDER BY di.categoria_item ASC, m.nombre_comercial ASC
+    ),
+    '[]'::JSONB
+  ) INTO v_items
+  FROM public.dispensacion_items di
+  JOIN public.medicamentos m ON m.id = di.medicamento_id
+  LEFT JOIN stock_farmacia sf ON sf.medicamento_id = di.medicamento_id
+  LEFT JOIN stock_almacen sa ON sa.medicamento_id = di.medicamento_id
+  WHERE di.dispensacion_id = p_ficha_id;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', a.id,
+        'tipo_evento', a.tipo_evento,
+        'fecha_evento', a.fecha,
+        'usuario_id', a.usuario_id,
+        'usuario_nombre', COALESCE(u.nombre, 'Sistema'),
+        'usuario_rol', u.rol,
+        'area_origen', a.area_origen,
+        'area_destino', a.area_destino,
+        'medicamento_id', a.medicamento_id,
+        'medicamento_nombre', m.nombre_comercial,
+        'lote_id', a.lote_id,
+        'numero_lote', l.numero_lote,
+        'cantidad', a.cantidad,
+        'descripcion', a.descripcion,
+        'detalles_extra', a.detalles_extra
+      )
+      ORDER BY a.fecha ASC, a.id ASC
+    ),
+    '[]'::JSONB
+  ) INTO v_historial
+  FROM public.auditoria_trazabilidad a
+  LEFT JOIN public.profiles u ON u.id = a.usuario_id
+  LEFT JOIN public.medicamentos m ON m.id = a.medicamento_id
+  LEFT JOIN public.lotes l ON l.id = a.lote_id
+  WHERE (a.tabla_referencia = 'dispensaciones' AND a.entidad_referencia_id = p_ficha_id)
+     OR (a.detalles_extra->>'ficha_id' = p_ficha_id::text);
+
+  RETURN jsonb_build_object(
+    'id', v_ficha.id,
+    'numero_ficha', v_ficha.numero_ficha,
+    'tipo', v_ficha.tipo,
+    'tipo_ficha', v_ficha.tipo_ficha,
+    'kit_id', v_ficha.kit_id,
+    'confirmacion_kit', v_ficha.solicitud_datos->'confirmacion_kit',
+    'kit_nombre', v_ficha.kit_nombre,
+    'area_origen', v_ficha.area_origen,
+    'area_nombre', v_ficha.area_nombre,
+    'area_tema_color', v_ficha.area_tema_color,
+    'turno', v_ficha.turno,
+    'prioridad', v_ficha.prioridad,
+    'estado', v_ficha.estado,
+    'tipo_atencion', v_ficha.tipo_atencion,
+    'financiamiento_id', v_ficha.financiamiento_id,
+    'financiamiento_nombre_aplicado', v_ficha.financiamiento_nombre_aplicado,
+    'doctor_id', v_ficha.doctor_id,
+    'doctor_nombre', v_ficha.doctor_nombre,
+    'receptor_id', v_ficha.receptor_id,
+    'recibido_por', v_ficha.recibido_por,
+    'paciente_nombre', v_ficha.paciente_nombre,
+    'procedencia', v_ficha.procedencia,
+    'procedencia_detalle', v_ficha.procedencia_detalle,
+    'diagnostico_motivo', v_ficha.diagnostico_motivo,
+    'madre_nombre', v_ficha.madre_nombre,
+    'habitacion', v_ficha.habitacion,
+    'recien_nacido_apellidos', v_ficha.recien_nacido_apellidos,
+    'tipo_parto', v_ficha.tipo_parto,
+    'observaciones', v_ficha.observaciones,
+    'notas_farmacia', v_ficha.notas_farmacia,
+    'observacion_entrega', v_ficha.observacion_entrega,
+    'solicitado_por', v_ficha.solicitado_por,
+    'solicitado_por_nombre', v_ficha.solicitado_por_nombre,
+    'preparado_por', v_ficha.preparado_por,
+    'preparado_por_nombre', v_ficha.preparado_por_nombre,
+    'entregado_por', v_ficha.entregado_por,
+    'entregado_por_nombre', v_ficha.entregado_por_nombre,
+    'anulado_por', v_ficha.anulado_por,
+    'anulado_por_nombre', v_ficha.anulado_por_nombre,
+    'motivo_anulacion', v_ficha.motivo_anulacion,
+    'fecha_creacion', v_ficha.fecha_creacion,
+    'fecha_preparacion', v_ficha.fecha_preparacion,
+    'fecha_listo_recojo', v_ficha.fecha_listo_recojo,
+    'fecha_entrega', v_ficha.fecha_entrega,
+    'fecha_anulacion', v_ficha.fecha_anulacion,
+    'updated_at', v_ficha.updated_at,
+    'items', v_items,
+    'historial', v_historial
+  );
+END;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.listar_fichas_hu006(p_area text DEFAULT NULL,p_estado text DEFAULT NULL,
+ p_tipo_ficha text DEFAULT NULL,p_prioridad text DEFAULT NULL,p_turno text DEFAULT NULL,p_busqueda text DEFAULT NULL,p_limite integer DEFAULT 80)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT public.consultar_fichas_hu006(p_area,p_estado,p_tipo_ficha,p_prioridad,p_turno,p_busqueda,p_limite,0)->'fichas';
+$fn$;
+CREATE OR REPLACE FUNCTION public.listar_fichas_recientes_hu003(p_area text DEFAULT NULL,p_limite integer DEFAULT 30)
+-- Conservar SETOF jsonb para clientes existentes; no cambiar el contrato de HU-003.
+RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT jsonb_array_elements(public.consultar_fichas_hu006(p_area,NULL,NULL,NULL,NULL,NULL,p_limite,0)->'fichas');
+$fn$;
+REVOKE ALL ON FUNCTION public.consultar_fichas_hu006(text,text,text,text,text,text,integer,integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_fichas_hu006(text,text,text,text,text,text,integer,integer) TO authenticated;
+DROP POLICY IF EXISTS hu006_alcance_clinico ON public.dispensaciones;
+CREATE POLICY hu006_alcance_clinico ON public.dispensaciones AS RESTRICTIVE FOR SELECT TO authenticated USING (public.puede_consultar_ficha_hu006(area_origen));
+DROP POLICY IF EXISTS hu006_alcance_clinico ON public.dispensacion_items;
+CREATE POLICY hu006_alcance_clinico ON public.dispensacion_items AS RESTRICTIVE FOR SELECT TO authenticated USING (EXISTS(SELECT 1 FROM public.dispensaciones d WHERE d.id=dispensacion_items.dispensacion_id AND public.puede_consultar_ficha_hu006(d.area_origen)));
+DROP POLICY IF EXISTS hu006_alcance_clinico ON public.dispensacion_item_lotes;
+CREATE POLICY hu006_alcance_clinico ON public.dispensacion_item_lotes AS RESTRICTIVE FOR SELECT TO authenticated USING (EXISTS(SELECT 1 FROM public.dispensaciones d WHERE d.id=dispensacion_item_lotes.dispensacion_id AND public.puede_consultar_ficha_hu006(d.area_origen)));
+DROP POLICY IF EXISTS hu007_auditoria_clinica ON public.auditoria_trazabilidad;
+CREATE POLICY hu007_auditoria_clinica ON public.auditoria_trazabilidad AS RESTRICTIVE FOR SELECT TO authenticated USING (
+ CASE WHEN tabla_referencia='dispensaciones' THEN EXISTS(SELECT 1 FROM public.dispensaciones d
+   WHERE d.id=entidad_referencia_id AND public.puede_consultar_ficha_hu006(d.area_origen))
+ WHEN detalles_extra ? 'ficha_id' THEN EXISTS(SELECT 1 FROM public.dispensaciones d
+   WHERE d.id::text=detalles_extra->>'ficha_id' AND public.puede_consultar_ficha_hu006(d.area_origen))
+ ELSE true END);
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- HU-006: fechas de creación inclusivas, calendario de Perú; conserva permisos y firmas previas.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.consultar_fichas_por_fecha_hu006(p_area text DEFAULT NULL::text, p_estado text DEFAULT NULL::text, p_tipo_ficha text DEFAULT NULL::text, p_prioridad text DEFAULT NULL::text, p_turno text DEFAULT NULL::text, p_busqueda text DEFAULT NULL::text, p_limite integer DEFAULT 40, p_desde integer DEFAULT 0, p_fecha_inicio date DEFAULT NULL, p_fecha_fin date DEFAULT NULL)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_area TEXT := NULLIF(btrim(COALESCE(p_area, '')), '');
+  v_estado TEXT := NULLIF(upper(btrim(COALESCE(p_estado, ''))), '');
+  v_tipo_ficha TEXT := NULLIF(upper(btrim(COALESCE(p_tipo_ficha, ''))), '');
+  v_prioridad TEXT := NULLIF(upper(btrim(COALESCE(p_prioridad, ''))), '');
+  v_turno TEXT := NULLIF(upper(btrim(COALESCE(p_turno, ''))), '');
+  v_busqueda TEXT := NULLIF(btrim(COALESCE(p_busqueda, '')), '');
+  v_limite INTEGER := LEAST(GREATEST(COALESCE(p_limite, 40), 1), 300);
+  v_resultado JSONB;
+  v_desde INTEGER := GREATEST(COALESCE(p_desde,0),0);
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL OR v_rol NOT IN ('ADMINISTRADOR','FARMACIA','JEFATURA_FARMACIA','ENFERMERIA') THEN
+    RAISE EXCEPTION 'Sin permiso para consultar pedidos clínicos.' USING ERRCODE='42501'; END IF;
+  IF upper(COALESCE(v_area,''))='TODAS' THEN v_area:=NULL; END IF;
+  IF v_area IS NOT NULL THEN
+    SELECT codigo INTO v_area FROM public.areas WHERE lower(codigo)=lower(v_area);
+    IF NOT FOUND THEN RAISE EXCEPTION 'El área solicitada no existe.' USING ERRCODE='22023'; END IF;
+    IF NOT public.puede_consultar_ficha_hu006(v_area) THEN
+      RAISE EXCEPTION 'No tienes permiso para consultar pedidos de esa área.' USING ERRCODE='42501'; END IF;
+  END IF;
+
+  IF p_fecha_inicio IS NOT NULL AND p_fecha_fin IS NOT NULL AND p_fecha_inicio > p_fecha_fin THEN
+    RAISE EXCEPTION 'La fecha de inicio no puede ser posterior a la fecha de fin.' USING ERRCODE='22023';
+  END IF;
+
+  WITH stock_farmacia AS (
+    SELECT
+      l.medicamento_id,
+      COALESCE(SUM(s.cantidad), 0)::INTEGER AS farmacia_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id = s.lote_id
+    WHERE s.area_codigo = 'FARMACIA'
+      AND s.cantidad > 0
+      AND l.activo = true
+      AND l.fecha_vencimiento >= CURRENT_DATE
+    GROUP BY l.medicamento_id
+  ),
+  fichas_contexto AS (
+    SELECT
+      d.*,
+      COALESCE(a.nombre, d.area_origen) AS area_nombre,
+      COALESCE(a.tema_color, 'AZUL') AS area_tema_color,
+      COALESCE(d.solicitud_datos #>> '{confirmacion_kit,kit_nombre}',k.nombre) AS kit_nombre,
+      ps.nombre AS solicitado_por_nombre,
+      pp.nombre AS preparado_por_nombre,
+      pe.nombre AS entregado_por_nombre,
+      pa.nombre AS anulado_por_nombre
+    FROM public.dispensaciones d
+    LEFT JOIN public.areas a ON a.codigo = d.area_origen
+    LEFT JOIN public.kits k ON k.id = d.kit_id
+    LEFT JOIN public.profiles ps ON ps.id = d.solicitado_por
+    LEFT JOIN public.profiles pp ON pp.id = d.preparado_por
+    LEFT JOIN public.profiles pe ON pe.id = d.entregado_por
+    LEFT JOIN public.profiles pa ON pa.id = d.anulado_por
+    WHERE public.puede_consultar_ficha_hu006(d.area_origen)
+      AND (v_area IS NULL OR d.area_origen=v_area)
+  ), fichas_filtradas AS (
+    SELECT d.* FROM fichas_contexto d
+    WHERE (p_fecha_inicio IS NULL OR d.fecha_creacion >= (p_fecha_inicio::timestamp AT TIME ZONE 'America/Lima'))
+      AND (p_fecha_fin IS NULL OR d.fecha_creacion < ((p_fecha_fin + 1)::timestamp AT TIME ZONE 'America/Lima'))
+      AND (v_estado IS NULL OR v_estado = 'TODOS' OR d.estado = v_estado)
+      AND (v_tipo_ficha IS NULL OR v_tipo_ficha = 'TODOS' OR d.tipo_ficha = v_tipo_ficha)
+      AND (v_prioridad IS NULL OR v_prioridad = 'TODAS' OR d.prioridad = v_prioridad)
+      AND (v_turno IS NULL OR v_turno = 'TODOS' OR d.turno = v_turno)
+      AND (
+        v_busqueda IS NULL
+        OR COALESCE(d.numero_ficha, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.paciente_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.madre_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recien_nacido_apellidos, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.doctor_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recibido_por, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.diagnostico_motivo, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.kit_nombre, '') ILIKE '%' || v_busqueda || '%'
+      )
+  ), pagina AS (
+    SELECT * FROM fichas_filtradas ORDER BY fecha_creacion DESC,id DESC LIMIT v_limite OFFSET v_desde
+  )
+  SELECT jsonb_build_object('fichas', COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', f.id,
+        'numero_ficha', f.numero_ficha,
+        'tipo', f.tipo,
+        'tipo_ficha', f.tipo_ficha,
+        'kit_id', f.kit_id,
+        'kit_nombre', f.kit_nombre,
+        'area_origen', f.area_origen,
+        'area_nombre', f.area_nombre,
+        'area_tema_color', f.area_tema_color,
+        'turno', f.turno,
+        'prioridad', f.prioridad,
+        'estado', f.estado,
+        'tipo_atencion', f.tipo_atencion,
+        'financiamiento_id', f.financiamiento_id,
+        'financiamiento_nombre_aplicado', f.financiamiento_nombre_aplicado,
+        'doctor_id', f.doctor_id,
+        'doctor_nombre', f.doctor_nombre,
+        'receptor_id', f.receptor_id,
+        'recibido_por', f.recibido_por,
+        'paciente_nombre', f.paciente_nombre,
+        'procedencia', f.procedencia,
+        'procedencia_detalle', f.procedencia_detalle,
+        'diagnostico_motivo', f.diagnostico_motivo,
+        'madre_nombre', f.madre_nombre,
+        'habitacion', f.habitacion,
+        'recien_nacido_apellidos', f.recien_nacido_apellidos,
+        'tipo_parto', f.tipo_parto,
+        'observaciones', f.observaciones,
+        'notas_farmacia', f.notas_farmacia,
+        'observacion_entrega', f.observacion_entrega,
+        'solicitado_por', f.solicitado_por,
+        'solicitado_por_nombre', f.solicitado_por_nombre,
+        'preparado_por', f.preparado_por,
+        'preparado_por_nombre', f.preparado_por_nombre,
+        'entregado_por', f.entregado_por,
+        'entregado_por_nombre', f.entregado_por_nombre,
+        'anulado_por', f.anulado_por,
+        'anulado_por_nombre', f.anulado_por_nombre,
+        'motivo_anulacion', f.motivo_anulacion,
+        'fecha_creacion', f.fecha_creacion,
+        'fecha_preparacion', f.fecha_preparacion,
+        'fecha_listo_recojo', f.fecha_listo_recojo,
+        'fecha_entrega', f.fecha_entrega,
+        'fecha_anulacion', f.fecha_anulacion,
+        'updated_at', f.updated_at,
+        'items', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', di.id,
+              'medicamento_id', di.medicamento_id,
+              'nombre_comercial', m.nombre_comercial,
+              'principio_activo', m.principio_activo,
+              'presentacion', m.presentacion,
+              'laboratorio', m.laboratorio,
+              'unidad', m.unidad_presentacion,
+              'categoria_item', di.categoria_item,
+              'cantidad_solicitada', di.cantidad_solicitada,
+              'cantidad_entregada', di.cantidad_entregada,
+              'observacion_item', di.observacion_item,
+              'origen_kit', di.origen_kit,
+          'kit_origen_id', di.kit_origen_id,
+              'precio_kairos_aplicado', di.precio_kairos_aplicado,
+              'porcentaje_descuento_aplicado', di.porcentaje_descuento_aplicado,
+              'precio_unitario_aplicado', di.precio_unitario_aplicado,
+              'costo_unitario_aplicado', di.costo_unitario_aplicado,
+              'farmacia_disponible', COALESCE(sf.farmacia_disponible, 0)
+            )
+            ORDER BY di.categoria_item ASC, m.nombre_comercial ASC
+          )
+          FROM public.dispensacion_items di
+          JOIN public.medicamentos m ON m.id = di.medicamento_id
+          LEFT JOIN stock_farmacia sf ON sf.medicamento_id = di.medicamento_id
+          WHERE di.dispensacion_id = f.id
+        ), '[]'::JSONB)
+      )
+      ORDER BY f.fecha_creacion DESC, f.id DESC
+    ),
+    '[]'::JSONB
+  ), 'total',(SELECT count(*) FROM fichas_filtradas),
+    'resumen',jsonb_build_object('ACTIVAS_URGENTES',(SELECT count(*) FROM fichas_contexto WHERE prioridad='URGENTE' AND estado IN ('SOLICITADO','EN_PREPARACION','LISTO_PARA_RECOJO')),'TODOS',(SELECT count(*) FROM fichas_contexto),'SOLICITADO',(SELECT count(*) FROM fichas_contexto WHERE estado='SOLICITADO'),'EN_PREPARACION',(SELECT count(*) FROM fichas_contexto WHERE estado='EN_PREPARACION'),'LISTO_PARA_RECOJO',(SELECT count(*) FROM fichas_contexto WHERE estado='LISTO_PARA_RECOJO'),'ENTREGADO',(SELECT count(*) FROM fichas_contexto WHERE estado='ENTREGADO'),'CANCELADO',(SELECT count(*) FROM fichas_contexto WHERE estado='CANCELADO')), 'desde',v_desde,'limite',v_limite) INTO v_resultado
+  FROM pagina f;
+
+  RETURN v_resultado;
+END;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.consultar_fichas_hu006(p_area text DEFAULT NULL, p_estado text DEFAULT NULL,
+ p_tipo_ficha text DEFAULT NULL, p_prioridad text DEFAULT NULL, p_turno text DEFAULT NULL, p_busqueda text DEFAULT NULL,
+ p_limite integer DEFAULT 40, p_desde integer DEFAULT 0)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT public.consultar_fichas_por_fecha_hu006(p_area,p_estado,p_tipo_ficha,p_prioridad,p_turno,p_busqueda,p_limite,p_desde,NULL,NULL);
+$fn$;
+REVOKE ALL ON FUNCTION public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Consolidación: migracion_hu008_hu011_preparacion_stock_2026_11_30.sql
+-- Acuerdo 30/11: salida FEFO al marcar listo, recepción sin segundo descuento,
+-- cancelación de listo con existencia física confirmada; recibido queda cerrado.
+BEGIN;
+CREATE TABLE public.operaciones_atencion_ficha(
+ operacion_id uuid PRIMARY KEY, ficha_id uuid NOT NULL REFERENCES public.dispensaciones(id),
+ usuario_id uuid NOT NULL REFERENCES public.profiles(id), accion text NOT NULL, datos jsonb NOT NULL,
+ creado_en timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.operaciones_atencion_ficha ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.operaciones_atencion_ficha FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.operaciones_atencion_ficha TO service_role;
+-- Todas las escrituras de la app usan RPC SECURITY DEFINER; impedir saltarse la transacción.
+REVOKE INSERT,UPDATE,DELETE ON public.dispensaciones,public.dispensacion_items,public.dispensacion_item_lotes FROM authenticated,anon;
+CREATE OR REPLACE FUNCTION public.procesar_atencion_ficha_hu008(
+ p_operacion_id uuid,p_ficha_id uuid,p_accion text,p_items jsonb DEFAULT '[]',p_notas text DEFAULT NULL,
+ p_motivo text DEFAULT NULL,p_receptor_id uuid DEFAULT NULL,p_recibido_por text DEFAULT NULL,
+ p_confirmar_existencia boolean DEFAULT false)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $function$
+DECLARE
+  v_usuario UUID := auth.uid();
+  v_rol TEXT := public.sitra_rol_actual();
+  v_accion TEXT := upper(btrim(COALESCE(p_accion, '')));
+  v_notas TEXT := NULLIF(btrim(COALESCE(p_notas, '')), '');
+  v_motivo TEXT := NULLIF(btrim(COALESCE(p_motivo, '')), '');
+  v_ficha public.dispensaciones%ROWTYPE;
+  v_estado_anterior TEXT;
+  v_item_json JSONB;
+  v_item_id UUID;
+  v_med_id UUID;
+  v_cant_entregada INTEGER;
+  v_obs_item TEXT;
+  v_item_row RECORD;
+  v_stock_disp INTEGER;
+  v_total_entregado INTEGER := 0;
+  v_total_solicitado INTEGER := 0;
+  v_receptor_id UUID;
+  v_recibido_por TEXT;
+  v_receptor public.profiles%ROWTYPE;
+  v_restante INTEGER;
+  v_tomar INTEGER;
+  v_costo_acumulado NUMERIC(14, 4);
+  v_stock_lote RECORD;
+  v_lote_desp RECORD;
+  v_devolver INTEGER;
+  v_unidades_reingresadas INTEGER := 0;
+  v_lotes_afectados INTEGER := 0;
+  v_operacion public.operaciones_atencion_ficha%ROWTYPE;
+  v_datos jsonb;
+  v_ids uuid[]:='{}';
+  v_resultado jsonb;
+BEGIN
+ IF v_usuario IS NULL OR v_rol IS NULL OR v_rol NOT IN('ADMINISTRADOR','FARMACIA','ENFERMERIA') THEN
+  RAISE EXCEPTION 'Sin permiso para operar este pedido.' USING ERRCODE='42501'; END IF;
+ IF p_operacion_id IS NULL OR p_ficha_id IS NULL THEN RAISE EXCEPTION 'Falta identificar la operación y el pedido.' USING ERRCODE='22023'; END IF;
+ IF v_accion NOT IN('INICIAR_PREPARACION','MARCAR_LISTO_RECOJO','CONFIRMAR_ENTREGA','ANULAR_FICHA') THEN
+  RAISE EXCEPTION 'Usa Iniciar preparación o Marcar listo para recojo; no se guarda un avance separado.' USING ERRCODE='22023'; END IF;
+ PERFORM pg_advisory_xact_lock(700812,hashtext(p_operacion_id::text));
+ PERFORM pg_advisory_xact_lock(700811,hashtext(p_ficha_id::text));
+ SELECT * INTO STRICT v_ficha FROM public.dispensaciones WHERE id=p_ficha_id FOR UPDATE;
+ IF NOT public.puede_consultar_ficha_hu006(v_ficha.area_origen) THEN RAISE EXCEPTION 'Pedido de un área no autorizada.' USING ERRCODE='42501'; END IF;
+ v_datos:=jsonb_build_object('items',coalesce(p_items,'[]'),'notas',v_notas,'motivo',v_motivo,
+   'receptor_id',p_receptor_id,'existencia',coalesce(p_confirmar_existencia,false));
+ SELECT * INTO v_operacion FROM public.operaciones_atencion_ficha WHERE operacion_id=p_operacion_id;
+ IF FOUND THEN
+  IF v_operacion.ficha_id<>p_ficha_id OR v_operacion.usuario_id<>v_usuario OR v_operacion.accion<>v_accion OR v_operacion.datos<>v_datos THEN
+   RAISE EXCEPTION 'El identificador ya corresponde a otra operación. Actualiza el pedido.' USING ERRCODE='40001'; END IF;
+  RETURN public.obtener_detalle_ficha_hu007(p_ficha_id);
+ END IF;
+ IF v_ficha.estado IN('ENTREGADO','CANCELADO') THEN RAISE EXCEPTION 'El pedido está cerrado; solo permite consulta.' USING ERRCODE='22023'; END IF;
+ v_estado_anterior:=v_ficha.estado;
+ IF v_accion IN('INICIAR_PREPARACION','MARCAR_LISTO_RECOJO') AND v_rol NOT IN('FARMACIA','ADMINISTRADOR') THEN
+  RAISE EXCEPTION 'Solo Farmacia puede preparar este pedido.' USING ERRCODE='42501'; END IF;
+ IF v_accion='INICIAR_PREPARACION' THEN
+  IF v_ficha.estado NOT IN('SOLICITADO','EN_PREPARACION') THEN RAISE EXCEPTION 'Este pedido ya está listo.'; END IF;
+  IF v_ficha.estado='SOLICITADO' THEN
+   UPDATE public.dispensacion_items SET cantidad_entregada=cantidad_solicitada WHERE dispensacion_id=p_ficha_id;
+   UPDATE public.dispensaciones SET estado='EN_PREPARACION',preparado_por=v_usuario,fecha_preparacion=now(),updated_at=now() WHERE id=p_ficha_id;
+  END IF;
+ ELSIF v_accion='MARCAR_LISTO_RECOJO' THEN
+  IF v_ficha.estado NOT IN('EN_PREPARACION','LISTO_PARA_RECOJO') OR EXISTS(SELECT 1 FROM public.dispensacion_item_lotes WHERE dispensacion_id=p_ficha_id) THEN
+   RAISE EXCEPTION 'Inicia la preparación antes de marcar listo. Un pedido listo no permite editar cantidades.'; END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items)<>(SELECT count(*) FROM public.dispensacion_items WHERE dispensacion_id=p_ficha_id) THEN
+   RAISE EXCEPTION 'Revisa todos los productos del pedido antes de marcar listo.'; END IF;
+  FOR v_item_json IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+   v_item_id:=nullif(v_item_json->>'item_id','')::uuid;
+   IF v_item_id IS NULL OR v_item_id=ANY(v_ids) THEN RAISE EXCEPTION 'Producto duplicado o sin identificar.'; END IF;
+   v_ids:=array_append(v_ids,v_item_id);
+   SELECT * INTO STRICT v_item_row FROM public.dispensacion_items WHERE id=v_item_id AND dispensacion_id=p_ficha_id FOR UPDATE;
+   v_cant_entregada:=(v_item_json->>'cantidad_entregada')::integer;
+   v_obs_item:=nullif(btrim(v_item_json->>'observacion_item'),'');
+   IF v_cant_entregada IS NULL OR v_cant_entregada<0 THEN RAISE EXCEPTION 'La cantidad a preparar no puede ser negativa.'; END IF;
+   IF v_cant_entregada<>v_item_row.cantidad_solicitada AND v_obs_item IS NULL THEN
+    RAISE EXCEPTION 'Cada cantidad distinta de lo solicitado requiere una observación en ese producto.'; END IF;
+   IF length(v_obs_item)>500 THEN RAISE EXCEPTION 'La observación admite hasta 500 caracteres.'; END IF;
+   UPDATE public.dispensacion_items SET cantidad_entregada=v_cant_entregada,observacion_item=v_obs_item WHERE id=v_item_id;
+  END LOOP;
+  -- Orden común de bloqueo para dos pedidos que compiten por los mismos lotes.
+  PERFORM s.id FROM public.inventario_stock s JOIN public.lotes l ON l.id=s.lote_id
+   WHERE s.area_codigo='FARMACIA' AND l.medicamento_id IN(SELECT medicamento_id FROM public.dispensacion_items WHERE dispensacion_id=p_ficha_id)
+   ORDER BY s.lote_id FOR UPDATE OF s;
+    -- Recorrer ítems, verificar totales y ejecutar descuento único FEFO por lote en FARMACIA
+    FOR v_item_row IN
+      SELECT
+        di.*,
+        m.nombre_comercial,
+        m.precio_kairos
+      FROM public.dispensacion_items di
+      JOIN public.medicamentos m ON m.id = di.medicamento_id
+      WHERE di.dispensacion_id = p_ficha_id
+      ORDER BY di.id ASC
+      FOR UPDATE OF di
+    LOOP
+      v_total_solicitado := v_total_solicitado + v_item_row.cantidad_solicitada;
+      v_total_entregado := v_total_entregado + v_item_row.cantidad_entregada;
+
+      IF v_item_row.cantidad_entregada <> v_item_row.cantidad_solicitada
+         AND NULLIF(btrim(COALESCE(v_item_row.observacion_item, '')), '') IS NULL THEN
+        RAISE EXCEPTION 'El ítem "%" tiene entrega parcial (% de % solicitados). Debe contar con observación justificativa.',
+          v_item_row.nombre_comercial, v_item_row.cantidad_entregada, v_item_row.cantidad_solicitada;
+      END IF;
+
+      IF v_item_row.cantidad_entregada > 0 THEN
+        v_restante := v_item_row.cantidad_entregada;
+        v_costo_acumulado := 0;
+
+        FOR v_stock_lote IN
+          SELECT
+            s.id AS stock_id,
+            s.lote_id,
+            s.cantidad AS cantidad_actual,
+            l.numero_lote,
+            l.fecha_vencimiento,
+            COALESCE(l.precio_compra, 0) AS costo_lote,
+            COALESCE(l.precio_venta, v_item_row.precio_unitario_aplicado, v_item_row.precio_kairos, 0) AS precio_lote
+          FROM public.inventario_stock s
+          JOIN public.lotes l ON l.id = s.lote_id
+          WHERE l.medicamento_id = v_item_row.medicamento_id
+            AND s.area_codigo = 'FARMACIA'
+            AND s.cantidad > 0
+            AND l.activo = true
+            AND l.fecha_vencimiento >= CURRENT_DATE
+          ORDER BY l.fecha_vencimiento ASC, l.created_at ASC, l.id ASC
+          FOR UPDATE OF s
+        LOOP
+          EXIT WHEN v_restante <= 0;
+
+          v_tomar := LEAST(v_restante, v_stock_lote.cantidad_actual);
+
+          UPDATE public.inventario_stock
+             SET cantidad = cantidad - v_tomar,
+                 updated_at = now()
+           WHERE id = v_stock_lote.stock_id;
+
+          INSERT INTO public.dispensacion_item_lotes(
+            dispensacion_id,
+            dispensacion_item_id,
+            medicamento_id,
+            lote_id,
+            cantidad,
+            cantidad_reingresada,
+            costo_compra_lote,
+            precio_venta_lote
+          ) VALUES (
+            p_ficha_id,
+            v_item_row.id,
+            v_item_row.medicamento_id,
+            v_stock_lote.lote_id,
+            v_tomar,
+            0,
+            v_stock_lote.costo_lote,
+            v_stock_lote.precio_lote
+          );
+
+          v_costo_acumulado := v_costo_acumulado + (v_tomar * v_stock_lote.costo_lote);
+          v_restante := v_restante - v_tomar;
+          v_lotes_afectados := v_lotes_afectados + 1;
+
+          INSERT INTO public.auditoria_trazabilidad(
+            tipo_evento,
+            entidad_referencia_id,
+            tabla_referencia,
+            usuario_id,
+            area_origen,
+            area_destino,
+            medicamento_id,
+            lote_id,
+            cantidad,
+            descripcion,
+            detalles_extra
+          ) VALUES (
+            'SALIDA_FARMACIA_PREPARACION',
+            p_ficha_id,
+            'dispensaciones',
+            v_usuario,
+            'FARMACIA',
+            v_ficha.area_origen,
+            v_item_row.medicamento_id,
+            v_stock_lote.lote_id,
+            v_tomar,
+            'Despacho FEFO de ' || v_tomar || ' und. de ' || v_item_row.nombre_comercial || ' (Lote ' || v_stock_lote.numero_lote || ') en ficha ' || v_ficha.numero_ficha || ' hacia ' || v_ficha.area_origen,
+            jsonb_build_object(
+              'ficha_id', p_ficha_id,
+              'numero_ficha', v_ficha.numero_ficha,
+              'dispensacion_item_id', v_item_row.id,
+              'tipo_ficha', v_ficha.tipo_ficha,
+              'numero_lote', v_stock_lote.numero_lote,
+              'fecha_vencimiento', v_stock_lote.fecha_vencimiento,
+              'costo_compra_lote', v_stock_lote.costo_lote,
+              'precio_venta_lote', v_stock_lote.precio_lote,
+              'precio_unitario_aplicado', v_item_row.precio_unitario_aplicado
+            )
+          );
+        END LOOP;
+
+        IF v_restante > 0 THEN
+          RAISE EXCEPTION 'Stock vigente insuficiente en Farmacia para "%" al marcar listo para recojo (faltan % unidades). Ajusta la cantidad despachada.',
+            v_item_row.nombre_comercial, v_restante;
+        END IF;
+
+        UPDATE public.dispensacion_items
+           SET costo_unitario_aplicado = round(v_costo_acumulado / v_item_row.cantidad_entregada, 2)
+         WHERE id = v_item_row.id;
+      END IF;
+    END LOOP;
+
+    IF v_total_entregado <= 0 THEN
+      RAISE EXCEPTION 'No se puede marcar listo con 0 unidades despachadas en total.';
+    END IF;
+
+
+  UPDATE public.dispensaciones SET estado='LISTO_PARA_RECOJO',fecha_listo_recojo=now(),
+   preparado_por=coalesce(preparado_por,v_usuario),notas_farmacia=v_notas,updated_at=now() WHERE id=p_ficha_id;
+ ELSIF v_accion='CONFIRMAR_ENTREGA' THEN
+  IF v_rol<>'ENFERMERIA' OR NOT public.puede_consultar_ficha_hu006(v_ficha.area_origen) THEN
+   RAISE EXCEPTION 'La recepción física la confirma el personal del área solicitante.' USING ERRCODE='42501'; END IF;
+  IF v_ficha.estado<>'LISTO_PARA_RECOJO' OR NOT EXISTS(SELECT 1 FROM public.dispensacion_item_lotes WHERE dispensacion_id=p_ficha_id) THEN
+   RAISE EXCEPTION 'Farmacia debe revisar y marcar listo este pedido antes de recibirlo.'; END IF;
+  IF p_receptor_id IS DISTINCT FROM v_usuario THEN RAISE EXCEPTION 'Debes confirmar tu propia recepción.' USING ERRCODE='42501'; END IF;
+  v_recibido_por:=public.validar_receptor_ficha_hu003(v_usuario,v_ficha.area_origen);
+  UPDATE public.dispensaciones SET estado='ENTREGADO',entregado_por=v_usuario,receptor_id=v_usuario,
+   recibido_por=v_recibido_por,observacion_entrega=v_notas,fecha_entrega=now(),updated_at=now() WHERE id=p_ficha_id;
+ ELSIF v_accion='ANULAR_FICHA' THEN
+  IF length(coalesce(v_motivo,'')) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'El motivo es obligatorio (5 a 500 caracteres).'; END IF;
+  IF v_rol='ENFERMERIA' AND (v_ficha.estado<>'SOLICITADO' OR v_ficha.solicitado_por<>v_usuario) THEN
+   RAISE EXCEPTION 'Solo puedes cancelar tu pedido antes de que Farmacia lo tome.' USING ERRCODE='42501'; END IF;
+  IF v_ficha.estado='LISTO_PARA_RECOJO' AND EXISTS(SELECT 1 FROM public.dispensacion_item_lotes WHERE dispensacion_id=p_ficha_id) THEN
+   IF v_rol NOT IN('FARMACIA','ADMINISTRADOR') OR NOT coalesce(p_confirmar_existencia,false) THEN
+    RAISE EXCEPTION 'Farmacia debe confirmar que conserva físicamente todos los productos antes de reincorporarlos.' USING ERRCODE='22023'; END IF;
+      -- Contra-asiento: reingresar cada lote descontado al stock de FARMACIA sin borrar movimientos históricos
+      FOR v_lote_desp IN
+        SELECT
+          dil.id,
+          dil.medicamento_id,
+          dil.lote_id,
+          dil.cantidad,
+          dil.cantidad_reingresada,
+          l.numero_lote,
+          m.nombre_comercial
+        FROM public.dispensacion_item_lotes dil
+        JOIN public.lotes l ON l.id = dil.lote_id
+        JOIN public.medicamentos m ON m.id = dil.medicamento_id
+        WHERE dil.dispensacion_id = p_ficha_id
+          AND dil.cantidad > dil.cantidad_reingresada
+        ORDER BY dil.id ASC
+        FOR UPDATE OF dil
+      LOOP
+        v_devolver := v_lote_desp.cantidad - v_lote_desp.cantidad_reingresada;
+
+        INSERT INTO public.inventario_stock(
+          lote_id,
+          area_codigo,
+          cantidad,
+          updated_at
+        ) VALUES (
+          v_lote_desp.lote_id,
+          'FARMACIA',
+          v_devolver,
+          now()
+        )
+        ON CONFLICT (lote_id, area_codigo)
+        DO UPDATE SET
+          cantidad = public.inventario_stock.cantidad + EXCLUDED.cantidad,
+          updated_at = now();
+
+        UPDATE public.dispensacion_item_lotes
+           SET cantidad_reingresada = cantidad,
+               reingresado_at = now()
+         WHERE id = v_lote_desp.id;
+
+        v_unidades_reingresadas := v_unidades_reingresadas + v_devolver;
+        v_lotes_afectados := v_lotes_afectados + 1;
+
+        INSERT INTO public.auditoria_trazabilidad(
+          tipo_evento,
+          entidad_referencia_id,
+          tabla_referencia,
+          usuario_id,
+          area_origen,
+          area_destino,
+          medicamento_id,
+          lote_id,
+          cantidad,
+          descripcion,
+          detalles_extra
+        ) VALUES (
+          'REINGRESO_ANULACION_FICHA',
+          p_ficha_id,
+          'dispensaciones',
+          v_usuario,
+          v_ficha.area_origen,
+          'FARMACIA',
+          v_lote_desp.medicamento_id,
+          v_lote_desp.lote_id,
+          v_devolver,
+          'Contra-asiento de reingreso a Farmacia de ' || v_devolver || ' und. de ' || v_lote_desp.nombre_comercial || ' (Lote ' || v_lote_desp.numero_lote || ') por anulación de ficha ' || v_ficha.numero_ficha,
+          jsonb_build_object(
+            'ficha_id', p_ficha_id,
+            'numero_ficha', v_ficha.numero_ficha,
+            'numero_lote', v_lote_desp.numero_lote,
+            'motivo_anulacion', v_motivo,
+            'operacion_id', p_operacion_id
+          )
+        );
+      END LOOP;
+
+  END IF;
+  UPDATE public.dispensaciones SET estado='CANCELADO',anulado_por=v_usuario,motivo_anulacion=v_motivo,fecha_anulacion=now(),updated_at=now() WHERE id=p_ficha_id;
+ END IF;
+ SELECT * INTO v_ficha FROM public.dispensaciones WHERE id=p_ficha_id;
+ -- Una segunda toma con otro identificador no produce otra transición ni otro aviso.
+ IF v_estado_anterior IS DISTINCT FROM v_ficha.estado THEN
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,area_origen,area_destino,cantidad,
+    estado_anterior,estado_nuevo,descripcion,detalles_extra)
+  VALUES(CASE v_accion WHEN 'INICIAR_PREPARACION' THEN 'FICHA_EN_PREPARACION' WHEN 'MARCAR_LISTO_RECOJO' THEN 'FICHA_LISTA_PARA_RECOJO'
+    WHEN 'CONFIRMAR_ENTREGA' THEN 'FICHA_ENTREGADA' ELSE 'FICHA_ANULADA' END,p_ficha_id,'dispensaciones',v_usuario,
+    'FARMACIA',v_ficha.area_origen,(SELECT sum(cantidad_entregada) FROM public.dispensacion_items WHERE dispensacion_id=p_ficha_id),
+    jsonb_build_object('estado',v_estado_anterior),jsonb_build_object('estado',v_ficha.estado),
+    CASE v_accion WHEN 'MARCAR_LISTO_RECOJO' THEN 'Pedido listo; unidades separadas y descontadas de Farmacia'
+     WHEN 'CONFIRMAR_ENTREGA' THEN 'Recepción física confirmada por el área, sin nuevo descuento'
+     WHEN 'ANULAR_FICHA' THEN v_motivo ELSE 'Farmacia inició la preparación' END,
+    jsonb_build_object('ficha_id',p_ficha_id,'operacion_id',p_operacion_id,'motivo',v_motivo,
+     'existencia_fisica_confirmada',coalesce(p_confirmar_existencia,false),'unidades_reintegradas',v_unidades_reingresadas,
+     'accion',CASE WHEN v_accion='ANULAR_FICHA' AND v_rol='FARMACIA' AND v_estado_anterior='SOLICITADO' THEN 'RECHAZO_FARMACIA' ELSE v_accion END,
+     'productos',(SELECT jsonb_agg(jsonb_build_object('medicamento_id',medicamento_id,'solicitado',cantidad_solicitada,
+      'preparado',cantidad_entregada,'observacion',observacion_item)) FROM public.dispensacion_items WHERE dispensacion_id=p_ficha_id)));
+ END IF;
+ INSERT INTO public.operaciones_atencion_ficha(operacion_id,ficha_id,usuario_id,accion,datos) VALUES(p_operacion_id,p_ficha_id,v_usuario,v_accion,v_datos);
+ UPDATE public.dispensaciones SET operacion_atencion_id=p_operacion_id WHERE id=p_ficha_id;
+ RETURN public.obtener_detalle_ficha_hu007(p_ficha_id);
+END;$function$;
+REVOKE ALL ON FUNCTION public.procesar_atencion_ficha_hu008(uuid,uuid,text,jsonb,text,text,uuid,text,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.procesar_atencion_ficha_hu008(uuid,uuid,text,jsonb,text,text,uuid,text,boolean) TO authenticated;
+CREATE OR REPLACE FUNCTION public.procesar_ficha_dispensacion_hu008_hu011(p_operacion_id uuid,p_ficha_id uuid,p_accion text,
+ p_items jsonb DEFAULT '[]',p_notas text DEFAULT NULL,p_motivo text DEFAULT NULL,p_receptor_id uuid DEFAULT NULL,p_recibido_por text DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT public.procesar_atencion_ficha_hu008(p_operacion_id,p_ficha_id,p_accion,p_items,p_notas,p_motivo,p_receptor_id,p_recibido_por,false);
+$fn$;
+CREATE OR REPLACE FUNCTION public.consultar_kardex_medicamento_hu025(p_medicamento_id uuid, p_limite integer DEFAULT 150)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_limite INTEGER := LEAST(GREATEST(COALESCE(p_limite, 150), 1), 500);
+  v_resultado JSONB;
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL THEN
+    RAISE EXCEPTION 'Debes iniciar sesión para consultar el Kardex del producto.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_medicamento_id IS NULL THEN
+    RAISE EXCEPTION 'Identificador de medicamento inválido.';
+  END IF;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', a.id,
+        'tipo_evento', a.tipo_evento,
+        'naturaleza_movimiento', CASE
+          WHEN a.tipo_evento IN ('INGRESO_ALMACEN', 'REGISTRO_MEDICAMENTO_LOTE', 'INGRESO_LOTE_EXISTENTE', 'REINGRESO_ANULACION_FICHA') THEN 'ENTRADA'
+          WHEN a.tipo_evento IN ('CONSUMO_FICHA_AREA', 'SALIDA_FARMACIA_PREPARACION', 'DISPENSACION_AREA') THEN 'SALIDA'
+          WHEN a.tipo_evento IN (
+            'TRANSFERENCIA_FARMACIA',
+            'TRANSFERENCIA_ALMACEN_FARMACIA',
+            'ENVIO_ALMACEN_A_FARMACIA',
+            'CONFIRMAR_RECEPCION_FARMACIA',
+            'RECHAZAR_ENVIO_FARMACIA',
+            'DESPACHO_PEDIDO_ABASTECIMIENTO',
+            'CONFIRMAR_RECEPCION_PEDIDO_ABASTECIMIENTO',
+            'DESPACHO_PEDIDO',
+            'RECEPCION_PEDIDO'
+          ) THEN 'TRANSFERENCIA'
+          ELSE 'AJUSTE'
+        END,
+        'fecha_evento', a.fecha,
+        'usuario_id', a.usuario_id,
+        'usuario_nombre', COALESCE(u.nombre, 'Sistema'),
+        'usuario_rol', u.rol,
+        'area_origen', a.area_origen,
+        'area_destino', a.area_destino,
+        'lote_id', a.lote_id,
+        'numero_lote', COALESCE(l.numero_lote, a.detalles_extra->>'numero_lote'),
+        'fecha_vencimiento', l.fecha_vencimiento,
+        'cantidad', a.cantidad,
+        'entidad_referencia_id', a.entidad_referencia_id,
+        'tabla_referencia', a.tabla_referencia,
+        'numero_ficha', a.detalles_extra->>'numero_ficha',
+        'descripcion', a.descripcion,
+        'detalles_extra', a.detalles_extra
+      )
+      ORDER BY a.fecha DESC, a.id DESC
+    ),
+    '[]'::JSONB
+  ) INTO v_resultado
+  FROM (
+    SELECT *
+    FROM public.auditoria_trazabilidad a
+    WHERE a.medicamento_id = p_medicamento_id
+    ORDER BY a.fecha DESC, a.id DESC
+    LIMIT v_limite
+  ) a
+  LEFT JOIN public.profiles u ON u.id = a.usuario_id
+  LEFT JOIN public.lotes l ON l.id = a.lote_id;
+
+  RETURN v_resultado;
+END;
+$function$
+;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Consolidación: migracion_avisos_operativos_2026_11_30.sql
+-- Bandeja transaccional + cola duradera. FCM se envía tras commit, nunca desde Flutter.
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+ALTER TABLE public.notificaciones ALTER COLUMN instalacion_id DROP NOT NULL;
+ALTER TABLE public.notificaciones DROP CONSTRAINT notificaciones_tipo_check;
+ALTER TABLE public.notificaciones ADD CONSTRAINT notificaciones_tipo_check CHECK(tipo IN
+ ('PRUEBA','PEDIDO_AREA','PEDIDO_LISTO','ABASTECIMIENTO_SOLICITADO','ABASTECIMIENTO_LISTO'));
+ALTER TABLE public.notificaciones ADD COLUMN destino_tipo text CHECK(destino_tipo IN('FICHA','ABASTECIMIENTO')),
+ ADD COLUMN destino_id uuid, ADD COLUMN area_codigo text;
+CREATE TABLE public.notificaciones_envios(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), notificacion_id uuid NOT NULL REFERENCES public.notificaciones(id) ON DELETE CASCADE,
+ instalacion_id uuid NOT NULL REFERENCES public.dispositivos_push(instalacion_id) ON DELETE CASCADE,
+ estado text NOT NULL DEFAULT 'pendiente' CHECK(estado IN('pendiente','enviando','enviado','error')),
+ intentos integer NOT NULL DEFAULT 0, proximo_intento timestamptz NOT NULL DEFAULT now(),
+ reclamado_en timestamptz, reclamacion uuid, enviado_en timestamptz,
+ UNIQUE(notificacion_id,instalacion_id)
+);
+CREATE INDEX avisos_cola_pendientes ON public.notificaciones_envios(proximo_intento) WHERE estado<>'enviado';
+ALTER TABLE public.notificaciones_envios ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.notificaciones_envios FROM PUBLIC,anon,authenticated;
+GRANT ALL ON public.notificaciones_envios TO service_role;
+
+CREATE FUNCTION public.destinatario_aviso_operativo(p_usuario uuid,p_tipo text,p_area text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
+ SELECT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=p_usuario AND p.activo AND (
+  (p_tipo IN('PEDIDO_AREA','ABASTECIMIENTO_LISTO') AND p.rol='FARMACIA') OR
+  (p_tipo='ABASTECIMIENTO_SOLICITADO' AND p.rol='ALMACEN') OR
+  (p_tipo='PEDIDO_LISTO' AND p.rol='ENFERMERIA' AND (
+   EXISTS(SELECT 1 FROM unnest(coalesce(p.areas_asignadas,'{}'::text[])) a(codigo) WHERE lower(a.codigo)=lower(p_area)) OR
+   EXISTS(SELECT 1 FROM public.profile_areas pa JOIN public.areas a ON a.id=pa.area_id WHERE pa.profile_id=p.id AND lower(a.codigo)=lower(p_area))))));
+$fn$;
+REVOKE ALL ON FUNCTION public.destinatario_aviso_operativo(uuid,text,text) FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION public.solicitar_envio_avisos() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v_secreto text;
+BEGIN
+ WITH agotados AS (
+  UPDATE public.notificaciones_envios SET estado='error',reclamacion=NULL
+   WHERE estado='enviando' AND intentos>=5 AND reclamado_en<now()-interval '5 minutes' RETURNING notificacion_id
+ ) UPDATE public.notificaciones SET envio_estado='error' WHERE id IN(SELECT notificacion_id FROM agotados);
+ IF NOT EXISTS(SELECT 1 FROM public.notificaciones_envios WHERE intentos<5 AND (
+  estado IN('pendiente','error') AND proximo_intento<=now()
+  OR estado='enviando' AND reclamado_en<now()-interval '5 minutes')) THEN RETURN; END IF;
+ SELECT decrypted_secret INTO v_secreto FROM vault.decrypted_secrets WHERE name='sitra_avisos_despacho' LIMIT 1;
+ IF v_secreto IS NULL THEN RETURN; END IF;
+ PERFORM net.http_post(url:='https://nedeqnvpkalrchswrapr.supabase.co/functions/v1/despachar-avisos',
+  headers:=jsonb_build_object('Content-Type','application/json','x-sitra-dispatch',v_secreto),body:='{}'::jsonb,timeout_milliseconds:=5000);
+END;$fn$;
+REVOKE ALL ON FUNCTION public.solicitar_envio_avisos() FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION public.crear_aviso_operativo(p_tipo text,p_entidad uuid,p_area text,p_titulo text,p_mensaje text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE u record; v_id uuid; v_evento uuid:=md5(p_tipo||':'||p_entidad::text)::uuid;
+BEGIN
+ FOR u IN SELECT p.id FROM public.profiles p WHERE public.destinatario_aviso_operativo(p.id,p_tipo,p_area) LOOP
+  v_id:=NULL;
+  INSERT INTO public.notificaciones(usuario_id,solicitud_id,tipo,titulo,mensaje,origen,destino_tipo,destino_id,area_codigo)
+   VALUES(u.id,v_evento,p_tipo,p_titulo,p_mensaje,'SITRA-Luz · Pedidos',
+     CASE WHEN p_tipo IN('PEDIDO_AREA','PEDIDO_LISTO') THEN 'FICHA' ELSE 'ABASTECIMIENTO' END,p_entidad,p_area)
+   ON CONFLICT(usuario_id,solicitud_id) DO NOTHING RETURNING id INTO v_id;
+  IF v_id IS NOT NULL THEN
+   INSERT INTO public.notificaciones_envios(notificacion_id,instalacion_id)
+    SELECT v_id,d.instalacion_id FROM public.dispositivos_push d WHERE d.usuario_id=u.id AND d.activo ON CONFLICT DO NOTHING;
+  END IF;
+ END LOOP;
+ PERFORM public.solicitar_envio_avisos();
+END;$fn$;
+REVOKE ALL ON FUNCTION public.crear_aviso_operativo(text,uuid,text,text,text) FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION public.avisar_cambio_ficha() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v_area text;
+BEGIN
+ SELECT nombre INTO v_area FROM public.areas WHERE codigo=NEW.area_origen;
+ IF TG_OP='INSERT' AND NEW.estado='SOLICITADO' THEN
+  PERFORM public.crear_aviso_operativo('PEDIDO_AREA',NEW.id,NEW.area_origen,'Nuevo pedido de '||coalesce(v_area,NEW.area_origen),
+   'Pedido '||NEW.numero_ficha||'. Revisa los productos solicitados.');
+ ELSIF TG_OP='UPDATE' AND NEW.estado='LISTO_PARA_RECOJO' AND OLD.estado IS DISTINCT FROM NEW.estado THEN
+  PERFORM public.crear_aviso_operativo('PEDIDO_LISTO',NEW.id,NEW.area_origen,'Pedido listo para recojo',
+   'Farmacia preparó el pedido '||NEW.numero_ficha||' de '||coalesce(v_area,NEW.area_origen)||'. Confirma la recepción después de recogerlo.');
+ END IF;
+ RETURN NEW;
+END;$fn$;
+REVOKE ALL ON FUNCTION public.avisar_cambio_ficha() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER avisos_ficha AFTER INSERT OR UPDATE OF estado ON public.dispensaciones FOR EACH ROW EXECUTE FUNCTION public.avisar_cambio_ficha();
+
+CREATE FUNCTION public.avisar_cambio_abastecimiento() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF TG_OP='INSERT' AND NEW.estado='PENDIENTE' AND NEW.iniciativa='SOLICITUD_FARMACIA' THEN
+  PERFORM public.crear_aviso_operativo('ABASTECIMIENTO_SOLICITADO',NEW.id,'FARMACIA','Farmacia solicita abastecimiento',
+   'Solicitud '||coalesce(NEW.codigo,NEW.id::text)||'. Revisa los productos y prepara el abastecimiento.');
+ ELSIF NEW.estado='LISTO' AND (TG_OP='INSERT' OR OLD.estado IS DISTINCT FROM NEW.estado) THEN
+  PERFORM public.crear_aviso_operativo('ABASTECIMIENTO_LISTO',NEW.id,'FARMACIA','Abastecimiento listo desde Almacén',
+   'Solicitud '||coalesce(NEW.codigo,NEW.id::text)||'. Revisa el despacho y confirma las cantidades cuando lo recibas.');
+ END IF;
+ RETURN NEW;
+END;$fn$;
+REVOKE ALL ON FUNCTION public.avisar_cambio_abastecimiento() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER avisos_abastecimiento AFTER INSERT OR UPDATE OF estado ON public.pedidos_abastecimiento FOR EACH ROW EXECUTE FUNCTION public.avisar_cambio_abastecimiento();
+
+CREATE FUNCTION public.reclamar_envios_avisos(p_limite integer DEFAULT 20) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE v_resultado jsonb;
+BEGIN
+ WITH candidatos AS (
+  SELECT e.id FROM public.notificaciones_envios e JOIN public.notificaciones n ON n.id=e.notificacion_id
+   JOIN public.dispositivos_push d ON d.instalacion_id=e.instalacion_id AND d.usuario_id=n.usuario_id AND d.activo
+   WHERE public.destinatario_aviso_operativo(n.usuario_id,n.tipo,n.area_codigo) AND e.intentos<5 AND (
+    e.estado IN('pendiente','error') AND e.proximo_intento<=now() OR e.estado='enviando' AND e.reclamado_en<now()-interval '5 minutes')
+   ORDER BY e.proximo_intento,e.id LIMIT least(greatest(p_limite,1),50) FOR UPDATE OF e SKIP LOCKED
+ ), reclamados AS (
+  UPDATE public.notificaciones_envios e SET estado='enviando',intentos=intentos+1,reclamado_en=now(),reclamacion=gen_random_uuid()
+   FROM candidatos c WHERE e.id=c.id RETURNING e.*
+ ) SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'reclamacion',e.reclamacion,'notificacion_id',n.id,
+   'instalacion_id',d.instalacion_id,'usuario_id',n.usuario_id,'token',d.token,'titulo',n.titulo,'mensaje',n.mensaje,'tipo',n.tipo)),'[]')
+   INTO v_resultado FROM reclamados e JOIN public.notificaciones n ON n.id=e.notificacion_id JOIN public.dispositivos_push d ON d.instalacion_id=e.instalacion_id;
+ RETURN v_resultado;
+END;$fn$;
+REVOKE ALL ON FUNCTION public.reclamar_envios_avisos(integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.reclamar_envios_avisos(integer) TO service_role;
+
+CREATE FUNCTION public.finalizar_envio_aviso(p_id uuid,p_reclamacion uuid,p_exito boolean,p_token_invalido boolean DEFAULT false,p_token text DEFAULT NULL) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE e public.notificaciones_envios%ROWTYPE; n public.notificaciones%ROWTYPE;
+BEGIN
+ SELECT * INTO e FROM public.notificaciones_envios WHERE id=p_id AND reclamacion=p_reclamacion AND estado='enviando' FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ SELECT * INTO STRICT n FROM public.notificaciones WHERE id=e.notificacion_id;
+ IF p_token_invalido THEN
+  UPDATE public.dispositivos_push SET activo=false WHERE instalacion_id=e.instalacion_id AND usuario_id=n.usuario_id AND token=p_token;
+ END IF;
+ UPDATE public.notificaciones_envios SET estado=CASE WHEN p_exito THEN 'enviado' ELSE 'error' END,
+  reclamacion=NULL,enviado_en=CASE WHEN p_exito THEN now() ELSE NULL END,
+  intentos=CASE WHEN p_token_invalido THEN 5 ELSE intentos END,
+  proximo_intento=now()+least(e.intentos*e.intentos,30)*interval '1 minute' WHERE id=p_id;
+ UPDATE public.notificaciones SET envio_estado=CASE
+  WHEN NOT EXISTS(SELECT 1 FROM public.notificaciones_envios WHERE notificacion_id=n.id AND estado<>'enviado') THEN 'enviado'
+  WHEN EXISTS(SELECT 1 FROM public.notificaciones_envios WHERE notificacion_id=n.id AND estado='error') THEN 'error' ELSE 'enviando' END,intento_en=now() WHERE id=n.id;
+ RETURN true;
+END;$fn$;
+REVOKE ALL ON FUNCTION public.finalizar_envio_aviso(uuid,uuid,boolean,boolean,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.finalizar_envio_aviso(uuid,uuid,boolean,boolean,text) TO service_role;
+SELECT cron.schedule('sitra-despachar-avisos','* * * * *','select public.solicitar_envio_avisos()');
+DO $publication$
+BEGIN
+ IF EXISTS(SELECT 1 FROM pg_publication WHERE pubname='supabase_realtime')
+  AND NOT EXISTS(SELECT 1 FROM pg_publication_tables WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='notificaciones') THEN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.notificaciones;
+ END IF;
+END;$publication$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_historial_personal_farmacia_2026_12_01.sql
+-- Historial personal de Farmacia, solo consulta y alcance validado en servidor.
+-- Conserva UTC de almacenamiento y límites de calendario America/Lima.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.consultar_historial_farmacia_hu006(p_historial text, p_area text DEFAULT NULL::text, p_estado text DEFAULT NULL::text, p_tipo_ficha text DEFAULT NULL::text, p_prioridad text DEFAULT NULL::text, p_turno text DEFAULT NULL::text, p_busqueda text DEFAULT NULL::text, p_limite integer DEFAULT 40, p_desde integer DEFAULT 0, p_fecha_inicio date DEFAULT NULL, p_fecha_fin date DEFAULT NULL)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+ SET TimeZone TO 'America/Lima'
+AS $function$
+DECLARE
+  v_historial text := upper(btrim(coalesce(p_historial,'')));
+  v_rol TEXT := public.sitra_rol_actual();
+  v_uid UUID := auth.uid();
+  v_area TEXT := NULLIF(btrim(COALESCE(p_area, '')), '');
+  v_estado TEXT := NULLIF(upper(btrim(COALESCE(p_estado, ''))), '');
+  v_tipo_ficha TEXT := NULLIF(upper(btrim(COALESCE(p_tipo_ficha, ''))), '');
+  v_prioridad TEXT := NULLIF(upper(btrim(COALESCE(p_prioridad, ''))), '');
+  v_turno TEXT := NULLIF(upper(btrim(COALESCE(p_turno, ''))), '');
+  v_busqueda TEXT := NULLIF(btrim(COALESCE(p_busqueda, '')), '');
+  v_limite INTEGER := LEAST(GREATEST(COALESCE(p_limite, 40), 1), 300);
+  v_resultado JSONB;
+  v_desde INTEGER := GREATEST(COALESCE(p_desde,0),0);
+BEGIN
+  IF v_uid IS NULL OR v_rol IS NULL OR v_rol NOT IN ('ADMINISTRADOR','FARMACIA') THEN
+    RAISE EXCEPTION 'Sin permiso para consultar pedidos clínicos.' USING ERRCODE='42501'; END IF;
+  IF v_historial NOT IN ('REGISTRADAS','ATENDIDAS') THEN RAISE EXCEPTION 'Seleccione un historial válido.' USING ERRCODE='22023'; END IF;
+  IF upper(COALESCE(v_area,''))='TODAS' THEN v_area:=NULL; END IF;
+  IF v_area IS NOT NULL THEN
+    SELECT codigo INTO v_area FROM public.areas WHERE lower(codigo)=lower(v_area);
+    IF NOT FOUND THEN RAISE EXCEPTION 'El área solicitada no existe.' USING ERRCODE='22023'; END IF;
+    IF NOT public.puede_consultar_ficha_hu006(v_area) THEN
+      RAISE EXCEPTION 'No tienes permiso para consultar pedidos de esa área.' USING ERRCODE='42501'; END IF;
+  END IF;
+
+  IF p_fecha_inicio IS NOT NULL AND p_fecha_fin IS NOT NULL AND p_fecha_inicio > p_fecha_fin THEN
+    RAISE EXCEPTION 'La fecha de inicio no puede ser posterior a la fecha de fin.' USING ERRCODE='22023';
+  END IF;
+
+  WITH stock_farmacia AS (
+    SELECT
+      l.medicamento_id,
+      COALESCE(SUM(s.cantidad), 0)::INTEGER AS farmacia_disponible
+    FROM public.inventario_stock s
+    JOIN public.lotes l ON l.id = s.lote_id
+    WHERE s.area_codigo = 'FARMACIA'
+      AND s.cantidad > 0
+      AND l.activo = true
+      AND l.fecha_vencimiento >= CURRENT_DATE
+    GROUP BY l.medicamento_id
+  ),
+  fichas_contexto AS (
+    SELECT
+      d.*,
+      COALESCE(a.nombre, d.area_origen) AS area_nombre,
+      COALESCE(a.tema_color, 'AZUL') AS area_tema_color,
+      COALESCE(d.solicitud_datos #>> '{confirmacion_kit,kit_nombre}',k.nombre) AS kit_nombre,
+      ps.nombre AS solicitado_por_nombre,
+      pp.nombre AS preparado_por_nombre,
+      pe.nombre AS entregado_por_nombre,
+      pa.nombre AS anulado_por_nombre
+    FROM public.dispensaciones d
+    LEFT JOIN public.areas a ON a.codigo = d.area_origen
+    LEFT JOIN public.kits k ON k.id = d.kit_id
+    LEFT JOIN public.profiles ps ON ps.id = d.solicitado_por
+    LEFT JOIN public.profiles pp ON pp.id = d.preparado_por
+    LEFT JOIN public.profiles pe ON pe.id = d.entregado_por
+    LEFT JOIN public.profiles pa ON pa.id = d.anulado_por
+    WHERE public.puede_consultar_ficha_hu006(d.area_origen)
+      AND (v_area IS NULL OR d.area_origen=v_area)
+      AND (
+        (v_historial='REGISTRADAS' AND d.solicitado_por=v_uid)
+        OR (v_historial='ATENDIDAS' AND (
+          d.preparado_por=v_uid OR d.anulado_por=v_uid
+          OR EXISTS(SELECT 1 FROM public.operaciones_atencion_ficha op
+            WHERE op.ficha_id=d.id AND op.usuario_id=v_uid
+              AND op.accion IN ('INICIAR_PREPARACION','MARCAR_LISTO_RECOJO','ANULAR_FICHA'))
+          OR EXISTS(SELECT 1 FROM public.auditoria_trazabilidad au
+            WHERE au.entidad_referencia_id=d.id AND au.tabla_referencia='dispensaciones'
+              AND au.usuario_id=v_uid AND au.tipo_evento IN
+                ('FICHA_EN_PREPARACION','FICHA_DESPACHO_ACTUALIZADO','FICHA_LISTA_PARA_RECOJO',
+                 'FICHA_ANULADA','FICHA_ANULADA_CON_CONTRAASIENTO'))
+        ))
+      )
+  ), fichas_filtradas AS (
+    SELECT d.* FROM fichas_contexto d
+    WHERE (p_fecha_inicio IS NULL OR d.fecha_creacion >= (p_fecha_inicio::timestamp AT TIME ZONE 'America/Lima'))
+      AND (p_fecha_fin IS NULL OR d.fecha_creacion < ((p_fecha_fin + 1)::timestamp AT TIME ZONE 'America/Lima'))
+      AND (v_estado IS NULL OR v_estado = 'TODOS' OR d.estado = v_estado)
+      AND (v_tipo_ficha IS NULL OR v_tipo_ficha = 'TODOS' OR d.tipo_ficha = v_tipo_ficha)
+      AND (v_prioridad IS NULL OR v_prioridad = 'TODAS' OR d.prioridad = v_prioridad)
+      AND (v_turno IS NULL OR v_turno = 'TODOS' OR d.turno = v_turno)
+      AND (
+        v_busqueda IS NULL
+        OR COALESCE(d.numero_ficha, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.paciente_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.madre_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recien_nacido_apellidos, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.doctor_nombre, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.recibido_por, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.diagnostico_motivo, '') ILIKE '%' || v_busqueda || '%'
+        OR COALESCE(d.kit_nombre, '') ILIKE '%' || v_busqueda || '%'
+      )
+  ), pagina AS (
+    SELECT * FROM fichas_filtradas ORDER BY fecha_creacion DESC,id DESC LIMIT v_limite OFFSET v_desde
+  )
+  SELECT jsonb_build_object('fichas', COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', f.id,
+        'numero_ficha', f.numero_ficha,
+        'tipo', f.tipo,
+        'tipo_ficha', f.tipo_ficha,
+        'kit_id', f.kit_id,
+        'kit_nombre', f.kit_nombre,
+        'area_origen', f.area_origen,
+        'area_nombre', f.area_nombre,
+        'area_tema_color', f.area_tema_color,
+        'turno', f.turno,
+        'prioridad', f.prioridad,
+        'estado', f.estado,
+        'tipo_atencion', f.tipo_atencion,
+        'financiamiento_id', f.financiamiento_id,
+        'financiamiento_nombre_aplicado', f.financiamiento_nombre_aplicado,
+        'doctor_id', f.doctor_id,
+        'doctor_nombre', f.doctor_nombre,
+        'receptor_id', f.receptor_id,
+        'recibido_por', f.recibido_por,
+        'paciente_nombre', f.paciente_nombre,
+        'procedencia', f.procedencia,
+        'procedencia_detalle', f.procedencia_detalle,
+        'diagnostico_motivo', f.diagnostico_motivo,
+        'madre_nombre', f.madre_nombre,
+        'habitacion', f.habitacion,
+        'recien_nacido_apellidos', f.recien_nacido_apellidos,
+        'tipo_parto', f.tipo_parto,
+        'observaciones', f.observaciones,
+        'notas_farmacia', f.notas_farmacia,
+        'observacion_entrega', f.observacion_entrega,
+        'solicitado_por', f.solicitado_por,
+        'solicitado_por_nombre', f.solicitado_por_nombre,
+        'preparado_por', f.preparado_por,
+        'preparado_por_nombre', f.preparado_por_nombre,
+        'entregado_por', f.entregado_por,
+        'entregado_por_nombre', f.entregado_por_nombre,
+        'anulado_por', f.anulado_por,
+        'anulado_por_nombre', f.anulado_por_nombre,
+        'motivo_anulacion', f.motivo_anulacion,
+        'fecha_creacion', f.fecha_creacion,
+        'fecha_preparacion', f.fecha_preparacion,
+        'fecha_listo_recojo', f.fecha_listo_recojo,
+        'fecha_entrega', f.fecha_entrega,
+        'fecha_anulacion', f.fecha_anulacion,
+        'updated_at', f.updated_at,
+        'items', COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', di.id,
+              'medicamento_id', di.medicamento_id,
+              'nombre_comercial', m.nombre_comercial,
+              'principio_activo', m.principio_activo,
+              'presentacion', m.presentacion,
+              'laboratorio', m.laboratorio,
+              'unidad', m.unidad_presentacion,
+              'categoria_item', di.categoria_item,
+              'cantidad_solicitada', di.cantidad_solicitada,
+              'cantidad_entregada', di.cantidad_entregada,
+              'observacion_item', di.observacion_item,
+              'origen_kit', di.origen_kit,
+          'kit_origen_id', di.kit_origen_id,
+              'precio_kairos_aplicado', di.precio_kairos_aplicado,
+              'porcentaje_descuento_aplicado', di.porcentaje_descuento_aplicado,
+              'precio_unitario_aplicado', di.precio_unitario_aplicado,
+              'costo_unitario_aplicado', di.costo_unitario_aplicado,
+              'farmacia_disponible', COALESCE(sf.farmacia_disponible, 0)
+            )
+            ORDER BY di.categoria_item ASC, m.nombre_comercial ASC
+          )
+          FROM public.dispensacion_items di
+          JOIN public.medicamentos m ON m.id = di.medicamento_id
+          LEFT JOIN stock_farmacia sf ON sf.medicamento_id = di.medicamento_id
+          WHERE di.dispensacion_id = f.id
+        ), '[]'::JSONB)
+      )
+      ORDER BY f.fecha_creacion DESC, f.id DESC
+    ),
+    '[]'::JSONB
+  ), 'total',(SELECT count(*) FROM fichas_filtradas),
+    'resumen',jsonb_build_object('ACTIVAS_URGENTES',(SELECT count(*) FROM fichas_contexto WHERE prioridad='URGENTE' AND estado IN ('SOLICITADO','EN_PREPARACION','LISTO_PARA_RECOJO')),'TODOS',(SELECT count(*) FROM fichas_contexto),'SOLICITADO',(SELECT count(*) FROM fichas_contexto WHERE estado='SOLICITADO'),'EN_PREPARACION',(SELECT count(*) FROM fichas_contexto WHERE estado='EN_PREPARACION'),'LISTO_PARA_RECOJO',(SELECT count(*) FROM fichas_contexto WHERE estado='LISTO_PARA_RECOJO'),'ENTREGADO',(SELECT count(*) FROM fichas_contexto WHERE estado='ENTREGADO'),'CANCELADO',(SELECT count(*) FROM fichas_contexto WHERE estado='CANCELADO')), 'desde',v_desde,'limite',v_limite) INTO v_resultado
+  FROM pagina f;
+
+  RETURN v_resultado;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date) TO authenticated;
+COMMENT ON FUNCTION public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date) IS 'Historial personal de fichas registradas o atendidas. Fechas de creación inclusivas de Perú. No registra movimientos.';
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_calendario_peru_2026_12_01.sql
+-- Conservar UTC del servidor y timestamptz. Las reglas que usan CURRENT_DATE
+-- deben evaluar el día civil peruano, no el cambio de día UTC a las 19:00 de Perú.
+-- ALTER FUNCTION conserva cuerpo, permisos y search_path; no modifica datos.
+BEGIN;
+ALTER FUNCTION public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.consultar_stock_ubicaciones(text,integer,integer) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.obtener_detalle_ficha_hu007(uuid) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.procesar_abastecimiento_sin_reporte(uuid,text,text,jsonb,text,text) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.procesar_atencion_ficha_hu008(uuid,uuid,text,jsonb,text,text,uuid,text,boolean) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.registrar_abastecimiento_interno(uuid,text,text,text,text,jsonb,text) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.registrar_ficha_hu003(uuid,uuid,jsonb) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.registrar_ingreso_lote_hu024(uuid,jsonb,jsonb) SET TimeZone TO 'America/Lima';
+ALTER FUNCTION public.stock_ficha_productos_hu004(uuid[]) SET TimeZone TO 'America/Lima';
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_origen_registro_fichas_2026_12_01.sql
+-- Guardar el origen real al crear la ficha. No inferir el origen histórico
+-- a partir de un perfil que puede haber cambiado de rol después del registro.
+BEGIN;
+ALTER TABLE public.dispensaciones ADD COLUMN IF NOT EXISTS origen_registro text
+ CHECK (origen_registro IN ('FARMACIA','AREA','ADMINISTRACION'));
+CREATE OR REPLACE FUNCTION public.fijar_origen_registro_ficha()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_rol text;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF NEW.origen_registro IS DISTINCT FROM OLD.origen_registro THEN
+   RAISE EXCEPTION 'El origen del registro es histórico y no se puede editar.' USING ERRCODE='22023';
+  END IF;
+  RETURN NEW;
+ END IF;
+ SELECT rol INTO v_rol FROM public.profiles WHERE id=NEW.solicitado_por;
+ NEW.origen_registro:=CASE v_rol WHEN 'FARMACIA' THEN 'FARMACIA'
+   WHEN 'ENFERMERIA' THEN 'AREA' WHEN 'ADMINISTRADOR' THEN 'ADMINISTRACION' ELSE NULL END;
+ RETURN NEW;
+END;$$;
+REVOKE ALL ON FUNCTION public.fijar_origen_registro_ficha() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS fijar_origen_registro_ficha ON public.dispensaciones;
+CREATE TRIGGER fijar_origen_registro_ficha BEFORE INSERT OR UPDATE OF origen_registro
+ ON public.dispensaciones FOR EACH ROW EXECUTE FUNCTION public.fijar_origen_registro_ficha();
+
+-- Ampliar solamente la proyección JSON de las consultas existentes. La definición
+-- instalada conserva validaciones, filtros, permisos, calendario y lógica anteriores.
+DO $m$
+DECLARE firma text; ddl text; antiguo text; nuevo text;
+BEGIN
+ FOREACH firma IN ARRAY ARRAY[
+  'public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date)',
+  'public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date)',
+  'public.obtener_detalle_ficha_hu007(uuid)'] LOOP
+  ddl:=pg_get_functiondef(firma::regprocedure);
+  IF position('''origen_registro''' IN ddl)>0 THEN CONTINUE; END IF;
+  IF firma LIKE '%obtener_detalle%' THEN
+   antiguo:='''solicitado_por'', v_ficha.solicitado_por';
+   nuevo:='''origen_registro'', v_ficha.origen_registro, ''solicitado_por'', v_ficha.solicitado_por';
+  ELSE
+   antiguo:='''solicitado_por'', f.solicitado_por';
+   nuevo:='''origen_registro'', f.origen_registro, ''solicitado_por'', f.solicitado_por';
+  END IF;
+  IF position(antiguo IN ddl)=0 THEN RAISE EXCEPTION 'Proyección inesperada en %. No se cambió la consulta.',firma; END IF;
+  EXECUTE replace(ddl,antiguo,nuevo);
+ END LOOP;
+END;$m$;
+COMMENT ON COLUMN public.dispensaciones.origen_registro IS 'Origen congelado por el servidor al crear. NULL en registros anteriores sin constancia de origen.';
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_filtro_en_atencion_2026_12_01.sql
+-- Agrupación de consulta, no un estado nuevo ni una modificación del flujo.
+BEGIN;
+DO $m$
+DECLARE firma text; ddl text;
+ antiguo text := '(v_estado IS NULL OR v_estado = ''TODOS'' OR d.estado = v_estado)';
+ nuevo text := '(v_estado IS NULL OR v_estado = ''TODOS'' OR d.estado = v_estado OR (v_estado = ''EN_ATENCION'' AND d.estado IN (''SOLICITADO'',''EN_PREPARACION'')))';
+BEGIN
+ FOREACH firma IN ARRAY ARRAY[
+  'public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date)',
+  'public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date)'] LOOP
+  ddl := pg_get_functiondef(firma::regprocedure);
+  IF position('''EN_ATENCION''' IN ddl)>0 THEN CONTINUE; END IF;
+  IF position(antiguo IN ddl)=0 THEN RAISE EXCEPTION 'Filtro inesperado en %. No se modificó la consulta.',firma; END IF;
+  EXECUTE replace(ddl,antiguo,nuevo);
+ END LOOP;
+END;$m$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_detalle_abastecimiento_2026_12_01.sql
+-- Sección propia de cada pedido; no clasifica ni modifica el catálogo.
+BEGIN;
+ALTER TABLE public.pedidos_abastecimiento_items ADD COLUMN IF NOT EXISTS categoria_item text NOT NULL DEFAULT 'MEDICAMENTO'
+ CHECK (categoria_item IN ('MEDICAMENTO','DISPOSITIVO_MEDICO'));
+ALTER TABLE public.pedidos_abastecimiento ADD COLUMN IF NOT EXISTS secciones_datos jsonb;
+
+-- Envoltorio transaccional de las operaciones existentes: conserva permisos,
+-- idempotencia, auditoría, FEFO y despacho. No altera las RPC antiguas.
+CREATE OR REPLACE FUNCTION public.crear_abastecimiento_secciones(
+ p_solicitud_id uuid,p_area_destino text,p_turno text,p_justificacion text,
+ p_notas text,p_items jsonb,p_secciones jsonb DEFAULT '{}',
+ p_iniciado_por_almacen boolean DEFAULT false,p_modalidad text DEFAULT 'ENTREGA')
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_respuesta jsonb; v_id uuid; v_secciones jsonb; v_previas jsonb; v_existia boolean;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN') THEN
+  RAISE EXCEPTION 'Sin permiso para registrar abastecimiento.' USING ERRCODE='42501'; END IF;
+ IF p_items IS NULL OR jsonb_typeof(p_items)<>'object' OR p_items='{}'::jsonb
+   OR p_secciones IS NULL OR jsonb_typeof(p_secciones)<>'object' THEN
+  RAISE EXCEPTION 'Productos o secciones no válidos.' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_secciones) e WHERE NOT p_items ? e.key
+   OR e.value NOT IN ('"MEDICAMENTO"'::jsonb,'"DISPOSITIVO_MEDICO"'::jsonb)) THEN
+  RAISE EXCEPTION 'Las secciones deben corresponder a los productos del pedido.' USING ERRCODE='22023'; END IF;
+ SELECT jsonb_object_agg(e.key,COALESCE(p_secciones->>e.key,'MEDICAMENTO')) INTO v_secciones FROM jsonb_each(p_items) e;
+ -- Mismo bloqueo que usa la creación existente; la sección participa del reintento.
+ PERFORM pg_advisory_xact_lock(hashtextextended(auth.uid()::text||':'||p_solicitud_id::text,29));
+ SELECT id,secciones_datos INTO v_id,v_previas FROM public.pedidos_abastecimiento
+  WHERE solicitante_id=auth.uid() AND solicitud_id=p_solicitud_id FOR UPDATE;
+ v_existia:=FOUND;
+ IF v_existia AND v_previas IS NOT NULL AND v_previas IS DISTINCT FROM v_secciones THEN
+  RAISE EXCEPTION 'La clave de envío ya corresponde a otras secciones.' USING ERRCODE='22023'; END IF;
+ IF v_existia AND v_previas IS NULL AND EXISTS(SELECT 1 FROM jsonb_each_text(v_secciones) WHERE value<>'MEDICAMENTO') THEN
+  RAISE EXCEPTION 'No se puede reclasificar un pedido anterior mediante un reintento.' USING ERRCODE='22023'; END IF;
+ IF COALESCE(p_iniciado_por_almacen,false) THEN
+  v_respuesta:=public.iniciar_traslado_almacen(p_solicitud_id,p_area_destino,p_turno,p_justificacion,p_notas,p_items,p_modalidad);
+ ELSE
+  v_respuesta:=public.crear_pedido_abastecimiento(p_solicitud_id,p_area_destino,p_turno,p_justificacion,p_notas,p_items);
+ END IF;
+ v_id:=(v_respuesta->>'id')::uuid;
+ IF NOT v_existia THEN
+  UPDATE public.pedidos_abastecimiento SET secciones_datos=v_secciones WHERE id=v_id;
+  UPDATE public.pedidos_abastecimiento_items SET categoria_item=v_secciones->>medicamento_id::text WHERE pedido_id=v_id;
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,descripcion,detalles_extra)
+   VALUES('SECCIONES_PEDIDO',v_id,'pedidos_abastecimiento',auth.uid(),'Secciones de productos registradas con el pedido.',v_secciones);
+ END IF;
+ RETURN v_respuesta||jsonb_build_object('items',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id)
+  FROM public.pedidos_abastecimiento_items i WHERE i.pedido_id=v_id));
+END;$$;
+REVOKE ALL ON FUNCTION public.crear_abastecimiento_secciones(uuid,text,text,text,text,jsonb,jsonb,boolean,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.crear_abastecimiento_secciones(uuid,text,text,text,text,jsonb,jsonb,boolean,text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.historial_pedido_abastecimiento(p_pedido_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_resultado jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','JEFATURA_FARMACIA') THEN
+  RAISE EXCEPTION 'Sin permiso para consultar este historial.' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.pedidos_abastecimiento WHERE id=p_pedido_id) THEN
+  RAISE EXCEPTION 'El pedido no existe.' USING ERRCODE='22023'; END IF;
+ SELECT COALESCE(jsonb_agg(jsonb_build_object('id',a.id,'evento',a.tipo_evento,'fecha',a.fecha,
+   'usuario',COALESCE(p.nombre,'Usuario no disponible'),'descripcion',a.descripcion,
+   'cantidad',a.cantidad,'producto',m.nombre_comercial,'lote',l.numero_lote,
+   'motivo',COALESCE(a.detalles_extra->>'motivo',a.detalles_extra->>'notas'))
+   ORDER BY a.fecha,a.id),'[]'::jsonb) INTO v_resultado
+ FROM public.auditoria_trazabilidad a LEFT JOIN public.profiles p ON p.id=a.usuario_id
+ LEFT JOIN public.medicamentos m ON m.id=a.medicamento_id LEFT JOIN public.lotes l ON l.id=a.lote_id
+ WHERE (a.tabla_referencia='pedidos_abastecimiento' AND a.entidad_referencia_id=p_pedido_id)
+ OR (a.tabla_referencia='diferencias_abastecimiento' AND (
+   a.detalles_extra->>'pedido_id'=p_pedido_id::text OR EXISTS(
+    SELECT 1 FROM public.diferencias_abastecimiento d WHERE d.id=a.entidad_referencia_id AND d.pedido_id=p_pedido_id)));
+ RETURN v_resultado;
+END;$$;
+REVOKE ALL ON FUNCTION public.historial_pedido_abastecimiento(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.historial_pedido_abastecimiento(uuid) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_periodos_pedidos_2026_12_01.sql
+-- Consulta mensual en calendario peruano, sin modificar pedidos ni movimientos.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.meses_disponibles_pedidos(
+ p_tipo text,p_origen text DEFAULT NULL,p_area text DEFAULT NULL,p_historial text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_rol text:=COALESCE(public.sitra_rol_actual(),''); v_resultado jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR p_tipo IS NULL THEN RAISE EXCEPTION 'Inicia sesión para consultar períodos.' USING ERRCODE='42501'; END IF;
+ IF p_tipo='FICHAS' THEN
+  IF v_rol NOT IN ('ADMINISTRADOR','FARMACIA','ENFERMERIA','JEFATURA_FARMACIA') THEN
+   RAISE EXCEPTION 'Sin permiso para consultar períodos de fichas.' USING ERRCODE='42501'; END IF;
+  IF p_historial IS NOT NULL AND (v_rol NOT IN ('ADMINISTRADOR','FARMACIA') OR p_historial NOT IN ('REGISTRADAS','ATENDIDAS')) THEN
+   RAISE EXCEPTION 'Historial no autorizado.' USING ERRCODE='42501'; END IF;
+  SELECT COALESCE(jsonb_agg(to_char(mes,'YYYY-MM-DD') ORDER BY mes DESC),'[]') INTO v_resultado FROM (
+   SELECT DISTINCT date_trunc('month',d.fecha_creacion AT TIME ZONE 'America/Lima')::date mes
+   FROM public.dispensaciones d WHERE public.puede_consultar_ficha_hu006(d.area_origen)
+   AND (p_area IS NULL OR p_area='TODAS' OR d.area_origen=p_area)
+   AND (p_historial IS NULL OR (p_historial='REGISTRADAS' AND d.solicitado_por=auth.uid())
+    OR (p_historial='ATENDIDAS' AND (d.preparado_por=auth.uid() OR d.anulado_por=auth.uid()
+     OR EXISTS(SELECT 1 FROM public.operaciones_atencion_ficha op WHERE op.ficha_id=d.id AND op.usuario_id=auth.uid()
+      AND op.accion IN ('INICIAR_PREPARACION','MARCAR_LISTO_RECOJO','ANULAR_FICHA'))
+     OR EXISTS(SELECT 1 FROM public.auditoria_trazabilidad au WHERE au.entidad_referencia_id=d.id AND au.tabla_referencia='dispensaciones'
+      AND au.usuario_id=auth.uid() AND au.tipo_evento IN ('FICHA_EN_PREPARACION','FICHA_DESPACHO_ACTUALIZADO','FICHA_LISTA_PARA_RECOJO','FICHA_ANULADA','FICHA_ANULADA_CON_CONTRAASIENTO')))))
+  ) meses;
+ ELSIF p_tipo='ABASTECIMIENTO' THEN
+  IF v_rol NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','JEFATURA_FARMACIA') THEN
+   RAISE EXCEPTION 'Sin permiso para consultar períodos de abastecimiento.' USING ERRCODE='42501'; END IF;
+  IF p_origen IS NOT NULL AND p_origen NOT IN ('SOLICITUD_FARMACIA','TRASLADO_ALMACEN') THEN
+   RAISE EXCEPTION 'Origen no válido.' USING ERRCODE='22023'; END IF;
+  SELECT COALESCE(jsonb_agg(to_char(mes,'YYYY-MM-DD') ORDER BY mes DESC),'[]') INTO v_resultado FROM (
+   SELECT DISTINCT date_trunc('month',(CASE WHEN iniciativa='TRASLADO_ALMACEN'
+     THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) AT TIME ZONE 'America/Lima')::date mes
+   FROM public.pedidos_abastecimiento WHERE p_origen IS NULL OR iniciativa=p_origen
+  ) meses;
+ ELSE RAISE EXCEPTION 'Tipo de consulta no válido.' USING ERRCODE='22023'; END IF;
+ RETURN v_resultado;
+END;$$;
+REVOKE ALL ON FUNCTION public.meses_disponibles_pedidos(text,text,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.meses_disponibles_pedidos(text,text,text,text) TO authenticated;
+
+CREATE INDEX IF NOT EXISTS pedidos_abastecimiento_fecha_listado_idx ON public.pedidos_abastecimiento
+ ((CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) DESC,id DESC);
+CREATE OR REPLACE FUNCTION public.consultar_abastecimiento_periodo(
+ p_inicio date DEFAULT NULL,p_fin date DEFAULT NULL,p_pedido_id uuid DEFAULT NULL,p_desde integer DEFAULT 0,p_limite integer DEFAULT 200)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_resultado jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','JEFATURA_FARMACIA') THEN
+  RAISE EXCEPTION 'Sin permiso para consultar abastecimiento.' USING ERRCODE='42501'; END IF;
+ IF p_inicio IS NOT NULL AND p_fin IS NOT NULL AND p_inicio>p_fin THEN
+  RAISE EXCEPTION 'La fecha de inicio no puede ser posterior a la de fin.' USING ERRCODE='22023'; END IF;
+ WITH pagina AS (
+  SELECT p.* FROM public.pedidos_abastecimiento p
+  WHERE (p_pedido_id IS NOT NULL AND p.id=p_pedido_id) OR (p_pedido_id IS NULL
+   AND (p_inicio IS NULL OR (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END)
+     >=(p_inicio::timestamp AT TIME ZONE 'America/Lima'))
+   AND (p_fin IS NULL OR (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END)
+     <((p_fin+1)::timestamp AT TIME ZONE 'America/Lima')))
+  ORDER BY (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) DESC,p.id DESC
+  LIMIT LEAST(GREATEST(COALESCE(p_limite,200),1),300) OFFSET GREATEST(COALESCE(p_desde,0),0)
+ )
+ SELECT COALESCE(jsonb_agg(to_jsonb(p)||jsonb_build_object(
+  'solicitante',jsonb_build_object('nombre',s.nombre,'rol',s.rol),
+  'responsable_almacen',jsonb_build_object('nombre',a.nombre),
+  'responsable_farmacia',jsonb_build_object('nombre',f.nombre),
+  'cancelado_por_perfil',jsonb_build_object('nombre',c.nombre),
+  'rechazado_por_perfil',jsonb_build_object('nombre',r.nombre),
+  'items',COALESCE((SELECT jsonb_agg(to_jsonb(i)||jsonb_build_object('medicamento',to_jsonb(m)) ORDER BY i.id)
+    FROM public.pedidos_abastecimiento_items i JOIN public.medicamentos m ON m.id=i.medicamento_id WHERE i.pedido_id=p.id),'[]'::jsonb))
+  ORDER BY (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) DESC,p.id DESC),'[]'::jsonb)
+ INTO v_resultado FROM pagina p
+ LEFT JOIN public.profiles s ON s.id=p.solicitante_id LEFT JOIN public.profiles a ON a.id=p.responsable_almacen_id
+ LEFT JOIN public.profiles f ON f.id=p.responsable_farmacia_id LEFT JOIN public.profiles c ON c.id=p.cancelado_por
+ LEFT JOIN public.profiles r ON r.id=p.rechazado_por;
+ RETURN v_resultado;
+END;$$;
+REVOKE ALL ON FUNCTION public.consultar_abastecimiento_periodo(date,date,uuid,integer,integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_abastecimiento_periodo(date,date,uuid,integer,integer) TO authenticated;
+
+-- Los contadores de fichas deben corresponder también al período seleccionado.
+DO $m$
+DECLARE firma text; ddl text;
+ antiguo text:='AND (v_area IS NULL OR d.area_origen=v_area)';
+ nuevo text:='AND (v_area IS NULL OR d.area_origen=v_area)
+      -- periodo_contexto_peru
+      AND (p_fecha_inicio IS NULL OR d.fecha_creacion >= (p_fecha_inicio::timestamp AT TIME ZONE ''America/Lima''))
+      AND (p_fecha_fin IS NULL OR d.fecha_creacion < ((p_fecha_fin+1)::timestamp AT TIME ZONE ''America/Lima''))';
+BEGIN
+ FOREACH firma IN ARRAY ARRAY[
+ 'public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date)',
+ 'public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date)'] LOOP
+  ddl:=pg_get_functiondef(firma::regprocedure);
+  IF position('periodo_contexto_peru' IN ddl)>0 THEN CONTINUE; END IF;
+  IF position(antiguo IN ddl)=0 THEN RAISE EXCEPTION 'Contexto inesperado en %. No se modificó.',firma; END IF;
+  EXECUTE replace(ddl,antiguo,nuevo);
+ END LOOP;
+END;$m$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Fuente incremental: migracion_arrastre_mensual_pedidos_2026_12_01.sql
+-- Un mes seleccionado + solo pendientes del mes inmediatamente anterior.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.fecha_pedido_en_periodo(
+ p_fecha timestamptz,p_estado text,p_inicio date,p_fin date,p_arrastre boolean)
+RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT (p_inicio IS NULL OR p_fecha >= (p_inicio::timestamp AT TIME ZONE 'America/Lima'))
+     AND (p_fin IS NULL OR p_fecha < ((p_fin+1)::timestamp AT TIME ZONE 'America/Lima'))
+ OR (COALESCE(p_arrastre,false) AND p_inicio IS NOT NULL AND p_fin IS NOT NULL
+     AND p_inicio=date_trunc('month',p_inicio)::date
+     AND p_fin=(p_inicio+interval '1 month'-interval '1 day')::date
+     AND p_estado IN ('SOLICITADO','PENDIENTE','EN_PREPARACION','LISTO_PARA_RECOJO','LISTO')
+     AND p_fecha >= ((p_inicio-interval '1 month')::timestamp AT TIME ZONE 'America/Lima')
+     AND p_fecha < (p_inicio::timestamp AT TIME ZONE 'America/Lima'));
+$$;
+REVOKE ALL ON FUNCTION public.fecha_pedido_en_periodo(timestamptz,text,date,date,boolean) FROM PUBLIC,anon,authenticated;
+
+-- Copias de consulta: conservan los filtros, roles, proyecciones e historial
+-- existentes; las RPC anteriores siguen disponibles sin cambiar de firma.
+DO $m$
+DECLARE firma text; ddl text; nuevo_nombre text; patron text; n integer;
+BEGIN
+ patron:=$rx$(AND|WHERE) \(p_fecha_inicio IS NULL OR d\.fecha_creacion >= \(p_fecha_inicio::timestamp AT TIME ZONE 'America/Lima'\)\)\s+AND \(p_fecha_fin IS NULL OR d\.fecha_creacion < \(\(p_fecha_fin\s*\+\s*1\)::timestamp AT TIME ZONE 'America/Lima'\)\)$rx$;
+ FOREACH firma IN ARRAY ARRAY[
+ 'public.consultar_fichas_por_fecha_hu006(text,text,text,text,text,text,integer,integer,date,date)',
+ 'public.consultar_historial_farmacia_hu006(text,text,text,text,text,text,text,integer,integer,date,date)'] LOOP
+  ddl:=pg_get_functiondef(firma::regprocedure);
+  nuevo_nombre:=CASE WHEN firma LIKE '%historial%' THEN 'consultar_historial_farmacia_periodo_hu006' ELSE 'consultar_fichas_periodo_hu006' END;
+  ddl:=replace(ddl,split_part(firma,'(',1),'public.'||nuevo_nombre);
+  IF position('p_fecha_fin date DEFAULT NULL::date)' IN ddl)=0 THEN RAISE EXCEPTION 'Firma inesperada: %',firma; END IF;
+  ddl:=replace(ddl,'p_fecha_fin date DEFAULT NULL::date)','p_fecha_fin date DEFAULT NULL::date, p_incluir_arrastre boolean DEFAULT false)');
+  SELECT count(*) INTO n FROM regexp_matches(ddl,patron,'g');
+  IF n<>2 THEN RAISE EXCEPTION 'Se esperaban 2 filtros de fecha en %, encontrados %',firma,n; END IF;
+  ddl:=regexp_replace(ddl,patron,$rep$\1 public.fecha_pedido_en_periodo(d.fecha_creacion,d.estado,p_fecha_inicio,p_fecha_fin,p_incluir_arrastre)$rep$,'g');
+  EXECUTE ddl;
+ END LOOP;
+END;$m$;
+REVOKE ALL ON FUNCTION public.consultar_fichas_periodo_hu006(text,text,text,text,text,text,integer,integer,date,date,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_fichas_periodo_hu006(text,text,text,text,text,text,integer,integer,date,date,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.consultar_historial_farmacia_periodo_hu006(text,text,text,text,text,text,text,integer,integer,date,date,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_historial_farmacia_periodo_hu006(text,text,text,text,text,text,text,integer,integer,date,date,boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.consultar_abastecimiento_periodo_arrastre(
+ p_inicio date DEFAULT NULL,p_fin date DEFAULT NULL,p_pedido_id uuid DEFAULT NULL,
+ p_desde integer DEFAULT 0,p_limite integer DEFAULT 200,p_incluir_arrastre boolean DEFAULT false)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_resultado jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','JEFATURA_FARMACIA') THEN
+  RAISE EXCEPTION 'Sin permiso para consultar abastecimiento.' USING ERRCODE='42501'; END IF;
+ IF p_inicio IS NOT NULL AND p_fin IS NOT NULL AND p_inicio>p_fin THEN
+  RAISE EXCEPTION 'La fecha de inicio no puede ser posterior a la de fin.' USING ERRCODE='22023'; END IF;
+ WITH pagina AS (
+  SELECT p.* FROM public.pedidos_abastecimiento p
+  WHERE (p_pedido_id IS NOT NULL AND p.id=p_pedido_id) OR (p_pedido_id IS NULL AND public.fecha_pedido_en_periodo(
+   CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END,
+   CASE WHEN estado='LISTO' AND COALESCE(confirmado_farmacia,false) THEN 'COMPLETADO' ELSE estado END,
+   p_inicio,p_fin,p_incluir_arrastre))
+  ORDER BY (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) DESC,p.id DESC
+  LIMIT LEAST(GREATEST(COALESCE(p_limite,200),1),300) OFFSET GREATEST(COALESCE(p_desde,0),0)
+ )
+ SELECT COALESCE(jsonb_agg(to_jsonb(p)||jsonb_build_object(
+  'solicitante',jsonb_build_object('nombre',s.nombre,'rol',s.rol),
+  'responsable_almacen',jsonb_build_object('nombre',a.nombre),
+  'responsable_farmacia',jsonb_build_object('nombre',f.nombre),
+  'cancelado_por_perfil',jsonb_build_object('nombre',c.nombre),
+  'rechazado_por_perfil',jsonb_build_object('nombre',r.nombre),
+  'items',COALESCE((SELECT jsonb_agg(to_jsonb(i)||jsonb_build_object('medicamento',to_jsonb(m)) ORDER BY i.id)
+   FROM public.pedidos_abastecimiento_items i JOIN public.medicamentos m ON m.id=i.medicamento_id WHERE i.pedido_id=p.id),'[]'::jsonb))
+  ORDER BY (CASE WHEN iniciativa='TRASLADO_ALMACEN' THEN COALESCE(fecha_despacho,fecha_solicitud) ELSE fecha_solicitud END) DESC,p.id DESC),'[]'::jsonb)
+ INTO v_resultado FROM pagina p
+ LEFT JOIN public.profiles s ON s.id=p.solicitante_id LEFT JOIN public.profiles a ON a.id=p.responsable_almacen_id
+ LEFT JOIN public.profiles f ON f.id=p.responsable_farmacia_id LEFT JOIN public.profiles c ON c.id=p.cancelado_por
+ LEFT JOIN public.profiles r ON r.id=p.rechazado_por;
+ RETURN v_resultado;
+END;$$;
+REVOKE ALL ON FUNCTION public.consultar_abastecimiento_periodo_arrastre(date,date,uuid,integer,integer,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_abastecimiento_periodo_arrastre(date,date,uuid,integer,integer,boolean) TO authenticated;
+
+-- Los avisos del inicio solo cuentan pendientes del mes real actual y anterior.
+DO $m$
+DECLARE ddl text;
+BEGIN
+ ddl:=pg_get_functiondef('public.resumen_avisos_home(text)'::regprocedure);
+ IF position('resumen_periodo_dos_meses' IN ddl)=0 THEN
+  IF position('), grupos AS (' IN ddl)=0 OR position('FROM pendientes GROUP BY' IN ddl)=0 THEN
+   RAISE EXCEPTION 'Resumen de avisos inesperado; no se cambió.'; END IF;
+  ddl:=replace(ddl,'d.fecha_listo_recojo','d.fecha_creacion');
+  ddl:=replace(ddl,'p.fecha_listo','(CASE WHEN p.iniciativa=''TRASLADO_ALMACEN'' THEN COALESCE(p.fecha_despacho,p.fecha_solicitud) ELSE p.fecha_solicitud END)');
+  ddl:=replace(ddl,'), grupos AS (','), pendientes_periodo AS (
+    -- resumen_periodo_dos_meses
+    SELECT * FROM pendientes WHERE fecha >= ((date_trunc(''month'',now() AT TIME ZONE ''America/Lima'')-interval ''1 month'') AT TIME ZONE ''America/Lima'')
+      AND fecha < ((date_trunc(''month'',now() AT TIME ZONE ''America/Lima'')+interval ''1 month'') AT TIME ZONE ''America/Lima'')
+  ), grupos AS (');
+  ddl:=replace(ddl,'FROM pendientes GROUP BY','FROM pendientes_periodo GROUP BY');
+  EXECUTE ddl;
+ END IF;
+END;$m$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+
+-- Preferencia compartida de período por cuenta — 01/12/2026
+-- Preferencia visual de la cuenta; no es un movimiento clínico ni de inventario.
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.preferencias_periodo_pedidos (
+ usuario_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+ fecha_inicio date,
+ fecha_fin date,
+ actualizado_en timestamptz NOT NULL DEFAULT now(),
+ CHECK (fecha_inicio IS NULL OR fecha_fin IS NULL OR fecha_inicio<=fecha_fin),
+ CHECK (fecha_inicio IS NOT NULL OR fecha_fin IS NOT NULL)
+);
+ALTER TABLE public.preferencias_periodo_pedidos ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.preferencias_periodo_pedidos FROM PUBLIC,anon,authenticated;
+CREATE OR REPLACE FUNCTION public.obtener_periodo_pedidos_usuario()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE resultado jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','ENFERMERIA','JEFATURA_FARMACIA') THEN
+  RAISE EXCEPTION 'Sin permiso para consultar preferencias.' USING ERRCODE='42501'; END IF;
+ SELECT jsonb_build_object('inicio',fecha_inicio,'fin',fecha_fin) INTO resultado
+ FROM public.preferencias_periodo_pedidos WHERE usuario_id=auth.uid();
+ RETURN resultado;
+END;$$;
+CREATE OR REPLACE FUNCTION public.guardar_periodo_pedidos_usuario(p_inicio date,p_fin date,p_usuario_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE inicio date:=p_inicio; fin date:=p_fin;
+BEGIN
+ IF auth.uid() IS NULL OR COALESCE(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','FARMACIA','ALMACEN','ENFERMERIA','JEFATURA_FARMACIA') THEN
+  RAISE EXCEPTION 'Sin permiso para guardar preferencias.' USING ERRCODE='42501'; END IF;
+ IF p_usuario_id IS DISTINCT FROM auth.uid() THEN
+  RAISE EXCEPTION 'La sesión cambió. Vuelve a seleccionar el período.' USING ERRCODE='42501'; END IF;
+ IF inicio IS NULL AND fin IS NULL THEN
+  inicio:=date_trunc('month',now() AT TIME ZONE 'America/Lima')::date;
+  fin:=(inicio+interval '1 month'-interval '1 day')::date;
+ END IF;
+ IF (inicio IS NOT NULL AND (inicio<date '1900-01-01' OR inicio>date '2100-12-31'))
+  OR (fin IS NOT NULL AND (fin<date '1900-01-01' OR fin>date '2100-12-31'))
+  OR (inicio IS NOT NULL AND fin IS NOT NULL AND inicio>fin) THEN
+  RAISE EXCEPTION 'El período de consulta no es válido.' USING ERRCODE='22023'; END IF;
+ INSERT INTO public.preferencias_periodo_pedidos(usuario_id,fecha_inicio,fecha_fin)
+ VALUES(auth.uid(),inicio,fin) ON CONFLICT(usuario_id) DO UPDATE
+ SET fecha_inicio=excluded.fecha_inicio,fecha_fin=excluded.fecha_fin,actualizado_en=clock_timestamp();
+END;$$;
+REVOKE ALL ON FUNCTION public.obtener_periodo_pedidos_usuario() FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.guardar_periodo_pedidos_usuario(date,date,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.obtener_periodo_pedidos_usuario() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.guardar_periodo_pedidos_usuario(date,date,uuid) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Gestión de laboratorios — 03/12/2026
+BEGIN;
+-- Catálogo compartido sin modificar los contratos de texto de medicamentos/lotes.
+CREATE OR REPLACE FUNCTION public.clave_laboratorio(p_nombre text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path='' AS $$
+ SELECT translate(upper(regexp_replace(btrim(p_nombre),'\s+',' ','g')),'ÁÉÍÓÚÜ','AEIOUU');
+$$;
+REVOKE ALL ON FUNCTION public.clave_laboratorio(text) FROM PUBLIC,anon,authenticated;
+CREATE TABLE public.laboratorios (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ nombre text NOT NULL CHECK(length(btrim(nombre)) BETWEEN 1 AND 120),
+ clave text GENERATED ALWAYS AS (public.clave_laboratorio(nombre)) STORED UNIQUE,
+ creado_en timestamptz NOT NULL DEFAULT now(),
+ actualizado_en timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.laboratorios ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.laboratorios FROM PUBLIC,anon,authenticated;
+-- Importar solo nombres existentes. No cambiar stock, lotes ni su historial.
+INSERT INTO public.laboratorios(nombre)
+SELECT min(regexp_replace(btrim(nombre),'\s+',' ','g')) FROM (
+ SELECT laboratorio AS nombre FROM public.medicamentos
+ UNION ALL SELECT laboratorio FROM public.lotes
+) src WHERE nullif(btrim(nombre),'') IS NOT NULL
+GROUP BY public.clave_laboratorio(nombre);
+
+CREATE OR REPLACE FUNCTION public.listar_laboratorios()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF public.sitra_rol_actual() IS NULL THEN RAISE EXCEPTION 'Inicia sesión con una cuenta activa.' USING ERRCODE='42501'; END IF;
+ RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'nombre',nombre) ORDER BY nombre),'[]'::jsonb) FROM public.laboratorios);
+END;$$;
+
+CREATE OR REPLACE FUNCTION public.guardar_laboratorio(p_nombre text,p_id uuid DEFAULT NULL)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE anterior public.laboratorios; actual public.laboratorios; nombre_nuevo text;
+ meds integer:=0; lotes integer:=0;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN
+  RAISE EXCEPTION 'Solo Almacén o Administración puede gestionar laboratorios.' USING ERRCODE='42501'; END IF;
+ nombre_nuevo:=regexp_replace(btrim(p_nombre),'\s+',' ','g');
+ IF nombre_nuevo IS NULL OR length(nombre_nuevo) NOT BETWEEN 1 AND 120 THEN
+  RAISE EXCEPTION 'Ingresa un nombre de laboratorio de hasta 120 caracteres.' USING ERRCODE='22023'; END IF;
+ IF p_id IS NULL THEN
+  INSERT INTO public.laboratorios(nombre) VALUES(nombre_nuevo) RETURNING * INTO actual;
+ ELSE
+  SELECT * INTO anterior FROM public.laboratorios WHERE id=p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'El laboratorio ya no está disponible.'; END IF;
+  UPDATE public.laboratorios SET nombre=nombre_nuevo,actualizado_en=now() WHERE id=p_id RETURNING * INTO actual;
+  -- Corregir solo nombres actuales; jamás reescribir instantáneas de auditoría.
+  UPDATE public.medicamentos SET laboratorio=actual.nombre WHERE public.clave_laboratorio(laboratorio)=anterior.clave;
+  GET DIAGNOSTICS meds=ROW_COUNT;
+  UPDATE public.lotes SET laboratorio=actual.nombre WHERE public.clave_laboratorio(laboratorio)=anterior.clave;
+  GET DIAGNOSTICS lotes=ROW_COUNT;
+ END IF;
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_anterior,estado_nuevo,descripcion,detalles_extra)
+ VALUES(CASE WHEN p_id IS NULL THEN 'LABORATORIO_CREADO' ELSE 'LABORATORIO_EDITADO' END,actual.id,'laboratorios',auth.uid(),
+  CASE WHEN p_id IS NULL THEN NULL ELSE to_jsonb(anterior) END,to_jsonb(actual),'Gestión de laboratorio: '||actual.nombre,
+  jsonb_build_object('medicamentos_actualizados',meds,'lotes_actualizados',lotes));
+ RETURN actual.id;
+EXCEPTION WHEN unique_violation THEN
+ RAISE EXCEPTION 'Ya existe un laboratorio con ese nombre.' USING ERRCODE='23505';
+END;$$;
+
+CREATE OR REPLACE FUNCTION public.sincronizar_nombre_laboratorio()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE registrado public.laboratorios;
+BEGIN
+ IF nullif(btrim(NEW.laboratorio),'') IS NULL THEN RETURN NEW; END IF;
+ SELECT * INTO registrado FROM public.laboratorios WHERE clave=public.clave_laboratorio(NEW.laboratorio);
+ IF NOT FOUND THEN
+  INSERT INTO public.laboratorios(nombre) VALUES(regexp_replace(btrim(NEW.laboratorio),'\s+',' ','g'))
+  ON CONFLICT(clave) DO NOTHING RETURNING * INTO registrado;
+  IF registrado.id IS NULL THEN
+   SELECT * INTO registrado FROM public.laboratorios WHERE clave=public.clave_laboratorio(NEW.laboratorio);
+  ELSIF auth.uid() IS NOT NULL THEN
+   INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_nuevo,descripcion)
+   VALUES('LABORATORIO_CREADO',registrado.id,'laboratorios',auth.uid(),to_jsonb(registrado),'Laboratorio registrado desde '||TG_TABLE_NAME);
+  END IF;
+ END IF;
+ NEW.laboratorio:=registrado.nombre;
+ RETURN NEW;
+END;$$;
+CREATE TRIGGER medicamentos_catalogo_laboratorio BEFORE INSERT OR UPDATE OF laboratorio ON public.medicamentos FOR EACH ROW EXECUTE FUNCTION public.sincronizar_nombre_laboratorio();
+CREATE TRIGGER lotes_catalogo_laboratorio BEFORE INSERT OR UPDATE OF laboratorio ON public.lotes FOR EACH ROW EXECUTE FUNCTION public.sincronizar_nombre_laboratorio();
+REVOKE ALL ON FUNCTION public.sincronizar_nombre_laboratorio() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.listar_laboratorios() FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.guardar_laboratorio(text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.listar_laboratorios() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.guardar_laboratorio(text,uuid) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- HU-025: Kardex por producto, lotes y cronología — 03/12/2026
+BEGIN;
+-- Solo lectura: mismas reglas de tránsito y disponibilidad de HU-023.
+CREATE VIEW public.kardex_saldos_lote AS
+WITH transito AS (
+ SELECT d.lote_id,
+ coalesce(sum(CASE WHEN p.despacho_en_transito THEN d.cantidad-d.cantidad_recibida-d.cantidad_devuelta ELSE 0 END),0)::bigint nuevo,
+ coalesce(sum(CASE WHEN NOT p.despacho_en_transito THEN d.cantidad-d.cantidad_devuelta ELSE 0 END),0)::bigint legado
+ FROM public.pedido_abastecimiento_despachos d
+ JOIN public.pedidos_abastecimiento_items i ON i.id=d.item_id
+ JOIN public.pedidos_abastecimiento p ON p.id=i.pedido_id
+ WHERE p.estado='LISTO' AND NOT p.confirmado_farmacia GROUP BY d.lote_id
+), saldos AS (
+ SELECT lote_id,coalesce(sum(cantidad) FILTER(WHERE area_codigo='ALMACEN'),0)::bigint almacen,
+ coalesce(sum(cantidad) FILTER(WHERE area_codigo='FARMACIA'),0)::bigint farmacia,
+ bool_or(area_codigo='ALMACEN') en_almacen
+ FROM public.inventario_stock GROUP BY lote_id
+)
+SELECT l.*,coalesce(s.almacen,0) almacen_fisico,
+ greatest(coalesce(s.farmacia,0)-coalesce(t.legado,0),0) farmacia_fisico,
+ coalesce(t.nuevo,0)+coalesce(t.legado,0) en_transito,
+ CASE WHEN m.activo AND l.activo AND l.fecha_vencimiento>CURRENT_DATE THEN coalesce(s.almacen,0) ELSE 0 END almacen_disponible,
+ CASE WHEN m.activo AND l.activo AND l.fecha_vencimiento>CURRENT_DATE THEN greatest(coalesce(s.farmacia,0)-coalesce(t.legado,0),0) ELSE 0 END farmacia_disponible,
+ coalesce(t.legado,0)>coalesce(s.farmacia,0) pendiente_conciliacion,
+ coalesce(s.en_almacen,false) en_almacen,
+ l.fecha_vencimiento-CURRENT_DATE dias_vencimiento,
+ m.requiere_cadena_frio
+FROM public.lotes l JOIN public.medicamentos m ON m.id=l.medicamento_id
+LEFT JOIN saldos s ON s.lote_id=l.id LEFT JOIN transito t ON t.lote_id=l.id;
+REVOKE ALL ON public.kardex_saldos_lote FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION public.validar_consulta_kardex() RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN','JEFATURA_FARMACIA') THEN
+ RAISE EXCEPTION 'Solo Almacén, Jefatura o Administración puede consultar el Kardex.' USING ERRCODE='42501'; END IF;
+END;$$;
+REVOKE ALL ON FUNCTION public.validar_consulta_kardex() FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION public.consultar_catalogo_kardex(
+ p_busqueda text DEFAULT '',p_laboratorio text DEFAULT NULL,p_familia text DEFAULT NULL,
+ p_filtro text DEFAULT 'TODOS',p_desde integer DEFAULT 0,p_limite integer DEFAULT 30)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE resultado jsonb;
+BEGIN
+ PERFORM public.validar_consulta_kardex();
+ IF p_desde IS NULL OR p_desde<0 OR p_limite IS NULL OR p_limite NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Paginación inválida.'; END IF;
+ IF p_filtro NOT IN ('TODOS','CON_STOCK','FEFO','FRIO','BAJO_STOCK') THEN RAISE EXCEPTION 'Filtro inválido.'; END IF;
+ WITH base AS (
+ SELECT m.*,substring(upper(m.cod_art) from '^FARM-[A-Z]{3}') familia,
+ coalesce(s.almacen,0) almacen_fisico,coalesce(s.farmacia,0) farmacia_fisico,coalesce(s.transito,0) en_transito,
+ coalesce(s.ad,0) almacen_disponible,coalesce(s.fd,0) farmacia_disponible,
+ coalesce(s.lotes,0) lotes,coalesce(s.fefo,0) lotes_fefo,coalesce(s.frio,0) lotes_frio,
+ coalesce(s.bajo,0) lotes_bajo_stock
+ FROM public.medicamentos m LEFT JOIN LATERAL (
+ SELECT sum(l.almacen_fisico) almacen,sum(l.farmacia_fisico) farmacia,sum(l.en_transito) transito,
+ sum(l.almacen_disponible) ad,sum(l.farmacia_disponible) fd,count(*) lotes,
+ count(*) FILTER(WHERE l.en_almacen AND l.dias_vencimiento BETWEEN 1 AND 30) fefo,
+ count(*) FILTER(WHERE l.en_almacen AND l.requiere_cadena_frio) frio,
+ count(*) FILTER(WHERE l.en_almacen AND l.almacen_fisico<=20) bajo
+ FROM public.kardex_saldos_lote l WHERE l.medicamento_id=m.id) s ON true
+ ), filtrados AS (
+ SELECT * FROM base b WHERE
+ (nullif(btrim(p_busqueda),'') IS NULL OR concat_ws(' ',b.nombre_comercial,b.principio_activo,b.cod_art,b.gtin,b.laboratorio) ILIKE '%'||btrim(p_busqueda)||'%'
+ OR EXISTS(SELECT 1 FROM public.lotes l WHERE l.medicamento_id=b.id AND l.numero_lote ILIKE '%'||btrim(p_busqueda)||'%'))
+ AND (p_laboratorio IS NULL OR public.clave_laboratorio(b.laboratorio)=public.clave_laboratorio(p_laboratorio))
+ AND (p_familia IS NULL OR (p_familia='SIN_GRUPO' AND b.familia IS NULL) OR b.familia=p_familia)
+ AND (p_filtro='TODOS' OR (p_filtro='CON_STOCK' AND b.almacen_fisico>0) OR (p_filtro='FEFO' AND b.lotes_fefo>0)
+ OR (p_filtro='FRIO' AND b.lotes_frio>0) OR (p_filtro='BAJO_STOCK' AND b.lotes_bajo_stock>0))
+ ), pagina AS (SELECT * FROM filtrados ORDER BY lower(nombre_comercial),id OFFSET p_desde LIMIT p_limite)
+ SELECT jsonb_build_object('productos',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY lower(nombre_comercial),id) FROM pagina p),'[]'),
+ 'total',(SELECT count(*) FROM filtrados),'desde',p_desde,
+ 'laboratorios',(SELECT coalesce(jsonb_agg(nombre ORDER BY nombre),'[]') FROM public.laboratorios),
+ 'familias',(SELECT coalesce(jsonb_agg(familia ORDER BY familia),'[]') FROM (SELECT DISTINCT familia FROM base WHERE familia IS NOT NULL) f)) INTO resultado;
+ RETURN resultado;
+END;$$;
+
+CREATE FUNCTION public.consultar_lotes_kardex(p_medicamento_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE producto jsonb;
+BEGIN
+ PERFORM public.validar_consulta_kardex();
+ SELECT to_jsonb(m) INTO producto FROM public.medicamentos m WHERE id=p_medicamento_id;
+ IF producto IS NULL THEN RAISE EXCEPTION 'El medicamento no está disponible.'; END IF;
+ RETURN jsonb_build_object('producto',producto,'lotes',coalesce((SELECT jsonb_agg(to_jsonb(l) ORDER BY fecha_vencimiento,numero_lote,id)
+ FROM public.kardex_saldos_lote l WHERE l.medicamento_id=p_medicamento_id),'[]'),
+ 'meses',coalesce((SELECT jsonb_agg(mes ORDER BY mes DESC) FROM (
+ SELECT DISTINCT date_trunc('month',a.fecha AT TIME ZONE 'America/Lima')::date mes
+ FROM public.auditoria_trazabilidad a WHERE a.medicamento_id=p_medicamento_id) t),'[]'));
+END;$$;
+
+CREATE FUNCTION public.pagina_movimientos_kardex(p_medicamento_id uuid,p_lote_id uuid DEFAULT NULL,
+ p_inicio date DEFAULT NULL,p_fin date DEFAULT NULL,p_tipo text DEFAULT NULL,p_busqueda text DEFAULT '',
+ p_desde integer DEFAULT 0,p_limite integer DEFAULT 30)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE resultado jsonb;
+BEGIN
+ PERFORM public.validar_consulta_kardex();
+ IF p_desde IS NULL OR p_desde<0 OR p_limite IS NULL OR p_limite NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Paginación inválida.'; END IF;
+ IF p_inicio>p_fin THEN RAISE EXCEPTION 'La fecha inicial no puede ser posterior a la final.'; END IF;
+ WITH base AS (
+ SELECT a.*,coalesce(l.numero_lote,a.detalles_extra->>'numero_lote') numero_lote,
+ u.nombre usuario_nombre,u.rol usuario_rol,p.codigo codigo_pedido,
+ coalesce(a.detalles_extra->>'numero_ficha',f.numero_ficha) numero_ficha,
+ coalesce(a.detalles_extra->>'documento',a.detalles_extra->>'num_boleta',a.estado_nuevo->>'num_boleta') documento,
+ coalesce(a.detalles_extra->>'motivo',a.detalles_extra->>'justificacion',a.detalles_extra->>'motivo_anulacion') motivo,
+ coalesce(nullif(a.detalles_extra->'precio_compra','null'),nullif(a.detalles_extra->'costo_compra_lote','null'),nullif(a.estado_nuevo->'precio_compra','null')) costo,
+ coalesce(nullif(a.detalles_extra->'precio_unitario_aplicado','null'),nullif(a.detalles_extra->'precio_venta_lote','null'),nullif(a.estado_nuevo->'precio_venta','null')) valor,
+ CASE
+ WHEN a.tipo_evento IN ('INGRESO_ALMACEN','REGISTRO_MEDICAMENTO_LOTE','INGRESO_LOTE_EXISTENTE','REGISTRO_LOTE','REINGRESO_ANULACION_FICHA') THEN 'ENTRADA'
+ WHEN a.tipo_evento IN ('SALIDA_FARMACIA_PREPARACION','CONSUMO_FICHA_AREA','DISPENSACION_AREA') THEN 'SALIDA'
+ WHEN a.tipo_evento IN ('SALIDA_A_TRANSITO','TRANSFERENCIA_FARMACIA','TRANSFERENCIA_ALMACEN_FARMACIA','ENVIO_ALMACEN_A_FARMACIA','CONFIRMAR_RECEPCION_FARMACIA','RECHAZAR_ENVIO_FARMACIA','DESPACHO_PEDIDO_ABASTECIMIENTO','CONFIRMAR_RECEPCION_PEDIDO_ABASTECIMIENTO','DESPACHO_PEDIDO','RECEPCION_PEDIDO') THEN 'TRANSFERENCIA'
+ WHEN a.tipo_evento LIKE '%DEVOL%' OR a.tipo_evento LIKE '%REINTEGRO%' THEN 'DEVOLUCION'
+ WHEN a.tipo_evento LIKE '%CORRECCION%' OR a.tipo_evento LIKE '%AJUSTE%' THEN 'AJUSTE'
+ ELSE 'REGISTRO' END naturaleza
+ FROM public.auditoria_trazabilidad a
+ LEFT JOIN public.profiles u ON u.id=a.usuario_id LEFT JOIN public.lotes l ON l.id=a.lote_id
+ LEFT JOIN public.pedidos_abastecimiento p ON p.id=a.entidad_referencia_id
+ LEFT JOIN public.dispensaciones f ON f.id=a.entidad_referencia_id
+ WHERE a.medicamento_id=p_medicamento_id AND (p_lote_id IS NULL OR a.lote_id=p_lote_id)
+ AND (p_inicio IS NULL OR a.fecha>=p_inicio::timestamp AT TIME ZONE 'America/Lima')
+ AND (p_fin IS NULL OR a.fecha<(p_fin+1)::timestamp AT TIME ZONE 'America/Lima')
+ ), filtrados AS (
+ SELECT * FROM base b WHERE (p_tipo IS NULL OR b.naturaleza=p_tipo)
+ AND (nullif(btrim(p_busqueda),'') IS NULL OR concat_ws(' ',b.tipo_evento,b.numero_lote,b.usuario_nombre,b.codigo_pedido,b.numero_ficha,b.documento,b.area_origen,b.area_destino) ILIKE '%'||btrim(p_busqueda)||'%')
+ ), pagina AS (SELECT * FROM filtrados ORDER BY fecha DESC,id DESC OFFSET p_desde LIMIT p_limite)
+ SELECT jsonb_build_object('total',(SELECT count(*) FROM filtrados),'movimientos',coalesce((SELECT jsonb_agg(jsonb_build_object(
+ 'id',id,'tipo_evento',tipo_evento,'naturaleza',naturaleza,'fecha',fecha,'cantidad',cantidad,
+ 'usuario',usuario_nombre,'rol',usuario_rol,'origen',area_origen,'destino',area_destino,
+ 'lote_id',lote_id,'numero_lote',numero_lote,'codigo_pedido',codigo_pedido,'numero_ficha',numero_ficha,'documento',documento,'motivo',motivo,
+ 'costo_unitario',CASE WHEN jsonb_typeof(costo)='number' THEN costo END,
+ 'costo_total',CASE WHEN jsonb_typeof(costo)='number' AND cantidad IS NOT NULL THEN (costo::text)::numeric*abs(cantidad) END,
+ 'valor_unitario',CASE WHEN jsonb_typeof(valor)='number' THEN valor END,
+ 'valor_total',CASE WHEN jsonb_typeof(valor)='number' AND cantidad IS NOT NULL THEN (valor::text)::numeric*abs(cantidad) END,
+ 'cantidad_anterior',coalesce(estado_anterior->'cantidad',detalles_extra->'cantidad_anterior'),
+ 'cantidad_nueva',coalesce(estado_nuevo->'cantidad',detalles_extra->'cantidad_nueva')
+ ) ORDER BY fecha DESC,id DESC) FROM pagina),'[]')) INTO resultado;
+ RETURN resultado;
+END;$$;
+
+-- El endpoint anterior tampoco debe exponer metadatos clínicos a otros roles.
+CREATE OR REPLACE FUNCTION public.consultar_kardex_medicamento_hu025(p_medicamento_id uuid,p_limite integer DEFAULT 150)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE datos jsonb; lista jsonb:='[]'; desde integer:=0;
+ limite integer:=least(greatest(coalesce(p_limite,150),1),500); pagina jsonb;
+BEGIN
+ LOOP
+  datos:=public.pagina_movimientos_kardex(p_medicamento_id,p_desde=>desde,p_limite=>least(limite-desde,100));
+  pagina:=datos->'movimientos'; lista:=lista||pagina;
+  desde:=desde+jsonb_array_length(pagina);
+  EXIT WHEN desde>=limite OR jsonb_array_length(pagina)<least(limite-(desde-jsonb_array_length(pagina)),100);
+ END LOOP;
+ RETURN coalesce((SELECT jsonb_agg(x || jsonb_build_object('naturaleza_movimiento',x->'naturaleza','fecha_evento',x->'fecha','usuario_nombre',x->'usuario','area_origen',x->'origen','area_destino',x->'destino','descripcion',replace(x->>'tipo_evento','_',' '))) FROM jsonb_array_elements(lista) x),'[]');
+END;$$;
+CREATE INDEX IF NOT EXISTS auditoria_kardex_producto_fecha ON public.auditoria_trazabilidad(medicamento_id,fecha DESC,id DESC);
+REVOKE ALL ON FUNCTION public.consultar_catalogo_kardex(text,text,text,text,integer,integer) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.consultar_lotes_kardex(uuid) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.pagina_movimientos_kardex(uuid,uuid,date,date,text,text,integer,integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.consultar_catalogo_kardex(text,text,text,text,integer,integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.consultar_lotes_kardex(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.pagina_movimientos_kardex(uuid,uuid,date,date,text,text,integer,integer) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Precios por lote y eliminación de laboratorios — 03/12/2026
+BEGIN;
+CREATE OR REPLACE FUNCTION public.listar_laboratorios() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF public.sitra_rol_actual() IS NULL THEN RAISE EXCEPTION 'Inicia sesión con una cuenta activa.' USING ERRCODE='42501'; END IF;
+ RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id',l.id,'nombre',l.nombre,
+ 'medicamentos_activos',(SELECT count(*) FROM public.medicamentos m WHERE m.activo AND public.clave_laboratorio(m.laboratorio)=l.clave)) ORDER BY l.nombre),'[]') FROM public.laboratorios l);
+END;$$;
+
+CREATE FUNCTION public.resumen_vinculos_laboratorio(p_id uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE l public.laboratorios;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'No puedes gestionar laboratorios.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO l FROM public.laboratorios WHERE id=p_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El laboratorio no está disponible.'; END IF;
+ RETURN jsonb_build_object('nombre',l.nombre,
+ 'activos',(SELECT count(*) FROM public.medicamentos WHERE activo AND public.clave_laboratorio(laboratorio)=l.clave),
+ 'inactivos',(SELECT count(*) FROM public.medicamentos WHERE NOT activo AND public.clave_laboratorio(laboratorio)=l.clave),
+ 'lotes',(SELECT count(*) FROM public.lotes WHERE public.clave_laboratorio(laboratorio)=l.clave),
+ 'areas',coalesce((SELECT jsonb_object_agg(area_codigo,n) FROM (
+ SELECT s.area_codigo,count(DISTINCT s.lote_id) n FROM public.inventario_stock s JOIN public.lotes lo ON lo.id=s.lote_id
+ WHERE public.clave_laboratorio(lo.laboratorio)=l.clave GROUP BY s.area_codigo) a),'{}'));
+END;$$;
+
+CREATE FUNCTION public.eliminar_laboratorio(p_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE l public.laboratorios; relaciones jsonb;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'No puedes eliminar laboratorios.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO l FROM public.laboratorios WHERE id=p_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El laboratorio ya no está disponible.'; END IF;
+ relaciones:=public.resumen_vinculos_laboratorio(p_id);
+ IF (relaciones->>'activos')::int>0 THEN RAISE EXCEPTION 'No se puede eliminar: tiene medicamentos activos.'; END IF;
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,
+ estado_anterior,estado_nuevo,descripcion,detalles_extra)
+ VALUES('LABORATORIO_ELIMINADO',l.id,'laboratorios',auth.uid(),to_jsonb(l),NULL,'Laboratorio eliminado: '||l.nombre,relaciones);
+ DELETE FROM public.laboratorios WHERE id=p_id;
+ -- Los nombres de medicamentos inactivos, lotes y documentos históricos se conservan.
+END;$$;
+
+-- Las altas/ediciones y la eliminación se coordinan sin perder vínculos concurrentes.
+CREATE OR REPLACE FUNCTION public.sincronizar_nombre_laboratorio()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE registrado public.laboratorios;
+BEGIN
+ IF nullif(btrim(NEW.laboratorio),'') IS NULL THEN RETURN NEW; END IF;
+ SELECT * INTO registrado FROM public.laboratorios WHERE clave=public.clave_laboratorio(NEW.laboratorio) FOR KEY SHARE;
+ IF NOT FOUND THEN
+  INSERT INTO public.laboratorios(nombre) VALUES(regexp_replace(btrim(NEW.laboratorio),'\s+',' ','g'))
+  ON CONFLICT(clave) DO NOTHING RETURNING * INTO registrado;
+  IF registrado.id IS NULL THEN
+   SELECT * INTO registrado FROM public.laboratorios WHERE clave=public.clave_laboratorio(NEW.laboratorio) FOR KEY SHARE;
+  ELSIF auth.uid() IS NOT NULL THEN
+   INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,estado_nuevo,descripcion)
+   VALUES('LABORATORIO_CREADO',registrado.id,'laboratorios',auth.uid(),to_jsonb(registrado),'Laboratorio registrado desde '||TG_TABLE_NAME);
+  END IF;
+ END IF;
+ NEW.laboratorio:=registrado.nombre;
+ RETURN NEW;
+END;$$;
+DROP TRIGGER medicamentos_catalogo_laboratorio ON public.medicamentos;
+CREATE TRIGGER medicamentos_catalogo_laboratorio BEFORE INSERT OR UPDATE OF laboratorio,activo ON public.medicamentos FOR EACH ROW EXECUTE FUNCTION public.sincronizar_nombre_laboratorio();
+
+CREATE FUNCTION public.editar_medicamento_con_precios(p_id uuid,p_datos jsonb,
+ p_lote_id uuid DEFAULT NULL,p_compra numeric DEFAULT NULL,p_venta numeric DEFAULT NULL,
+ p_anteriores jsonb DEFAULT NULL,p_motivo text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE antes public.medicamentos; nuevo public.medicamentos; lote public.lotes; despues public.lotes;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'Solo Almacén o Administración puede editar medicamentos.' USING ERRCODE='42501'; END IF;
+ IF p_datos IS NULL OR jsonb_typeof(p_datos)<>'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_datos) k WHERE k NOT IN
+ ('gtin','nombre_comercial','principio_activo','presentacion','laboratorio','cod_art','precio_kairos','registro_sanitario','unidad_presentacion','cantidad_por_presentacion','requiere_cadena_frio','temperatura_min','temperatura_max','categoria','activo')) THEN RAISE EXCEPTION 'Datos de medicamento inválidos.'; END IF;
+ SELECT * INTO antes FROM public.medicamentos WHERE id=p_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El medicamento no está disponible.'; END IF;
+ nuevo:=jsonb_populate_record(antes,p_datos);
+ IF nullif(btrim(nuevo.nombre_comercial),'') IS NULL OR nullif(btrim(nuevo.gtin),'') IS NULL OR nuevo.cantidad_por_presentacion<=0 THEN RAISE EXCEPTION 'Completa el nombre, GTIN y unidades por presentación.'; END IF;
+ IF nuevo.requiere_cadena_frio AND nuevo.temperatura_min>nuevo.temperatura_max THEN RAISE EXCEPTION 'La temperatura mínima debe ser menor o igual a la máxima.'; END IF;
+ IF nuevo.precio_kairos<0 THEN RAISE EXCEPTION 'El precio de referencia no puede ser negativo.'; END IF;
+ IF p_lote_id IS NOT NULL THEN
+  SELECT * INTO lote FROM public.lotes WHERE id=p_lote_id AND medicamento_id=p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'El lote no pertenece a este medicamento.'; END IF;
+  IF p_compra<0 OR p_venta<0 THEN RAISE EXCEPTION 'Los precios no pueden ser negativos.'; END IF;
+  IF p_anteriores IS DISTINCT FROM jsonb_build_object('compra',lote.precio_compra,'venta',lote.precio_venta) THEN RAISE EXCEPTION 'Los precios cambiaron en otra sesión. Actualiza antes de guardar.' USING ERRCODE='40001'; END IF;
+  IF lote.precio_compra IS DISTINCT FROM p_compra OR lote.precio_venta IS DISTINCT FROM p_venta THEN
+   IF p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'Indica el motivo del cambio de precios.'; END IF;
+   UPDATE public.lotes SET precio_compra=p_compra,precio_venta=p_venta WHERE id=p_lote_id RETURNING * INTO despues;
+   INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,lote_id,usuario_id,entidad_referencia_id,tabla_referencia,
+    estado_anterior,estado_nuevo,descripcion,detalles_extra)
+   VALUES('PRECIOS_LOTE_ACTUALIZADOS',p_id,p_lote_id,auth.uid(),p_lote_id,'lotes',to_jsonb(lote),to_jsonb(despues),
+    'Actualización de precios del lote',jsonb_build_object('motivo',btrim(p_motivo),'numero_lote',lote.numero_lote));
+  END IF;
+ END IF;
+ UPDATE public.medicamentos SET gtin=nuevo.gtin,nombre_comercial=nuevo.nombre_comercial,principio_activo=nuevo.principio_activo,
+ presentacion=nuevo.presentacion,laboratorio=nuevo.laboratorio,cod_art=nuevo.cod_art,precio_kairos=nuevo.precio_kairos,
+ registro_sanitario=nuevo.registro_sanitario,unidad_presentacion=nuevo.unidad_presentacion,cantidad_por_presentacion=nuevo.cantidad_por_presentacion,
+ requiere_cadena_frio=nuevo.requiere_cadena_frio,temperatura_min=nuevo.temperatura_min,temperatura_max=nuevo.temperatura_max,categoria=nuevo.categoria,activo=nuevo.activo
+ WHERE id=p_id RETURNING * INTO nuevo;
+ IF to_jsonb(antes) IS DISTINCT FROM to_jsonb(nuevo) THEN
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,usuario_id,entidad_referencia_id,tabla_referencia,estado_anterior,estado_nuevo,descripcion)
+  VALUES('MEDICAMENTO_EDITADO',p_id,auth.uid(),p_id,'medicamentos',to_jsonb(antes),to_jsonb(nuevo),'Edición de ficha técnica del medicamento');
+ END IF;
+EXCEPTION WHEN unique_violation THEN
+ RAISE EXCEPTION 'El GTIN o código interno ya está registrado.' USING ERRCODE='23505';
+END;$$;
+REVOKE ALL ON FUNCTION public.resumen_vinculos_laboratorio(uuid) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.eliminar_laboratorio(uuid) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.editar_medicamento_con_precios(uuid,jsonb,uuid,numeric,numeric,jsonb,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.resumen_vinculos_laboratorio(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.eliminar_laboratorio(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.editar_medicamento_con_precios(uuid,jsonb,uuid,numeric,numeric,jsonb,text) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Edición integral de lote: reutiliza HU024 para cantidades y conserva originales.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.editar_lote_kardex(p_lote_id uuid,p_numero text,p_vencimiento date,
+ p_compra numeric,p_total integer,p_ubicacion text,p_motivo text,p_version text,p_operacion_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid(); antes public.lotes; despues public.lotes; op record;
+ datos jsonb; resultado jsonb; vigente integer; ajuste jsonb;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'No puedes editar lotes.' USING ERRCODE='42501'; END IF;
+ IF p_operacion_id IS NULL OR p_numero IS NULL OR length(btrim(p_numero)) NOT BETWEEN 1 AND 100
+ OR p_vencimiento IS NULL OR p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 1 AND 1000
+ OR p_total<0 OR p_compra<0 OR p_compra>99999999.99 OR p_compra::text IN ('NaN','Infinity','-Infinity') THEN RAISE EXCEPTION 'Revisa los datos y la justificación del cambio.'; END IF;
+ datos:=jsonb_build_object('numero',upper(btrim(p_numero)),'vencimiento',p_vencimiento,'compra',p_compra,
+ 'total',p_total,'ubicacion',p_ubicacion,'motivo',btrim(p_motivo),'version',p_version,'lote',p_lote_id);
+ PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||p_operacion_id::text,0));
+ SELECT * INTO op FROM public.operaciones_ingreso_lote WHERE usuario_id=actor AND operacion_id=p_operacion_id;
+ IF FOUND THEN
+  IF op.accion<>'EDICION_KARDEX' OR op.datos<>datos THEN RAISE EXCEPTION 'La clave pertenece a otra operación.'; END IF;
+  RETURN op.resultado;
+ END IF;
+ LOCK TABLE public.inventario_stock IN EXCLUSIVE MODE;
+ SELECT * INTO antes FROM public.lotes WHERE id=p_lote_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El lote ya no está disponible.'; END IF;
+ IF p_version IS NULL OR p_version<>public.huella_ingreso_lote(p_lote_id) THEN RAISE EXCEPTION 'El lote o stock cambió. Vuelve a abrir la edición y revisa los datos.' USING ERRCODE='40001'; END IF;
+ IF antes.fecha_fabricacion>p_vencimiento THEN RAISE EXCEPTION 'El vencimiento no puede ser anterior a la fabricación.'; END IF;
+ IF EXISTS(SELECT 1 FROM public.lotes WHERE medicamento_id=antes.medicamento_id AND id<>p_lote_id AND upper(btrim(numero_lote))=upper(btrim(p_numero))) THEN RAISE EXCEPTION 'Ese número de lote ya existe para este medicamento.'; END IF;
+ SELECT cantidad_registrada INTO vigente FROM public.ingresos_lote WHERE lote_id=p_lote_id;
+ IF NOT FOUND THEN
+  SELECT CASE WHEN count(*)=1 THEN max(cantidad) END INTO vigente FROM public.auditoria_trazabilidad WHERE lote_id=p_lote_id AND tipo_evento='INGRESO_ALMACEN';
+ END IF;
+ IF vigente IS NULL AND p_total IS NOT NULL THEN RAISE EXCEPTION 'El ingreso original requiere conciliación; no se puede inferir del stock restante.'; END IF;
+ IF p_total IS NOT NULL AND p_total IS DISTINCT FROM vigente THEN
+  ajuste:=public.corregir_ingreso_lote_hu024(p_lote_id,p_total,p_ubicacion,p_motivo,p_version,p_operacion_id);
+ END IF;
+ UPDATE public.lotes SET numero_lote=upper(btrim(p_numero)),fecha_vencimiento=p_vencimiento,precio_compra=p_compra
+ WHERE id=p_lote_id RETURNING * INTO despues;
+ IF to_jsonb(antes) IS DISTINCT FROM to_jsonb(despues) THEN
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,lote_id,usuario_id,entidad_referencia_id,tabla_referencia,
+   estado_anterior,estado_nuevo,descripcion,detalles_extra)
+  VALUES('CORRECCION_DATOS_LOTE',antes.medicamento_id,p_lote_id,actor,p_lote_id,'lotes',to_jsonb(antes),to_jsonb(despues),
+   'Corrección de datos del lote',jsonb_build_object('motivo',btrim(p_motivo),'numero_lote_anterior',antes.numero_lote,'numero_lote',despues.numero_lote));
+ END IF;
+ resultado:=jsonb_build_object('lote_id',p_lote_id,'ajuste',ajuste);
+ INSERT INTO public.operaciones_ingreso_lote(usuario_id,operacion_id,lote_id,accion,datos,resultado)
+ VALUES(actor,p_operacion_id,p_lote_id,'EDICION_KARDEX',datos,resultado)
+ ON CONFLICT(usuario_id,operacion_id) DO UPDATE SET accion=EXCLUDED.accion,datos=EXCLUDED.datos,resultado=EXCLUDED.resultado;
+ RETURN resultado;
+EXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'Ese número de lote ya existe para este medicamento.' USING ERRCODE='23505';
+END;$$;
+REVOKE ALL ON FUNCTION public.editar_lote_kardex(uuid,text,date,numeric,integer,text,text,text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.editar_lote_kardex(uuid,text,date,numeric,integer,text,text,text,uuid) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Fuente incremental: migracion_hu028_dashboard_jefatura_2026_12_03.sql
+-- HU028. Solo agregados y consultas de supervisión; sin escritura de operaciones.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.validar_dashboard_hu028() RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('JEFATURA_FARMACIA','ADMINISTRADOR') THEN
+ RAISE EXCEPTION 'Solo Jefatura o Administración puede consultar el dashboard.' USING ERRCODE='42501'; END IF;
+END;$$;
+REVOKE ALL ON FUNCTION public.validar_dashboard_hu028() FROM PUBLIC,anon,authenticated;
+
+-- Un ingreso original por lote: nunca usar precios actuales ni ajustes como compras.
+CREATE OR REPLACE VIEW public.hu028_compras AS
+SELECT a.id,a.lote_id,a.medicamento_id,a.fecha,a.cantidad,m.nombre_comercial nombre,
+ coalesce(a.estado_nuevo->>'numero_lote',a.detalles_extra->>'numero_lote') numero_lote,
+ coalesce(a.estado_nuevo->>'num_boleta',a.detalles_extra->>'documento') documento,
+ CASE WHEN jsonb_typeof(a.estado_nuevo->'precio_compra')='number' THEN (a.estado_nuevo->>'precio_compra')::numeric
+ WHEN jsonb_typeof(a.detalles_extra->'precio_compra')='number' THEN (a.detalles_extra->>'precio_compra')::numeric END costo
+FROM (SELECT DISTINCT ON (lote_id) * FROM public.auditoria_trazabilidad
+ WHERE tipo_evento='INGRESO_ALMACEN' AND lote_id IS NOT NULL ORDER BY lote_id,fecha,id) a
+JOIN public.medicamentos m ON m.id=a.medicamento_id
+WHERE lower(coalesce(a.estado_nuevo->>'justificacion',a.detalles_extra->>'justificacion',''))='compra';
+
+-- Consumo al confirmar recepción, no al reservar/preparar ni por traslado interno.
+-- Una anulación posterior revierte en su fecha real usando la misma fotografía de costo.
+CREATE OR REPLACE VIEW public.hu028_consumo AS
+SELECT dl.id,dl.dispensacion_id ficha_id,f.area_origen area,f.fecha_entrega fecha,dl.cantidad cantidad,
+ dl.costo_compra_lote costo,di.precio_unitario_aplicado valor,dl.lote_id,dl.medicamento_id,
+ f.numero_ficha codigo,m.nombre_comercial nombre,'CONSUMO'::text evento
+FROM public.dispensacion_item_lotes dl JOIN public.dispensaciones f ON f.id=dl.dispensacion_id
+JOIN public.dispensacion_items di ON di.id=dl.dispensacion_item_id JOIN public.medicamentos m ON m.id=dl.medicamento_id
+WHERE f.fecha_entrega IS NOT NULL
+UNION ALL
+SELECT dl.id,dl.dispensacion_id,f.area_origen,dl.reingresado_at,-dl.cantidad_reingresada,
+ dl.costo_compra_lote,di.precio_unitario_aplicado,dl.lote_id,dl.medicamento_id,f.numero_ficha,m.nombre_comercial,'REVERSION'
+FROM public.dispensacion_item_lotes dl JOIN public.dispensaciones f ON f.id=dl.dispensacion_id
+JOIN public.dispensacion_items di ON di.id=dl.dispensacion_item_id JOIN public.medicamentos m ON m.id=dl.medicamento_id
+WHERE f.fecha_entrega IS NOT NULL AND dl.reingresado_at>=f.fecha_entrega AND dl.cantidad_reingresada>0;
+
+CREATE OR REPLACE VIEW public.hu028_alertas AS
+WITH saldos AS (
+ SELECT medicamento_id,sum(almacen_disponible) almacen,sum(farmacia_disponible) farmacia
+ FROM public.kardex_saldos_lote GROUP BY medicamento_id
+)
+SELECT 'CRITICO'::text tipo,m.id medicamento_id,m.nombre_comercial nombre,NULL::uuid lote_id,NULL::text numero_lote,
+ NULL::date vence,a.codigo ubicacion,coalesce(CASE WHEN a.codigo='ALMACEN' THEN s.almacen ELSE s.farmacia END,0)::bigint cantidad,
+ a.stock_minimo_alerta umbral
+FROM public.medicamentos m CROSS JOIN public.areas a LEFT JOIN saldos s ON s.medicamento_id=m.id
+WHERE m.activo AND a.codigo IN ('ALMACEN','FARMACIA') AND a.activo
+AND coalesce(CASE WHEN a.codigo='ALMACEN' THEN s.almacen ELSE s.farmacia END,0)<=a.stock_minimo_alerta
+UNION ALL
+SELECT CASE WHEN l.fecha_vencimiento<=CURRENT_DATE THEN 'VENCIDOS' ELSE 'FEFO' END,
+ l.medicamento_id,m.nombre_comercial,l.id,l.numero_lote,l.fecha_vencimiento,'ALMACEN / FARMACIA',
+ (l.almacen_fisico+l.farmacia_fisico+l.en_transito)::bigint,NULL::integer
+FROM public.kardex_saldos_lote l JOIN public.medicamentos m ON m.id=l.medicamento_id
+WHERE l.almacen_fisico+l.farmacia_fisico+l.en_transito>0 AND l.fecha_vencimiento<=CURRENT_DATE+30;
+REVOKE ALL ON public.hu028_compras,public.hu028_consumo,public.hu028_alertas FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION public.dashboard_jefatura_hu028(p_inicio date,p_fin date,p_area text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE r jsonb; desde timestamptz; hasta timestamptz;
+BEGIN
+ PERFORM public.validar_dashboard_hu028();
+ IF p_inicio IS NULL OR p_fin IS NULL OR p_inicio>p_fin THEN RAISE EXCEPTION 'Período inválido.'; END IF;
+ desde:=p_inicio::timestamp AT TIME ZONE 'America/Lima'; hasta:=(p_fin+1)::timestamp AT TIME ZONE 'America/Lima';
+ WITH fichas AS (SELECT * FROM public.dispensaciones WHERE fecha_creacion>=desde AND fecha_creacion<hasta AND (p_area IS NULL OR area_origen=p_area)),
+ compras AS (SELECT * FROM public.hu028_compras WHERE fecha>=desde AND fecha<hasta),
+ consumo AS (SELECT * FROM public.hu028_consumo WHERE fecha>=desde AND fecha<hasta AND (p_area IS NULL OR area=p_area)),
+ suministro AS (SELECT * FROM public.pedidos_abastecimiento WHERE iniciativa='SOLICITUD_FARMACIA' AND fecha_solicitud>=desde AND fecha_solicitud<hasta),
+ por_area AS (SELECT f.area_origen codigo,coalesce(a.nombre,f.area_origen) nombre,coalesce(a.tema_color,'ROJO') tema,count(*) cantidad
+ FROM fichas f LEFT JOIN public.areas a ON a.codigo=f.area_origen GROUP BY f.area_origen,a.nombre,a.tema_color),
+ meses AS (SELECT generate_series(date_trunc('month',p_fin::timestamp)-interval '5 months',date_trunc('month',p_fin::timestamp),interval '1 month')::date mes),
+ barras AS (SELECT ms.mes,coalesce(sum(c.cantidad*c.costo),0) importe,count(c.id) ingresos,count(c.id) FILTER(WHERE c.costo IS NULL OR c.cantidad IS NULL) sin_costo
+ FROM meses ms LEFT JOIN public.hu028_compras c ON c.fecha>=ms.mes::timestamp AT TIME ZONE 'America/Lima' AND c.fecha<(ms.mes+interval '1 month') AT TIME ZONE 'America/Lima' GROUP BY ms.mes),
+ economico AS (SELECT coalesce(sum(cantidad*costo),0) costo,coalesce(sum(cantidad*valor),0) valor,count(*) FILTER(WHERE costo IS NULL) sin_costo,count(*) FILTER(WHERE valor IS NULL) sin_valor,coalesce(sum(cantidad),0) unidades FROM consumo)
+ SELECT jsonb_build_object(
+ 'compras',jsonb_build_object('importe',(SELECT coalesce(sum(cantidad*costo),0) FROM compras),'ingresos',(SELECT count(*) FROM compras),'sin_costo',(SELECT count(*) FROM compras WHERE costo IS NULL OR cantidad IS NULL)),
+ 'consumo',(SELECT to_jsonb(e)||jsonb_build_object('margen',CASE WHEN e.sin_costo=0 AND e.sin_valor=0 THEN e.valor-e.costo END) FROM economico e),
+ 'fichas',jsonb_build_object('total',(SELECT count(*) FROM fichas),'estados',coalesce((SELECT jsonb_object_agg(estado,n) FROM (SELECT estado,count(*) n FROM fichas GROUP BY estado) x),'{}')),
+ 'areas',coalesce((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('porcentaje',round(a.cantidad*100.0/nullif((SELECT count(*) FROM fichas),0),1)) ORDER BY a.cantidad DESC,a.nombre) FROM por_area a),'[]'),
+ 'consumo_areas',coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.nombre) FROM (
+ SELECT c.area codigo,coalesce(ar.nombre,c.area) nombre,coalesce(sum(c.cantidad*c.costo),0) costo,coalesce(sum(c.cantidad*c.valor),0) valor,
+ count(*) FILTER(WHERE c.costo IS NULL) sin_costo,count(*) FILTER(WHERE c.valor IS NULL) sin_valor,sum(c.cantidad) unidades
+ FROM consumo c LEFT JOIN public.areas ar ON ar.codigo=c.area GROUP BY c.area,ar.nombre) a),'[]'),
+ 'abastecimiento',jsonb_build_object('total',(SELECT count(*) FROM suministro),'estados',coalesce((SELECT jsonb_object_agg(estado,n) FROM (
+ SELECT CASE WHEN estado IN ('CANCELADO','RECHAZADO') THEN 'CANCELADOS' WHEN estado='COMPLETADO' THEN 'COMPLETADOS'
+ WHEN estado='LISTO' AND NOT confirmado_farmacia THEN 'POR_RECIBIR' ELSE estado END estado,count(*) n FROM suministro GROUP BY 1) x),'{}')),
+ 'barras',coalesce((SELECT jsonb_agg(to_jsonb(b) ORDER BY mes) FROM barras b),'[]'),
+ 'stock',jsonb_build_object('critico',(SELECT count(*) FROM public.hu028_alertas WHERE tipo='CRITICO'),
+ 'fefo',(SELECT count(*) FROM public.hu028_alertas WHERE tipo='FEFO'),'vencidos',(SELECT count(*) FROM public.hu028_alertas WHERE tipo='VENCIDOS'),
+ 'umbrales',coalesce((SELECT jsonb_agg(jsonb_build_object('area',nombre,'umbral',stock_minimo_alerta)) FROM public.areas WHERE codigo IN ('ALMACEN','FARMACIA') AND activo),'[]')),
+ 'calidad',jsonb_build_object('entregas_sin_detalle',(SELECT count(*) FROM public.dispensaciones f WHERE f.fecha_entrega>=desde AND f.fecha_entrega<hasta AND (p_area IS NULL OR f.area_origen=p_area) AND NOT EXISTS(SELECT 1 FROM public.dispensacion_item_lotes dl WHERE dl.dispensacion_id=f.id)),
+ 'entregadas_sin_fecha',(SELECT count(*) FROM public.dispensaciones f WHERE f.estado='ENTREGADO' AND f.fecha_entrega IS NULL AND f.fecha_creacion>=desde AND f.fecha_creacion<hasta AND (p_area IS NULL OR f.area_origen=p_area)),
+ 'ingresos_sin_clasificacion',(SELECT count(*) FROM public.auditoria_trazabilidad a WHERE a.tipo_evento='INGRESO_ALMACEN' AND a.fecha>=desde AND a.fecha<hasta AND lower(coalesce(a.estado_nuevo->>'justificacion',a.detalles_extra->>'justificacion','')) NOT IN ('compra','donacion','donación')),
+ 'lotes_sin_ingreso_auditable',(SELECT count(*) FROM public.lotes l WHERE NOT EXISTS(SELECT 1 FROM public.auditoria_trazabilidad a WHERE a.lote_id=l.id AND a.tipo_evento='INGRESO_ALMACEN'))),
+ 'catalogo_areas',coalesce((SELECT jsonb_agg(jsonb_build_object('codigo',codigo,'nombre',nombre) ORDER BY nombre) FROM public.areas WHERE codigo NOT IN ('ALMACEN','FARMACIA')),'[]'),
+ 'meses',coalesce((SELECT jsonb_agg(mes ORDER BY mes DESC) FROM (
+ SELECT DISTINCT date_trunc('month',fecha_creacion AT TIME ZONE 'America/Lima')::date mes FROM public.dispensaciones
+ UNION SELECT DISTINCT date_trunc('month',fecha_solicitud AT TIME ZONE 'America/Lima')::date FROM public.pedidos_abastecimiento
+ UNION SELECT DISTINCT date_trunc('month',fecha AT TIME ZONE 'America/Lima')::date FROM public.hu028_compras
+ UNION SELECT DISTINCT date_trunc('month',fecha AT TIME ZONE 'America/Lima')::date FROM public.hu028_consumo) x),'[]'),
+ 'calculado_en',now()) INTO r;
+ RETURN r;
+END;$$;
+
+-- Páginas exactas de la cohorte del dashboard: sin arrastre de pendientes de otro mes.
+CREATE OR REPLACE FUNCTION public.detalle_dashboard_hu028(p_tipo text,p_inicio date,p_fin date,p_area text DEFAULT NULL,
+ p_estado text DEFAULT NULL,p_desde integer DEFAULT 0)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE r jsonb; desde timestamptz; hasta timestamptz;
+BEGIN
+ PERFORM public.validar_dashboard_hu028();
+ IF p_inicio IS NULL OR p_fin IS NULL OR p_inicio>p_fin OR p_desde IS NULL OR p_desde<0 OR p_tipo IS NULL OR p_tipo NOT IN ('FICHAS','ABASTECIMIENTO','COMPRAS','CONSUMO','CRITICO','FEFO','VENCIDOS') THEN RAISE EXCEPTION 'Consulta inválida.'; END IF;
+ desde:=p_inicio::timestamp AT TIME ZONE 'America/Lima'; hasta:=(p_fin+1)::timestamp AT TIME ZONE 'America/Lima';
+ WITH datos AS (
+ SELECT f.id,f.numero_ficha codigo,coalesce(ar.nombre,f.area_origen) nombre,f.fecha_creacion fecha,f.estado,
+ u.nombre responsable,f.origen_registro origen,NULL::numeric importe,NULL::bigint cantidad,NULL::uuid medicamento_id,NULL::text detalle
+ FROM public.dispensaciones f LEFT JOIN public.profiles u ON u.id=f.solicitado_por LEFT JOIN public.areas ar ON ar.codigo=f.area_origen
+ WHERE p_tipo='FICHAS' AND f.fecha_creacion>=desde AND f.fecha_creacion<hasta AND (p_area IS NULL OR f.area_origen=p_area) AND (p_estado IS NULL OR f.estado=p_estado)
+ UNION ALL
+ SELECT p.id,p.codigo,'Farmacia → Almacén',p.fecha_solicitud,p.estado,u.nombre,p.iniciativa,NULL,NULL,NULL,NULL
+ FROM public.pedidos_abastecimiento p LEFT JOIN public.profiles u ON u.id=p.solicitante_id
+ WHERE p_tipo='ABASTECIMIENTO' AND p.iniciativa='SOLICITUD_FARMACIA' AND p.fecha_solicitud>=desde AND p.fecha_solicitud<hasta
+ AND (p_estado IS NULL OR CASE WHEN p.estado IN ('CANCELADO','RECHAZADO') THEN 'CANCELADOS' WHEN p.estado='COMPLETADO' THEN 'COMPLETADOS' WHEN p.estado='LISTO' AND NOT p.confirmado_farmacia THEN 'POR_RECIBIR' ELSE p.estado END=p_estado)
+ UNION ALL
+ SELECT c.lote_id,c.numero_lote,c.nombre,c.fecha,'Compra',NULL,NULL,c.cantidad*c.costo,c.cantidad::bigint,c.medicamento_id,c.documento
+ FROM public.hu028_compras c WHERE p_tipo='COMPRAS' AND c.fecha>=desde AND c.fecha<hasta
+ UNION ALL
+ SELECT c.ficha_id,c.codigo,c.nombre,c.fecha,c.evento,NULL,c.area,c.cantidad*c.costo,c.cantidad::bigint,c.medicamento_id,NULL
+ FROM public.hu028_consumo c WHERE p_tipo='CONSUMO' AND c.fecha>=desde AND c.fecha<hasta AND (p_area IS NULL OR c.area=p_area)
+ UNION ALL
+ SELECT coalesce(a.lote_id,a.medicamento_id),a.numero_lote,a.nombre,NULL,a.tipo,NULL,a.ubicacion,NULL,a.cantidad,a.medicamento_id,
+ CASE WHEN a.tipo='CRITICO' THEN 'Umbral: '||a.umbral::text ELSE 'Vence: '||to_char(a.vence,'DD/MM/YYYY') END
+ FROM public.hu028_alertas a WHERE a.tipo=p_tipo
+ ), pagina AS (SELECT * FROM datos ORDER BY fecha DESC NULLS LAST,nombre,id OFFSET p_desde LIMIT 30)
+ SELECT jsonb_build_object('total',(SELECT count(*) FROM datos),'registros',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY fecha DESC NULLS LAST,nombre,id) FROM pagina p),'[]')) INTO r;
+ RETURN r;
+END;$$;
+REVOKE ALL ON FUNCTION public.dashboard_jefatura_hu028(date,date,text),public.detalle_dashboard_hu028(text,date,date,text,text,integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.dashboard_jefatura_hu028(date,date,text),public.detalle_dashboard_hu028(text,date,date,text,text,integer) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Edición integral de lote: reutiliza HU024 para cantidades y conserva originales.
+BEGIN;
+DROP FUNCTION IF EXISTS public.editar_lote_kardex(uuid,text,date,numeric,integer,text,text,text,uuid);
+CREATE OR REPLACE FUNCTION public.editar_lote_kardex(p_lote_id uuid,p_numero text,p_vencimiento date,
+ p_compra numeric,p_total integer,p_ubicacion text,p_motivo text,p_version text,p_operacion_id uuid,p_cantidad_base integer DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid(); antes public.lotes; despues public.lotes; op record;
+ datos jsonb; resultado jsonb; vigente integer; ajuste jsonb; version_ajuste text;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'No puedes editar lotes.' USING ERRCODE='42501'; END IF;
+ IF p_operacion_id IS NULL OR p_numero IS NULL OR length(btrim(p_numero)) NOT BETWEEN 1 AND 100
+ OR p_vencimiento IS NULL OR p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 1 AND 1000
+ OR p_total<0 OR p_compra<0 OR p_compra>99999999.99 OR p_compra::text IN ('NaN','Infinity','-Infinity') THEN RAISE EXCEPTION 'Revisa los datos y la justificación del cambio.'; END IF;
+ datos:=jsonb_build_object('numero',upper(btrim(p_numero)),'vencimiento',p_vencimiento,'compra',p_compra,
+ 'cantidad_base',p_cantidad_base,'total',p_total,'ubicacion',p_ubicacion,'motivo',btrim(p_motivo),'version',p_version,'lote',p_lote_id);
+ PERFORM pg_advisory_xact_lock(hashtextextended(actor::text||p_operacion_id::text,0));
+ SELECT * INTO op FROM public.operaciones_ingreso_lote WHERE usuario_id=actor AND operacion_id=p_operacion_id;
+ IF FOUND THEN
+  IF op.accion<>'EDICION_KARDEX' OR op.datos<>datos THEN RAISE EXCEPTION 'La clave pertenece a otra operación.'; END IF;
+  RETURN op.resultado;
+ END IF;
+ LOCK TABLE public.inventario_stock IN EXCLUSIVE MODE;
+ SELECT * INTO antes FROM public.lotes WHERE id=p_lote_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El lote ya no está disponible.'; END IF;
+ IF p_version IS NULL OR p_version<>public.huella_ingreso_lote(p_lote_id) THEN RAISE EXCEPTION 'El lote o stock cambió. Vuelve a abrir la edición y revisa los datos.' USING ERRCODE='40001'; END IF;
+ IF antes.fecha_fabricacion>p_vencimiento THEN RAISE EXCEPTION 'El vencimiento no puede ser anterior a la fabricación.'; END IF;
+ IF EXISTS(SELECT 1 FROM public.lotes WHERE medicamento_id=antes.medicamento_id AND id<>p_lote_id AND upper(btrim(numero_lote))=upper(btrim(p_numero))) THEN RAISE EXCEPTION 'Ese número de lote ya existe para este medicamento.'; END IF;
+ SELECT cantidad_registrada INTO vigente FROM public.ingresos_lote WHERE lote_id=p_lote_id;
+ IF NOT FOUND THEN
+  SELECT CASE WHEN count(*)=1 THEN max(cantidad) END INTO vigente FROM public.auditoria_trazabilidad WHERE lote_id=p_lote_id AND tipo_evento='INGRESO_ALMACEN';
+ END IF;
+ IF vigente IS NULL AND p_total IS NOT NULL THEN
+  IF p_cantidad_base IS NULL OR p_cantidad_base<=0 OR p_total IS NULL THEN RAISE EXCEPTION 'Indica la cantidad original verificada en el documento y el total correcto.'; END IF;
+  INSERT INTO public.ingresos_lote(lote_id,cantidad_original,cantidad_registrada,datos_originales)
+  VALUES(p_lote_id,p_cantidad_base,p_cantidad_base,to_jsonb(antes)||jsonb_build_object('conciliacion_historica',true,'cantidad_declarada',p_cantidad_base,'verificado_por',actor,'motivo',btrim(p_motivo)));
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,lote_id,usuario_id,entidad_referencia_id,tabla_referencia,descripcion,detalles_extra)
+  VALUES('CONCILIACION_INGRESO_HISTORICO',antes.medicamento_id,p_lote_id,actor,p_lote_id,'ingresos_lote','Cantidad de ingreso histórico verificada por Almacén',jsonb_build_object('cantidad_declarada',p_cantidad_base,'motivo',btrim(p_motivo),'sin_cambio_stock',true));
+  vigente:=p_cantidad_base;
+ END IF;
+ version_ajuste:=public.huella_ingreso_lote(p_lote_id);
+ IF p_total IS NOT NULL AND p_total IS DISTINCT FROM vigente THEN
+  ajuste:=public.corregir_ingreso_lote_hu024(p_lote_id,p_total,p_ubicacion,p_motivo,version_ajuste,p_operacion_id);
+ END IF;
+ UPDATE public.lotes SET numero_lote=upper(btrim(p_numero)),fecha_vencimiento=p_vencimiento,precio_compra=p_compra
+ WHERE id=p_lote_id RETURNING * INTO despues;
+ IF to_jsonb(antes) IS DISTINCT FROM to_jsonb(despues) THEN
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,lote_id,usuario_id,entidad_referencia_id,tabla_referencia,
+   estado_anterior,estado_nuevo,descripcion,detalles_extra)
+  VALUES('CORRECCION_DATOS_LOTE',antes.medicamento_id,p_lote_id,actor,p_lote_id,'lotes',to_jsonb(antes),to_jsonb(despues),
+   'Corrección de datos del lote',jsonb_build_object('motivo',btrim(p_motivo),'numero_lote_anterior',antes.numero_lote,'numero_lote',despues.numero_lote));
+ END IF;
+ resultado:=jsonb_build_object('lote_id',p_lote_id,'ajuste',ajuste);
+ INSERT INTO public.operaciones_ingreso_lote(usuario_id,operacion_id,lote_id,accion,datos,resultado)
+ VALUES(actor,p_operacion_id,p_lote_id,'EDICION_KARDEX',datos,resultado)
+ ON CONFLICT(usuario_id,operacion_id) DO UPDATE SET accion=EXCLUDED.accion,datos=EXCLUDED.datos,resultado=EXCLUDED.resultado;
+ RETURN resultado;
+EXCEPTION WHEN unique_violation THEN RAISE EXCEPTION 'Ese número de lote ya existe para este medicamento.' USING ERRCODE='23505';
+END;$$;
+REVOKE ALL ON FUNCTION public.editar_lote_kardex(uuid,text,date,numeric,integer,text,text,text,uuid,integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.editar_lote_kardex(uuid,text,date,numeric,integer,text,text,text,uuid,integer) TO authenticated;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+BEGIN;
+DO $$
+DECLARE l public.lotes; saldo bigint; transit bigint; retirado bigint;
+BEGIN
+ LOCK TABLE public.inventario_stock IN EXCLUSIVE MODE;
+ SELECT lo.* INTO l FROM public.lotes lo JOIN public.medicamentos m ON m.id=lo.medicamento_id
+ WHERE lo.numero_lote='L2026-A15' AND m.gtin='7750215001234' FOR UPDATE OF lo;
+ IF NOT FOUND THEN RAISE EXCEPTION 'No coincide el lote de la fuente inicial.'; END IF;
+ IF EXISTS(SELECT 1 FROM public.ingresos_lote WHERE lote_id=l.id) THEN RETURN; END IF;
+ SELECT coalesce(sum(cantidad),0) INTO saldo FROM public.inventario_stock WHERE lote_id=l.id;
+ SELECT coalesce(en_transito,0) INTO transit FROM public.kardex_saldos_lote WHERE id=l.id;
+ SELECT coalesce(sum(CASE WHEN tipo_evento IN ('SALIDA_FARMACIA_PREPARACION','CONSUMO_FICHA_AREA','DISPENSACION_AREA') THEN cantidad
+ WHEN tipo_evento='REINGRESO_ANULACION_FICHA' THEN -cantidad ELSE 0 END),0) INTO retirado
+ FROM public.auditoria_trazabilidad WHERE lote_id=l.id;
+ IF saldo+transit+retirado<>160 THEN RAISE EXCEPTION 'Los saldos no concilian con las 160 unidades de la fuente inicial.'; END IF;
+ INSERT INTO public.ingresos_lote(lote_id,cantidad_original,cantidad_registrada,datos_originales)
+ VALUES(l.id,160,160,jsonb_build_object('recuperacion_historica',true,'fuente','setup_sitra_luz.sql: semillas L2026-A15, ALMACEN 120 / FARMACIA 40','cantidad_de_fuente',160,'numero_lote',l.numero_lote,'saldo_al_recuperar',saldo,'transito_al_recuperar',transit,'retirado_neto',retirado));
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,lote_id,medicamento_id,entidad_referencia_id,tabla_referencia,descripcion,detalles_extra)
+ VALUES('CANTIDAD_INGRESO_RECUPERADA',l.id,l.medicamento_id,l.id,'ingresos_lote',
+ 'Cantidad inicial recuperada desde la semilla original y conciliada con saldos y movimientos; sin modificar existencias.',
+ jsonb_build_object('cantidad_original',160,'fuente','setup_sitra_luz.sql: ALMACEN 120 / FARMACIA 40','sin_cambio_stock',true,'metodo','migracion_documentada'));
+END $$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+-- Venta independiente y filtros de acciones del Kardex
+BEGIN;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='medicamentos' AND column_name='precio_venta') THEN
+  ALTER TABLE public.medicamentos ADD COLUMN precio_venta numeric(12,2) CHECK(precio_venta>=0);
+  -- Copia inicial explícita, no una regla de cálculo ni sincronización futura.
+  UPDATE public.medicamentos m SET precio_venta=x.precio_venta FROM (
+   SELECT DISTINCT ON(medicamento_id) medicamento_id,precio_venta FROM public.lotes ORDER BY medicamento_id,fecha_ingreso DESC,id DESC
+  ) x WHERE x.medicamento_id=m.id;
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.editar_medicamento_con_precios(p_id uuid,p_datos jsonb,
+ p_lote_id uuid DEFAULT NULL,p_compra numeric DEFAULT NULL,p_venta numeric DEFAULT NULL,
+ p_anteriores jsonb DEFAULT NULL,p_motivo text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE antes public.medicamentos; nuevo public.medicamentos; lote public.lotes; despues public.lotes;
+BEGIN
+ IF coalesce(public.sitra_rol_actual(),'') NOT IN ('ADMINISTRADOR','ALMACEN') THEN RAISE EXCEPTION 'Solo Almacén o Administración puede editar medicamentos.' USING ERRCODE='42501'; END IF;
+ IF p_datos IS NULL OR jsonb_typeof(p_datos)<>'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_datos) k WHERE k NOT IN
+ ('gtin','nombre_comercial','principio_activo','presentacion','laboratorio','cod_art','precio_venta','precio_kairos','registro_sanitario','unidad_presentacion','cantidad_por_presentacion','requiere_cadena_frio','temperatura_min','temperatura_max','categoria','activo')) THEN RAISE EXCEPTION 'Datos de medicamento inválidos.'; END IF;
+ SELECT * INTO antes FROM public.medicamentos WHERE id=p_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'El medicamento no está disponible.'; END IF;
+ nuevo:=jsonb_populate_record(antes,p_datos);
+ IF nullif(btrim(nuevo.nombre_comercial),'') IS NULL OR nullif(btrim(nuevo.gtin),'') IS NULL OR nuevo.cantidad_por_presentacion<=0 THEN RAISE EXCEPTION 'Completa el nombre, GTIN y unidades por presentación.'; END IF;
+ IF nuevo.requiere_cadena_frio AND nuevo.temperatura_min>nuevo.temperatura_max THEN RAISE EXCEPTION 'La temperatura mínima debe ser menor o igual a la máxima.'; END IF;
+ IF nuevo.precio_kairos<0 THEN RAISE EXCEPTION 'El precio de referencia no puede ser negativo.'; END IF;
+ IF nuevo.precio_venta<0 OR nuevo.precio_venta::text IN ('NaN','Infinity','-Infinity') THEN RAISE EXCEPTION 'Precio de venta inválido.'; END IF;
+ IF p_lote_id IS NULL AND p_datos ? 'precio_venta' THEN
+  IF p_anteriores IS DISTINCT FROM jsonb_build_object('venta_medicamento',antes.precio_venta) THEN RAISE EXCEPTION 'El precio cambió. Actualiza antes de guardar.' USING ERRCODE='40001'; END IF;
+  IF antes.precio_venta IS DISTINCT FROM nuevo.precio_venta AND (p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 1 AND 1000) THEN RAISE EXCEPTION 'Justifica el cambio de precio de venta.'; END IF;
+ END IF;
+ IF p_lote_id IS NOT NULL THEN
+  SELECT * INTO lote FROM public.lotes WHERE id=p_lote_id AND medicamento_id=p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'El lote no pertenece a este medicamento.'; END IF;
+  IF p_compra<0 OR p_venta<0 THEN RAISE EXCEPTION 'Los precios no pueden ser negativos.'; END IF;
+  IF p_anteriores IS DISTINCT FROM jsonb_build_object('compra',lote.precio_compra,'venta',lote.precio_venta) THEN RAISE EXCEPTION 'Los precios cambiaron en otra sesión. Actualiza antes de guardar.' USING ERRCODE='40001'; END IF;
+  IF lote.precio_compra IS DISTINCT FROM p_compra OR lote.precio_venta IS DISTINCT FROM p_venta THEN
+   IF p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'Indica el motivo del cambio de precios.'; END IF;
+   UPDATE public.lotes SET precio_compra=p_compra,precio_venta=p_venta WHERE id=p_lote_id RETURNING * INTO despues;
+   INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,lote_id,usuario_id,entidad_referencia_id,tabla_referencia,
+    estado_anterior,estado_nuevo,descripcion,detalles_extra)
+   VALUES('PRECIOS_LOTE_ACTUALIZADOS',p_id,p_lote_id,auth.uid(),p_lote_id,'lotes',to_jsonb(lote),to_jsonb(despues),
+    'Actualización de precios del lote',jsonb_build_object('motivo',btrim(p_motivo),'numero_lote',lote.numero_lote));
+  END IF;
+ END IF;
+ UPDATE public.medicamentos SET gtin=nuevo.gtin,nombre_comercial=nuevo.nombre_comercial,principio_activo=nuevo.principio_activo,
+ presentacion=nuevo.presentacion,laboratorio=nuevo.laboratorio,cod_art=nuevo.cod_art,precio_kairos=nuevo.precio_kairos,precio_venta=nuevo.precio_venta,
+ registro_sanitario=nuevo.registro_sanitario,unidad_presentacion=nuevo.unidad_presentacion,cantidad_por_presentacion=nuevo.cantidad_por_presentacion,
+ requiere_cadena_frio=nuevo.requiere_cadena_frio,temperatura_min=nuevo.temperatura_min,temperatura_max=nuevo.temperatura_max,categoria=nuevo.categoria,activo=nuevo.activo
+ WHERE id=p_id RETURNING * INTO nuevo;
+ IF to_jsonb(antes) IS DISTINCT FROM to_jsonb(nuevo) THEN
+  INSERT INTO public.auditoria_trazabilidad(tipo_evento,medicamento_id,usuario_id,entidad_referencia_id,tabla_referencia,estado_anterior,estado_nuevo,descripcion,detalles_extra)
+  VALUES('MEDICAMENTO_EDITADO',p_id,auth.uid(),p_id,'medicamentos',to_jsonb(antes),to_jsonb(nuevo),'Edición de ficha técnica del medicamento',jsonb_build_object('motivo',p_motivo));
+ END IF;
+EXCEPTION WHEN unique_violation THEN
+ RAISE EXCEPTION 'El GTIN o código interno ya está registrado.' USING ERRCODE='23505';
+END;$$;
+CREATE OR REPLACE FUNCTION public.pagina_movimientos_kardex(p_medicamento_id uuid,p_lote_id uuid DEFAULT NULL,
+ p_inicio date DEFAULT NULL,p_fin date DEFAULT NULL,p_tipo text DEFAULT NULL,p_busqueda text DEFAULT '',
+ p_desde integer DEFAULT 0,p_limite integer DEFAULT 30)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' SET timezone='America/Lima' AS $$
+DECLARE resultado jsonb;
+BEGIN
+ PERFORM public.validar_consulta_kardex();
+ IF p_desde IS NULL OR p_desde<0 OR p_limite IS NULL OR p_limite NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Paginación inválida.'; END IF;
+ IF p_inicio>p_fin THEN RAISE EXCEPTION 'La fecha inicial no puede ser posterior a la final.'; END IF;
+ WITH base AS (
+ SELECT a.*,coalesce(l.numero_lote,a.detalles_extra->>'numero_lote') numero_lote,
+ u.nombre usuario_nombre,u.rol usuario_rol,p.codigo codigo_pedido,
+ coalesce(a.detalles_extra->>'numero_ficha',f.numero_ficha) numero_ficha,
+ coalesce(a.detalles_extra->>'documento',a.detalles_extra->>'num_boleta',a.estado_nuevo->>'num_boleta') documento,
+ coalesce(a.detalles_extra->>'motivo',a.detalles_extra->>'justificacion',a.detalles_extra->>'motivo_anulacion') motivo,
+ coalesce(nullif(a.detalles_extra->'precio_compra','null'),nullif(a.detalles_extra->'costo_compra_lote','null'),nullif(a.estado_nuevo->'precio_compra','null')) costo,
+ coalesce(nullif(a.detalles_extra->'precio_unitario_aplicado','null'),nullif(a.detalles_extra->'precio_venta_lote','null'),nullif(a.estado_nuevo->'precio_venta','null')) valor,
+ CASE
+ WHEN a.tipo_evento IN ('INGRESO_ALMACEN','REGISTRO_MEDICAMENTO_LOTE','INGRESO_LOTE_EXISTENTE','REGISTRO_LOTE','REINGRESO_ANULACION_FICHA') THEN 'ENTRADA'
+ WHEN a.tipo_evento IN ('SALIDA_FARMACIA_PREPARACION','CONSUMO_FICHA_AREA','DISPENSACION_AREA') THEN 'SALIDA'
+ WHEN a.tipo_evento IN ('SALIDA_A_TRANSITO','TRANSFERENCIA_FARMACIA','TRANSFERENCIA_ALMACEN_FARMACIA','ENVIO_ALMACEN_A_FARMACIA','CONFIRMAR_RECEPCION_FARMACIA','RECHAZAR_ENVIO_FARMACIA','DESPACHO_PEDIDO_ABASTECIMIENTO','CONFIRMAR_RECEPCION_PEDIDO_ABASTECIMIENTO','DESPACHO_PEDIDO','RECEPCION_PEDIDO') THEN 'TRANSFERENCIA'
+ WHEN a.tipo_evento LIKE '%DEVOL%' OR a.tipo_evento LIKE '%REINTEGRO%' THEN 'DEVOLUCION'
+ WHEN a.tipo_evento LIKE '%CORRECCION%' OR a.tipo_evento LIKE '%AJUSTE%' THEN 'AJUSTE'
+ ELSE 'REGISTRO' END naturaleza
+ FROM public.auditoria_trazabilidad a
+ LEFT JOIN public.profiles u ON u.id=a.usuario_id LEFT JOIN public.lotes l ON l.id=a.lote_id
+ LEFT JOIN public.pedidos_abastecimiento p ON p.id=a.entidad_referencia_id
+ LEFT JOIN public.dispensaciones f ON f.id=a.entidad_referencia_id
+ WHERE a.medicamento_id=p_medicamento_id AND (p_lote_id IS NULL OR a.lote_id=p_lote_id)
+ AND (p_inicio IS NULL OR a.fecha>=p_inicio::timestamp AT TIME ZONE 'America/Lima')
+ AND (p_fin IS NULL OR a.fecha<(p_fin+1)::timestamp AT TIME ZONE 'America/Lima')
+ ), filtrados AS (
+ SELECT * FROM base b WHERE (p_tipo IS NULL OR b.tipo_evento=p_tipo OR b.naturaleza=p_tipo)
+ AND (nullif(btrim(p_busqueda),'') IS NULL OR concat_ws(' ',b.tipo_evento,b.numero_lote,b.usuario_nombre,b.codigo_pedido,b.numero_ficha,b.documento,b.area_origen,b.area_destino) ILIKE '%'||btrim(p_busqueda)||'%')
+ ), pagina AS (SELECT * FROM filtrados ORDER BY fecha DESC,id DESC OFFSET p_desde LIMIT p_limite)
+ SELECT jsonb_build_object('tipos',coalesce((SELECT jsonb_agg(t ORDER BY t) FROM (SELECT DISTINCT tipo_evento t FROM base b WHERE nullif(btrim(p_busqueda),'') IS NULL OR concat_ws(' ',b.tipo_evento,b.numero_lote,b.usuario_nombre,b.codigo_pedido,b.numero_ficha,b.documento,b.area_origen,b.area_destino) ILIKE '%'||btrim(p_busqueda)||'%') x),'[]'),'total',(SELECT count(*) FROM filtrados),'movimientos',coalesce((SELECT jsonb_agg(jsonb_build_object(
+ 'id',id,'tipo_evento',tipo_evento,'naturaleza',naturaleza,'fecha',fecha,'cantidad',cantidad,
+ 'usuario',usuario_nombre,'rol',usuario_rol,'origen',area_origen,'destino',area_destino,
+ 'lote_id',lote_id,'numero_lote',numero_lote,'codigo_pedido',codigo_pedido,'numero_ficha',numero_ficha,'documento',documento,'motivo',motivo,
+ 'costo_unitario',CASE WHEN jsonb_typeof(costo)='number' THEN costo END,
+ 'costo_total',CASE WHEN jsonb_typeof(costo)='number' AND cantidad IS NOT NULL THEN (costo::text)::numeric*abs(cantidad) END,
+ 'valor_unitario',CASE WHEN jsonb_typeof(valor)='number' THEN valor END,
+ 'valor_total',CASE WHEN jsonb_typeof(valor)='number' AND cantidad IS NOT NULL THEN (valor::text)::numeric*abs(cantidad) END,
+ 'cantidad_anterior',coalesce(estado_anterior->'cantidad',detalles_extra->'cantidad_anterior'),
+ 'cantidad_nueva',coalesce(estado_nuevo->'cantidad',detalles_extra->'cantidad_nueva')
+ ) ORDER BY fecha DESC,id DESC) FROM pagina),'[]')) INTO resultado;
+ RETURN resultado;
+END;$$;
+
+-- Al registrar un medicamento nuevo, conservar su venta manual como dato del catálogo.
+DO $m$
+DECLARE ddl text;
+BEGIN
+ ddl:=pg_get_functiondef('public.registrar_ingreso_lote_hu024(uuid,jsonb,jsonb)'::regprocedure);
+ IF position('VENTA_MANUAL_CATALOGO' IN ddl)=0 THEN
+  IF position('INSERT INTO public.lotes(' IN ddl)=0 THEN RAISE EXCEPTION 'Contrato de ingreso no reconocido.'; END IF;
+  ddl:=replace(ddl,'INSERT INTO public.lotes(',
+   '/* VENTA_MANUAL_CATALOGO */ IF p_medicamento IS NOT NULL AND v_anterior IS NULL THEN UPDATE public.medicamentos SET precio_venta=(p_datos->>''precio_venta'')::numeric WHERE id=v_med; END IF; INSERT INTO public.lotes(');
+  ddl:=replace(ddl,'Consulte Ingresos y correcciones','Consulte el Kardex');
+  EXECUTE ddl;
+ END IF;
+END $m$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+BEGIN;
+CREATE OR REPLACE FUNCTION public.resumen_inicio_admin() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE r jsonb;
+BEGIN
+ PERFORM public.exigir_admin_claves_ia();
+ WITH asignados AS (
+ SELECT DISTINCT p.id,a.id area_id FROM public.profiles p JOIN public.areas a ON EXISTS(
+ SELECT 1 FROM unnest(p.areas_asignadas) token WHERE lower(btrim(token)) IN (lower(a.codigo),lower(a.nombre),a.id::text)) WHERE p.activo
+ ), grupos AS (
+ SELECT a.id::text codigo,a.nombre,count(x.id) cantidad FROM public.areas a LEFT JOIN asignados x ON x.area_id=a.id
+ WHERE a.activo OR x.id IS NOT NULL GROUP BY a.id,a.nombre
+ UNION ALL SELECT 'SIN_AREA','Sin área registrada',count(*) FROM public.profiles p WHERE p.activo AND NOT EXISTS(SELECT 1 FROM asignados x WHERE x.id=p.id)
+ )
+ SELECT jsonb_build_object('activos',(SELECT count(*) FROM public.profiles WHERE activo),
+ 'inactivos',(SELECT count(*) FROM public.profiles WHERE NOT activo),
+ 'areas_activas',(SELECT count(*) FROM public.areas WHERE activo),
+ 'claves',(SELECT count(*) FROM public.claves_ia),
+ 'usuarios_por_area',coalesce((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.cantidad DESC,g.nombre) FROM grupos g),'[]'),
+ 'estado_claves',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'nombre',c.nombre,'activa',c.activa,
+ 'creado_en',c.creado_en,'actualizado_en',c.actualizado_en,'estado_http',u.estado_http,'fecha_comprobacion',u.fecha) ORDER BY c.activa DESC,c.creado_en DESC)
+ FROM public.claves_ia c LEFT JOIN LATERAL(SELECT estado_http,fecha FROM public.uso_claves_ia WHERE clave_id=c.id AND accion='comprobar' ORDER BY fecha DESC,id DESC LIMIT 1) u ON true),'[]')) INTO r;
+ RETURN r;
+END;$$;
+REVOKE ALL ON FUNCTION public.resumen_inicio_admin() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.resumen_inicio_admin() TO authenticated;
+CREATE OR REPLACE FUNCTION public.registrar_uso_clave_ia(
+ p_clave uuid,p_usuario uuid,p_accion text,p_modelo text,p_estado integer,
+ p_entrada bigint,p_salida bigint,p_total bigint,p_duracion integer,p_reintento integer DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' THEN
+  RAISE EXCEPTION 'Registro reservado al servidor.' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.uso_claves_ia(clave_id,usuario_id,accion,modelo,estado_http,
+  tokens_entrada,tokens_salida,tokens_total,duracion_ms,reintentar_segundos)
+ VALUES(p_clave,p_usuario,p_accion,left(p_modelo,100),p_estado,p_entrada,p_salida,p_total,
+  GREATEST(p_duracion,0),p_reintento);
+ INSERT INTO public.auditoria_trazabilidad(tipo_evento,entidad_referencia_id,tabla_referencia,usuario_id,descripcion,detalles_extra)
+ VALUES(CASE p_accion WHEN 'comprobar' THEN 'IA_COMPROBAR_CLAVE' WHEN 'generar' THEN 'IA_RECONOCIMIENTO' ELSE 'IA_LISTAR_MODELOS' END,
+ p_clave,'claves_ia',p_usuario,'Solicitud de IA: '||p_accion,
+ jsonb_build_object('estado_http',p_estado,'modelo',left(p_modelo,100),'duracion_ms',p_duracion,'tokens_total',p_total));
+END;
+$fn$;
+NOTIFY pgrst,'reload schema';
+COMMIT;

@@ -1,3 +1,4 @@
+import 'core/services/periodo_consulta_pedidos.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
@@ -79,6 +80,9 @@ void main() async {
   String? ultimoPerfil;
   authViewModel.addListener(() {
     final user = authViewModel.currentUser;
+    PeriodoConsultaPedidos.instance.prepararUsuario(
+      user?.activo == true ? user!.uid : null,
+    );
     NotificationService.instance.bindUser(
       user?.activo == true ? user!.uid : null,
     );

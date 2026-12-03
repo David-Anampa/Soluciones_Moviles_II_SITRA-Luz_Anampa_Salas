@@ -1,3 +1,4 @@
+import 'confirmacion_kit_ficha.dart';
 import 'entities/ficha_catalogo_entities.dart';
 
 /// Ítem inmutable dentro del borrador de una ficha de pedido (HU-003 / HU-004 / HU-005).
@@ -12,6 +13,7 @@ class FichaItemBorrador {
   final int farmaciaDisponible;
   final double? precioKairos;
   final bool origenKit;
+  final String? kitOrigenId;
   final bool activo;
 
   const FichaItemBorrador({
@@ -25,6 +27,7 @@ class FichaItemBorrador {
     required this.farmaciaDisponible,
     this.precioKairos,
     this.origenKit = false,
+    this.kitOrigenId,
     this.activo = true,
   });
 
@@ -37,6 +40,9 @@ class FichaItemBorrador {
     String? categoriaItem,
     int? farmaciaDisponible,
     bool? origenKit,
+    bool? activo,
+    String? kitOrigenId,
+    bool limpiarOrigenKit = false,
   }) {
     return FichaItemBorrador(
       medicamentoId: medicamentoId,
@@ -49,16 +55,18 @@ class FichaItemBorrador {
       farmaciaDisponible: farmaciaDisponible ?? this.farmaciaDisponible,
       precioKairos: precioKairos,
       origenKit: origenKit ?? this.origenKit,
-      activo: activo,
+      kitOrigenId: limpiarOrigenKit ? null : (kitOrigenId ?? this.kitOrigenId),
+      activo: activo ?? this.activo,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'medicamento_id': medicamentoId,
-        'cantidad': cantidad,
-        'categoria_item': categoriaItem,
-        'origen_kit': origenKit,
-      };
+    'medicamento_id': medicamentoId,
+    'cantidad': cantidad,
+    'categoria_item': categoriaItem,
+    'origen_kit': origenKit,
+    if (kitOrigenId != null) 'kit_origen_id': kitOrigenId,
+  };
 }
 
 /// Borrador inmutable para crear o editar una ficha de pedido (General o Neonatología).
@@ -93,6 +101,7 @@ class FichaBorrador {
   final String? kitId;
   final String? kitNombre;
   final bool confirmarFaltanteKit;
+  final ConfirmacionKitFicha? confirmacionKit;
   final String observaciones;
   final List<FichaItemBorrador> items;
 
@@ -119,6 +128,7 @@ class FichaBorrador {
     this.kitId,
     this.kitNombre,
     this.confirmarFaltanteKit = false,
+    this.confirmacionKit,
     this.observaciones = '',
     List<FichaItemBorrador> items = const [],
   }) : items = List.unmodifiable(items);
@@ -165,6 +175,7 @@ class FichaBorrador {
       tipoParto: ficha.tipoParto ?? 'EUTOCICO',
       kitId: ficha.kitId,
       kitNombre: ficha.kitNombre,
+      confirmacionKit: ficha.confirmacionKit,
       observaciones: ficha.observaciones ?? '',
       items: ficha.items
           .map(
@@ -180,6 +191,7 @@ class FichaBorrador {
                   stockFarmaciaPorMed[i.medicamentoId] ?? i.cantidadSolicitada,
               precioKairos: i.precioKairosAplicado,
               origenKit: i.origenKit,
+              kitOrigenId: i.kitOrigenId,
             ),
           )
           .toList(growable: false),
@@ -211,6 +223,7 @@ class FichaBorrador {
         farmaciaDisponible: kItem.farmaciaDisponible,
         precioKairos: kItem.precioKairos,
         origenKit: true,
+        kitOrigenId: kit.id,
         activo: kItem.activo,
       );
     }
@@ -224,8 +237,9 @@ class FichaBorrador {
 
   /// Agrega o actualiza un ítem individual seleccionado del catálogo con stock en Farmacia (HU-004).
   FichaBorrador agregarOActualizarItem(FichaItemBorrador nuevo) {
-    final indice =
-        items.indexWhere((i) => i.medicamentoId == nuevo.medicamentoId);
+    final indice = items.indexWhere(
+      (i) => i.medicamentoId == nuevo.medicamentoId,
+    );
     final copia = List<FichaItemBorrador>.from(items);
     if (indice >= 0) {
       final actual = copia[indice];
@@ -276,11 +290,9 @@ class FichaBorrador {
     final restantes = items
         .where((i) => i.medicamentoId != medicamentoId)
         .toList(growable: false);
-    final aunTieneItemsDeKit = restantes.any((i) => i.origenKit);
-    return copyWith(
-      items: restantes,
-      limpiarKit: !aunTieneItemsDeKit && kitId != null,
-    );
+    // Personalizar conserva la referencia aunque se retiren sus productos.
+    // Cambiar de área o limpiar el formulario desvinculan el kit.
+    return copyWith(items: restantes);
   }
 
   FichaBorrador copyWith({
@@ -310,6 +322,7 @@ class FichaBorrador {
     String? kitNombre,
     bool limpiarKit = false,
     bool? confirmarFaltanteKit,
+    ConfirmacionKitFicha? confirmacionKit,
     String? observaciones,
     List<FichaItemBorrador>? items,
   }) {
@@ -341,46 +354,48 @@ class FichaBorrador {
       confirmarFaltanteKit: limpiarKit
           ? false
           : (confirmarFaltanteKit ?? this.confirmarFaltanteKit),
+      confirmacionKit: limpiarKit
+          ? null
+          : (confirmacionKit ?? this.confirmacionKit),
       observaciones: observaciones ?? this.observaciones,
       items: items ?? this.items,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'tipo_ficha': tipoFicha.trim().toUpperCase(),
-        'area_origen': areaOrigen.trim(),
-        'turno': turno.trim().toUpperCase(),
-        'prioridad': prioridad.trim().toUpperCase(),
-        'tipo_atencion': tipoAtencion.trim().toUpperCase(),
-        if (tipoAtencion.trim().toUpperCase() != 'PARTICULAR' &&
-            financiamientoId != null &&
-            financiamientoId!.trim().isNotEmpty)
-          'financiamiento_id': financiamientoId!.trim(),
-        if (doctorId != null && doctorId!.trim().isNotEmpty)
-          'doctor_id': doctorId!.trim(),
-        'doctor_nombre': doctorNombre.trim(),
-        if (receptorId != null && receptorId!.trim().isNotEmpty)
-          'receptor_id': receptorId!.trim(),
-        'recibido_por': recibidoPor.trim(),
-        if (tipoFicha == 'GENERAL') ...{
-          'paciente_nombre': pacienteNombre.trim(),
-          'procedencia': procedencia.trim().toUpperCase(),
-          if (procedenciaDetalle.trim().isNotEmpty)
-            'procedencia_detalle': procedenciaDetalle.trim(),
-          'diagnostico_motivo': diagnosticoMotivo.trim(),
-        } else ...{
-          'madre_nombre': madreNombre.trim(),
-          if (habitacion.trim().isNotEmpty) 'habitacion': habitacion.trim(),
-          'recien_nacido_apellidos': recienNacidoApellidos.trim(),
-          'tipo_parto': tipoParto.trim().toUpperCase(),
-          if (diagnosticoMotivo.trim().isNotEmpty)
-            'diagnostico_motivo': diagnosticoMotivo.trim(),
-        },
-        if (kitId != null && kitId!.trim().isNotEmpty) 'kit_id': kitId!.trim(),
-        'confirmar_faltante_kit': confirmarFaltanteKit,
-        if (observaciones.trim().isNotEmpty)
-          'observaciones': observaciones.trim(),
-        'items': items.map((i) => i.toMap()).toList(growable: false),
-      };
+    'tipo_ficha': tipoFicha.trim().toUpperCase(),
+    'area_origen': areaOrigen.trim(),
+    'turno': turno.trim().toUpperCase(),
+    'prioridad': prioridad.trim().toUpperCase(),
+    'tipo_atencion': tipoAtencion.trim().toUpperCase(),
+    if (tipoAtencion.trim().toUpperCase() != 'PARTICULAR' &&
+        financiamientoId != null &&
+        financiamientoId!.trim().isNotEmpty)
+      'financiamiento_id': financiamientoId!.trim(),
+    if (doctorId != null && doctorId!.trim().isNotEmpty)
+      'doctor_id': doctorId!.trim(),
+    'doctor_nombre': doctorNombre.trim(),
+    if (receptorId != null && receptorId!.trim().isNotEmpty)
+      'receptor_id': receptorId!.trim(),
+    'recibido_por': recibidoPor.trim(),
+    if (tipoFicha == 'GENERAL') ...{
+      'paciente_nombre': pacienteNombre.trim(),
+      'procedencia': procedencia.trim().toUpperCase(),
+      if (procedenciaDetalle.trim().isNotEmpty)
+        'procedencia_detalle': procedenciaDetalle.trim(),
+      'diagnostico_motivo': diagnosticoMotivo.trim(),
+    } else ...{
+      'madre_nombre': madreNombre.trim(),
+      if (habitacion.trim().isNotEmpty) 'habitacion': habitacion.trim(),
+      'recien_nacido_apellidos': recienNacidoApellidos.trim(),
+      'tipo_parto': tipoParto.trim().toUpperCase(),
+      if (diagnosticoMotivo.trim().isNotEmpty)
+        'diagnostico_motivo': diagnosticoMotivo.trim(),
+    },
+    if (kitId != null && kitId!.trim().isNotEmpty) 'kit_id': kitId!.trim(),
+    'confirmar_faltante_kit': confirmarFaltanteKit,
+    if (confirmacionKit != null) 'confirmacion_kit': confirmacionKit!.datos,
+    if (observaciones.trim().isNotEmpty) 'observaciones': observaciones.trim(),
+    'items': items.map((i) => i.toMap()).toList(growable: false),
+  };
 }
-

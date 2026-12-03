@@ -10,15 +10,19 @@ import 'mensajes_app.dart';
 /// Barra superior corporativa estandarizada para todos los módulos de SITRA-Luz
 class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
+  final Color? colorModulo;
   final double alto;
   final String? subtitle;
   final List<Widget>? actions;
+  final bool mostrarVolver;
 
   const SitraAppBar({
     super.key,
     required this.title,
+    this.colorModulo,
     this.subtitle,
     this.actions,
+    this.mostrarVolver = false,
     this.alto = 72,
   });
 
@@ -29,7 +33,7 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
     if (role == null) return AppColors.primary;
     switch (role) {
       case UserRole.administrador:
-        return const Color(0xFFC62828);
+        return AppColors.adminColor;
       case UserRole.jefaturaFarmacia:
         return AppColors.jefaturaColor;
       case UserRole.farmacia:
@@ -61,10 +65,13 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
     final user = auth.currentUser;
-    final roleColor = _getRoleColor(user?.rol);
+    final roleColor = colorModulo ?? _getRoleColor(user?.rol);
+    final ruta = GoRouter.maybeOf(
+      context,
+    )?.routeInformationProvider.value.uri.path;
     final showMenu =
         user?.rol == UserRole.administrador &&
-        GoRouterState.of(context).uri.path != '/admin';
+        (ruta != '/admin' || Navigator.of(context).canPop());
     final detalle =
         subtitle ??
         (user != null
@@ -81,21 +88,31 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       leadingWidth: 60,
       titleSpacing: 4,
-      leading: Center(
-        child: Tooltip(
-          message: user?.rol.displayName ?? 'Sesión',
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: roleColor.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: roleColor.withValues(alpha: .4)),
+      leading: mostrarVolver && Navigator.of(context).canPop()
+          ? IconButton(
+              tooltip: 'Volver',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: Icon(Icons.arrow_back_rounded, color: roleColor),
+            )
+          : Center(
+              child: Tooltip(
+                message: user?.rol.displayName ?? 'Sesión',
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: roleColor.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: roleColor.withValues(alpha: .4)),
+                  ),
+                  child: Icon(
+                    _getRoleIcon(user?.rol),
+                    color: roleColor,
+                    size: 24,
+                  ),
+                ),
+              ),
             ),
-            child: Icon(_getRoleIcon(user?.rol), color: roleColor, size: 24),
-          ),
-        ),
-      ),
       title: Tooltip(
         message: '$title\n$detalle',
         child: Column(
@@ -128,16 +145,12 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: [
         if (showMenu)
           IconButton(
-            tooltip: 'Menú de módulos',
+            tooltip: 'Volver al menú de administración',
             onPressed: () => context.go('/admin'),
-            icon: const Icon(
-              Icons.grid_view_rounded,
-              color: Color(0xFFC62828),
-              size: 22,
-            ),
+            icon: Icon(Icons.grid_view_rounded, color: roleColor, size: 22),
           ),
         ...?actions,
-        if (GoRouterState.of(context).uri.path != '/notificaciones')
+        if (ruta != '/notificaciones')
           ListenableBuilder(
             listenable: NotificationService.instance,
             builder: (context, _) => IconButton(
@@ -157,12 +170,8 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         IconButton(
           tooltip: 'Cerrar sesión',
-          icon: const Icon(
-            Icons.logout_rounded,
-            color: AppColors.error,
-            size: 22,
-          ),
-          onPressed: () => _showLogoutDialog(context, auth),
+          icon: Icon(Icons.logout_rounded, color: roleColor, size: 22),
+          onPressed: () => _showLogoutDialog(context, auth, roleColor),
         ),
       ],
     );
@@ -172,10 +181,13 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
   Future<void> _showLogoutDialog(
     BuildContext context,
     AuthViewModel authVm,
+    Color colorModulo,
   ) async {
     final confirmar = await MensajesApp.confirmar(
       context,
       titulo: 'Cerrar sesión',
+      colorModulo: colorModulo,
+      iconoAccion: Icons.logout_rounded,
       mensaje:
           '¿Deseas salir de SITRA-Luz? Deberás ingresar tus credenciales nuevamente.',
       accion: 'Cerrar sesión',

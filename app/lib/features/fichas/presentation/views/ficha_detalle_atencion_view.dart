@@ -1,3 +1,11 @@
+import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/widgets/nombre_producto_laboratorio.dart';
+import '../../../../core/widgets/existencias_producto.dart';
+import '../../../../core/widgets/menu_modulos.dart';
+import '../../domain/confirmacion_kit_ficha.dart';
+import '../widgets/resumen_confirmacion_kit.dart';
+import '../../../../core/widgets/producto_editable.dart';
+import '../../../../core/widgets/dialogo_motivo_pedido.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/tema_area.dart';
@@ -9,16 +17,20 @@ import '../../domain/entities/ficha_catalogo_entities.dart';
 import '../../domain/ficha_validadores.dart';
 
 /// Vista de detalle completo, preparación en Farmacia, despacho parcial por ítem,
-/// confirmación de entrega con descuento único por lote FEFO, anulación con motivo/contra-asiento
+/// salida FEFO al marcar listo, recepción sin segundo descuento y anulación justificada
 /// e historial cronológico de auditoría (HU-007, HU-008, HU-009, HU-010 y HU-011).
 class FichaDetalleAtencionView extends StatefulWidget {
   final String fichaId;
   final FichaRegistrada? fichaInicial;
+  final FichasRepository? repositorio;
+  final bool soloLectura;
 
   const FichaDetalleAtencionView({
     super.key,
     required this.fichaId,
     this.fichaInicial,
+    this.repositorio,
+    this.soloLectura = false,
   });
 
   @override
@@ -27,7 +39,8 @@ class FichaDetalleAtencionView extends StatefulWidget {
 }
 
 class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
-  final FichasRepository _repository = FichasRepository();
+  late final FichasRepository _repository =
+      widget.repositorio ?? FichasRepository();
   final TextEditingController _notasFarmaciaCtrl = TextEditingController();
   final Map<String, TextEditingController> _obsItemCtrls = {};
 
@@ -71,6 +84,12 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     return TemaArea.desde(color);
   }
 
+  ThemeData get _temaDetalle => TemaPedidos.aplicar(
+    context,
+    _rolUsuario,
+    colorPrincipal: _temaFicha.principal,
+  );
+
   void _aplicarFichaCargada(FichaRegistrada ficha) {
     _ficha = ficha;
     _notasFarmaciaCtrl.text = ficha.notasFarmacia ?? '';
@@ -79,16 +98,9 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     for (final item in ficha.items) {
       final cantSugerida =
           (ficha.estado == 'SOLICITADO' && item.cantidadEntregada == 0)
-          ? (item.farmaciaDisponible < item.cantidadSolicitada
-                ? item.farmaciaDisponible
-                : item.cantidadSolicitada)
+          ? item.cantidadSolicitada
           : item.cantidadEntregada;
-      final obsInicial =
-          item.observacionItem ??
-          ((ficha.estado == 'SOLICITADO' &&
-                  cantSugerida < item.cantidadSolicitada)
-              ? 'Stock disponible parcial en Farmacia ($cantSugerida de ${item.cantidadSolicitada})'
-              : '');
+      final obsInicial = item.observacionItem ?? '';
 
       final ctrl = _obsItemCtrls.putIfAbsent(
         item.id,
@@ -134,6 +146,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _ficha = null;
+        _contexto = null;
         _errorCarga = FichasRepository.mensajeError(
           e,
           'No se pudo cargar el detalle de la ficha.',
@@ -151,7 +165,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
       _edicionItems = _edicionItems
           .map((item) {
             if (item.itemId != itemId) return item;
-            final tope = item.cantidadSolicitada;
+            final tope = item.farmaciaDisponible;
             final ajustada = nuevaCantidad.clamp(0, tope);
             return item.copyWith(cantidadEntregada: ajustada);
           })
@@ -186,9 +200,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     String? receptorId,
     String? recibidoPor,
     required String mensajeExito,
+    bool confirmarExistencia = false,
   }) async {
     final ficha = _ficha;
-    if (ficha == null || _procesandoAccion) return;
+    if (widget.soloLectura || ficha == null || _procesandoAccion) return;
 
     final errorPermiso = FichaValidadores.validarTransicionAtencion(
       ficha: ficha,
@@ -201,7 +216,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
       return;
     }
 
-    if (accion == 'GUARDAR_PREPARACION' || accion == 'MARCAR_LISTO_RECOJO') {
+    if (accion == 'MARCAR_LISTO_RECOJO') {
       final errorItems = FichaValidadores.validarDespachoItems(
         _edicionItems,
         notasFarmacia: notas ?? _notasFarmaciaCtrl.text,
@@ -230,23 +245,22 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
       _accionPendiente = accion;
     }
 
+    final cantidadesAntesDeIniciar = accion == 'INICIAR_PREPARACION'
+        ? List<ItemDespachoEdicion>.of(_edicionItems)
+        : null;
+    final notasAntesDeIniciar = _notasFarmaciaCtrl.text;
     setState(() => _procesandoAccion = true);
     try {
       final actualizada = await _repository.procesarFicha(
         operacionId: _operacionIdPendiente!,
         fichaId: ficha.id,
         accion: accion,
-        items:
-            (accion == 'GUARDAR_PREPARACION' ||
-                accion == 'MARCAR_LISTO_RECOJO' ||
-                (accion == 'CONFIRMAR_ENTREGA' &&
-                    ficha.puedeEditarDespacho(_rolUsuario)))
-            ? _edicionItems
-            : const [],
+        items: accion == 'MARCAR_LISTO_RECOJO' ? _edicionItems : const [],
         notas: notas ?? _notasFarmaciaCtrl.text,
         motivo: motivo,
         receptorId: receptorId,
         recibidoPor: recibidoPor,
+        confirmarExistencia: confirmarExistencia,
       );
       if (!mounted) return;
       setState(() {
@@ -255,6 +269,21 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
         _procesandoAccion = false;
         _huboCambios = true;
         _aplicarFichaCargada(actualizada);
+        if (cantidadesAntesDeIniciar != null) {
+          final anteriores = {
+            for (final i in cantidadesAntesDeIniciar) i.itemId: i,
+          };
+          _edicionItems = _edicionItems.map((i) {
+            final anterior = anteriores[i.itemId];
+            if (anterior == null) return i;
+            _obsItemCtrls[i.itemId]?.text = anterior.observacionItem;
+            return i.copyWith(
+              cantidadEntregada: anterior.cantidadEntregada,
+              observacionItem: anterior.observacionItem,
+            );
+          }).toList();
+          _notasFarmaciaCtrl.text = notasAntesDeIniciar;
+        }
       });
       MensajesApp.mostrar(context, mensajeExito, tipo: TipoMensaje.exito);
     } catch (e) {
@@ -268,168 +297,162 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     }
   }
 
+  bool _dialogoAbierto = false;
+  bool get _hayCambiosSinGuardar {
+    final ficha = _ficha;
+    if (ficha == null || !ficha.puedeEditarDespacho(_rolUsuario)) return false;
+    return _notasFarmaciaCtrl.text != (ficha.notasFarmacia ?? '') ||
+        _edicionItems.any((e) {
+          final original = ficha.items.where((i) => i.id == e.itemId).first;
+          return e.cantidadEntregada != original.cantidadEntregada ||
+              e.observacionItem != (original.observacionItem ?? '');
+        });
+  }
+
+  Future<bool> _confirmarDescarte() async {
+    if (_procesandoAccion || _dialogoAbierto) return false;
+    if (!_hayCambiosSinGuardar) return true;
+    _dialogoAbierto = true;
+    final salir = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: _temaDetalle,
+        child: AlertaAdaptable(
+          title: const Text('Cambios de preparación sin registrar'),
+          content: const Text(
+            'El pedido seguirá En preparación. Las cantidades y observaciones que ajustaste se guardan al marcarlo listo; si sales ahora, esos cambios se descartarán.',
+          ),
+          actions: [
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                backgroundColor: _temaFicha.principal.withValues(alpha: .10),
+                foregroundColor: _temaFicha.principal,
+                side: BorderSide(
+                  color: _temaFicha.principal.withValues(alpha: .35),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, false),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Seguir preparando'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Descartar cambios'),
+            ),
+          ],
+        ),
+      ),
+    );
+    _dialogoAbierto = false;
+    return salir == true;
+  }
+
+  Future<void> _volverAlListado() async {
+    if (await _confirmarDescarte() && mounted) {
+      Navigator.of(context).pop(_huboCambios);
+    }
+  }
+
+  Future<void> _recargarDetalle() async {
+    if (await _confirmarDescarte() && mounted) await _cargarDetalle();
+  }
+
+  Future<void> _confirmarListo() async {
+    final error = FichaValidadores.validarDespachoItems(_edicionItems);
+    if (error != null) {
+      MensajesApp.mostrar(context, error, tipo: TipoMensaje.advertencia);
+      return;
+    }
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: _temaDetalle,
+        child: AlertaAdaptable(
+          title: const Text('Marcar listo para recojo'),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Estas unidades se separarán y descontarán del stock disponible de Farmacia. El área confirmará después su recepción, sin otro descuento.',
+              ),
+              const SizedBox(height: 16),
+              ..._edicionItems.map(
+                (i) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    '${i.nombreComercial}\nSolicitado: ${i.cantidadSolicitada} · Preparado: ${i.cantidadEntregada}${i.observacionItem.isEmpty ? '' : '\n${i.observacionItem}'}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                backgroundColor: _temaFicha.principal.withValues(alpha: .10),
+                foregroundColor: _temaFicha.principal,
+                side: BorderSide(
+                  color: _temaFicha.principal.withValues(alpha: .35),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, false),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Seguir preparando'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.fact_check_rounded),
+              label: const Text('Marcar listo'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmado == true && mounted) {
+      await _ejecutarAccionAtencion(
+        accion: 'MARCAR_LISTO_RECOJO',
+        mensajeExito:
+            'Pedido listo para recojo. Unidades descontadas de Farmacia.',
+      );
+    }
+  }
+
   Future<void> _abrirDialogoConfirmarEntrega() async {
     final ficha = _ficha;
-    if (ficha == null || _procesandoAccion) return;
-
-    if (ficha.puedeEditarDespacho(_rolUsuario)) {
-      final errorItems = FichaValidadores.validarDespachoItems(
-        _edicionItems,
-        notasFarmacia: _notasFarmaciaCtrl.text,
-        exigirAlMenosUnoEntregado: true,
-      );
-      if (errorItems != null) {
-        MensajesApp.mostrar(context, errorItems, tipo: TipoMensaje.advertencia);
-        return;
-      }
+    if (ficha == null ||
+        _procesandoAccion ||
+        !ficha.puedeConfirmarEntrega(
+          rol: _rolUsuario,
+          areasUsuario: _areasUsuario,
+        )) {
+      return;
     }
-
-    final receptoresArea =
-        _contexto?.receptoresParaArea(ficha.areaOrigen) ?? const [];
-    String? receptorIdSel = ficha.receptorId;
-    if (receptorIdSel != null &&
-        !receptoresArea.any((r) => r.id == receptorIdSel)) {
-      receptorIdSel = null;
-    }
-    final obsEntregaCtrl = TextEditingController(
-      text: ficha.observacionEntrega ?? '',
-    );
-
-    final totalADescontar = ficha.puedeEditarDespacho(_rolUsuario)
-        ? _edicionItems.fold<int>(0, (acc, i) => acc + i.cantidadEntregada)
-        : ficha.totalUnidadesEntregadas;
-
-    final resultado = await showDialog<Map<String, String?>>(
+    final notas = await showDialog<String>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return AlertDialog(
-              title: const Row(
-                children: [
-                  Icon(
-                    Icons.assignment_turned_in_rounded,
-                    color: Color(0xFF1B5E20),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Confirmar entrega y descuento FEFO',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MensajesApp.nota(
-                        'Al confirmar la entrega de ${ficha.numeroFicha}, se descontarán de forma única y atómica $totalADescontar unidad(es) del stock de FARMACIA empezando por los lotes con vencimiento más próximo (FEFO).',
-                        tipo: TipoMensaje.informacion,
-                      ),
-                      const SizedBox(height: 14),
-                      DropdownButtonFormField<String>(
-                        initialValue: receptorIdSel,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Personal receptor del área *',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: receptoresArea
-                            .map(
-                              (r) => DropdownMenuItem(
-                                value: r.id,
-                                child: Text(
-                                  '${r.nombre} (${r.cargo})',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (val) =>
-                            setModalState(() => receptorIdSel = val),
-                      ),
-                      if (receptoresArea.isEmpty)
-                        MensajesApp.nota(
-                          'No hay personal receptor activo asignado a esta área. Actualiza la ficha después de corregir la asignación.',
-                          tipo: TipoMensaje.advertencia,
-                        ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: obsEntregaCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Observación de entrega / conformidad',
-                          hintText:
-                              'Opcional: conformidad de recojo en ventanilla o piso',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancelar'),
-                ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
-                  ),
-                  onPressed: () {
-                    final nombreReceptor = receptoresArea
-                        .where((r) => r.id == receptorIdSel)
-                        .firstOrNull
-                        ?.nombre;
-                    final errRec = FichaValidadores.validarReceptor(
-                      receptorId: receptorIdSel,
-                      recibidoPor: nombreReceptor,
-                    );
-                    if (errRec != null) {
-                      MensajesApp.mostrar(
-                        ctx,
-                        errRec,
-                        tipo: TipoMensaje.advertencia,
-                      );
-                      return;
-                    }
-                    Navigator.of(ctx).pop({
-                      'receptor_id': receptorIdSel,
-                      'recibido_por': nombreReceptor,
-                      'notas': obsEntregaCtrl.text.trim(),
-                    });
-                  },
-                  icon: const Icon(Icons.check_circle_outline_rounded),
-                  label: const Text('Confirmar entrega'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      barrierDismissible: false,
+      builder: (_) => Theme(
+        data: _temaDetalle,
+        child: _DialogoRecepcionPedido(
+          numero: ficha.numeroFicha,
+          unidades: ficha.totalUnidadesEntregadas,
+          productos: ficha.items
+              .where((i) => i.cantidadEntregada > 0)
+              .map((i) => i.medicamentoId)
+              .toSet()
+              .length,
+          receptor: _contexto!.usuarioNombre,
+          color: _temaFicha.principal,
+        ),
+      ),
     );
-
-    obsEntregaCtrl.dispose();
-
-    if (resultado == null || !mounted) return;
+    if (notas == null || !mounted) return;
     await _ejecutarAccionAtencion(
       accion: 'CONFIRMAR_ENTREGA',
-      receptorId: resultado['receptor_id'],
-      recibidoPor: resultado['recibido_por'],
-      notas: resultado['notas'],
+      notas: notas,
+      receptorId: _contexto!.usuarioId,
+      recibidoPor: _contexto!.usuarioNombre,
       mensajeExito:
-          'Entrega confirmada (${ficha.numeroFicha}). Stock descontado por lote FEFO.',
+          'Recepción confirmada. El pedido quedó cerrado sin otro descuento de stock.',
     );
   }
 
@@ -437,107 +460,44 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     final ficha = _ficha;
     if (ficha == null || _procesandoAccion) return;
 
-    final motivoCtrl = TextEditingController();
-    final yaEntregada = ficha.estado == 'ENTREGADO';
-
+    final requiereReintegro =
+        ficha.estado == 'LISTO_PARA_RECOJO' && ficha.tieneStockPreparado;
     final motivoConfirmado = await showDialog<String>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.cancel_outlined, color: Color(0xFFB3261E)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  yaEntregada
-                      ? 'Anular ficha con contra-asiento'
-                      : 'Anular ficha de pedido',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  MensajesApp.nota(
-                    yaEntregada
-                        ? 'Esta ficha ya fue ENTREGADA. Al anularla se generará un contra-asiento automático que reingresará las ${ficha.totalUnidadesEntregadas} unidad(es) a sus respectivos lotes en FARMACIA sin borrar ningún movimiento histórico.'
-                        : 'La ficha pasará a estado ANULADO conservando el registro y el historial de auditoría. Como aún no fue entregada, el stock de Farmacia no fue descontado.',
-                    tipo: yaEntregada
-                        ? TipoMensaje.advertencia
-                        : TipoMensaje.informacion,
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: motivoCtrl,
-                    maxLines: 3,
-                    maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Motivo obligatorio de anulación *',
-                      hintText:
-                          'Ej. Cambio de indicación médica, duplicidad de solicitud o alta del paciente...',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Volver'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB3261E),
-              ),
-              onPressed: () {
-                final err = FichaValidadores.validarMotivoAnulacion(
-                  motivoCtrl.text,
-                );
-                if (err != null) {
-                  MensajesApp.mostrar(ctx, err, tipo: TipoMensaje.advertencia);
-                  return;
-                }
-                Navigator.of(ctx).pop(motivoCtrl.text.trim());
-              },
-              icon: const Icon(Icons.block_rounded),
-              label: Text(
-                yaEntregada
-                    ? 'Anular y ejecutar contra-asiento'
-                    : 'Confirmar anulación',
-              ),
-            ),
-          ],
-        );
-      },
+      barrierDismissible: false,
+      builder: (_) => DialogoMotivoPedido(
+        titulo: requiereReintegro
+            ? 'Cancelar y reincorporar productos'
+            : 'Cancelar pedido',
+        color: _temaFicha.principal,
+        mensaje: requiereReintegro
+            ? 'Se reincorporarán ${ficha.totalUnidadesEntregadas} unidades a sus mismos lotes en Farmacia. Verifica que nadie las haya recogido. Se conservarán el motivo, el responsable y todos los movimientos.'
+            : 'El pedido quedará cancelado, conservando el motivo y el historial. No se modificará stock.',
+        confirmacionObligatoria: requiereReintegro
+            ? 'Confirmo que todos los productos preparados siguen físicamente en Farmacia y no fueron recogidos.'
+            : null,
+        accion: requiereReintegro
+            ? 'Cancelar y reincorporar'
+            : 'Confirmar cancelación',
+        validar: FichaValidadores.validarMotivoAnulacion,
+      ),
     );
 
-    motivoCtrl.dispose();
     if (motivoConfirmado == null || !mounted) return;
 
     await _ejecutarAccionAtencion(
       accion: 'ANULAR_FICHA',
       motivo: motivoConfirmado,
-      mensajeExito: yaEntregada
-          ? 'Ficha ${ficha.numeroFicha} anulada con contra-asiento de reingreso a Farmacia.'
-          : 'Ficha ${ficha.numeroFicha} anulada correctamente.',
+      confirmarExistencia: requiereReintegro,
+      mensajeExito: requiereReintegro
+          ? 'Pedido cancelado y productos reincorporados a Farmacia.'
+          : 'Pedido cancelado conservando su historial.',
     );
   }
 
   String _formatearFechaHora(DateTime? fecha) {
     if (fecha == null) return '-';
-    final f = fecha.toLocal();
+    final f = FechaPeru.calendario(fecha);
     final d = f.day.toString().padLeft(2, '0');
     final m = f.month.toString().padLeft(2, '0');
     final y = f.year;
@@ -559,17 +519,12 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     final ficha = _ficha;
 
     return Theme(
-      data: TemaPedidos.aplicar(context, _rolUsuario).copyWith(
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-          primary: tema.principal,
-          onPrimary: Colors.white,
-        ),
-      ),
+      data: _temaDetalle,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          Navigator.of(context).pop(_huboCambios);
+          _volverAlListado();
         },
         child: Scaffold(
           backgroundColor: tema.suave,
@@ -579,7 +534,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_rounded),
               tooltip: 'Volver al listado',
-              onPressed: () => Navigator.of(context).pop(_huboCambios),
+              onPressed: _volverAlListado,
             ),
             title: Text(
               ficha == null
@@ -592,12 +547,12 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 tooltip: 'Recargar detalle e historial',
                 onPressed: _cargando || _procesandoAccion
                     ? null
-                    : _cargarDetalle,
+                    : _recargarDetalle,
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
           ),
-          body: _cargando && ficha == null
+          body: _cargando
               ? const Center(child: CircularProgressIndicator())
               : _errorCarga != null && ficha == null
               ? Center(
@@ -629,10 +584,37 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _buildBannerEstadoYFlujo(ficha, tema),
+                        if (ficha.estado == 'LISTO_PARA_RECOJO' &&
+                            !ficha.tieneStockPreparado) ...[
+                          const SizedBox(height: 12),
+                          MensajesApp.nota(
+                            'Farmacia debe revisar y confirmar la preparación de este pedido antes del recojo.',
+                            tipo: TipoMensaje.informacion,
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         _buildDatosClinicosYFinanciamiento(ficha, tema),
+                        if (ficha.confirmacionKit != null) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: tema.principal.withValues(alpha: .18),
+                              ),
+                            ),
+                            child: ResumenConfirmacionKit(
+                              confirmacion: ficha.confirmacionKit!,
+                              tema: tema,
+                              historico: true,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 14),
-                        if (ficha.puedeEditarDespacho(_rolUsuario)) ...[
+                        if (!widget.soloLectura &&
+                            ficha.puedeEditarDespacho(_rolUsuario)) ...[
                           _buildNotaModoPreparacion(ficha),
                           const SizedBox(height: 14),
                         ],
@@ -905,11 +887,21 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 ),
               ],
               _DatoDetalle(
+                etiqueta: 'Origen del registro',
+                valor: ficha.origenRegistro == null
+                    ? 'No consta en este registro anterior'
+                    : ficha.etiquetaOrigenRegistro,
+              ),
+              _DatoDetalle(
+                etiqueta: ficha.etiquetaRegistrador,
+                valor: ficha.solicitadoPorNombre ?? 'Usuario no disponible',
+              ),
+              _DatoDetalle(
                 etiqueta: 'Médico a cargo',
                 valor: ficha.doctorNombre ?? '-',
               ),
               _DatoDetalle(
-                etiqueta: 'Personal receptor (Piso)',
+                etiqueta: 'Personal receptor del área',
                 valor: ficha.recibidoPor ?? '-',
               ),
               _DatoDetalle(
@@ -929,14 +921,19 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 ),
               if (ficha.preparadoPorNombre != null)
                 _DatoDetalle(
-                  etiqueta: 'Preparado por (Farmacia)',
+                  etiqueta: 'Inicio de preparación (Farmacia)',
                   valor:
                       '${ficha.preparadoPorNombre!} (${_formatearFechaHora(ficha.fechaPreparacion)})',
+                ),
+              if (ficha.fechaListoRecojo != null)
+                _DatoDetalle(
+                  etiqueta: 'Listo para recojo',
+                  valor: _formatearFechaHora(ficha.fechaListoRecojo),
                 ),
               if (ficha.entregadoPorNombre != null ||
                   ficha.fechaEntrega != null)
                 _DatoDetalle(
-                  etiqueta: 'Entregado el',
+                  etiqueta: 'Entrega / recepción confirmada',
                   valor:
                       '${_formatearFechaHora(ficha.fechaEntrega)} · ${ficha.entregadoPorNombre ?? "Farmacia"}',
                 ),
@@ -973,7 +970,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
             ),
           ],
           if ((ficha.notasFarmacia ?? '').trim().isNotEmpty &&
-              !ficha.puedeEditarDespacho(_rolUsuario)) ...[
+              (widget.soloLectura ||
+                  !ficha.puedeEditarDespacho(_rolUsuario))) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(10),
@@ -1001,7 +999,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                 border: Border.all(color: const Color(0xFFA5D6A7)),
               ),
               child: Text(
-                'Conformidad de entrega: ${ficha.observacionEntrega}',
+                'Conformidad de recepción del área: ${ficha.observacionEntrega}',
                 style: const TextStyle(
                   fontSize: 12.5,
                   color: Color(0xFF1B5E20),
@@ -1016,7 +1014,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
 
   Widget _buildNotaModoPreparacion(FichaRegistrada ficha) {
     return MensajesApp.nota(
-      'Puedes ajustar la cantidad real a despachar en cada ítem según el stock vigente en Farmacia. Si entregas menos de lo solicitado (despacho parcial), ingresa la observación justificativa en el ítem.',
+      'Ajusta la cantidad a preparar de cada producto. Si es menor o mayor que la solicitada, indica la justificación. El descuento ocurre al marcar listo para recojo; recibir no vuelve a descontar.',
       tipo: TipoMensaje.informacion,
     );
   }
@@ -1028,7 +1026,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
     required IconData icono,
     required List<FichaRegistradaItem> items,
   }) {
-    final puedeEditar = ficha.puedeEditarDespacho(_rolUsuario);
+    final puedeEditar =
+        !widget.soloLectura && ficha.puedeEditarDespacho(_rolUsuario);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1064,11 +1063,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                     .firstOrNull;
                 final cantDespachada =
                     edicion?.cantidadEntregada ?? item.cantidadEntregada;
-                final esParcial = cantDespachada < item.cantidadSolicitada;
-                final sinStockSuficiente =
-                    cantDespachada > item.farmaciaDisponible &&
-                    ficha.estado != 'ENTREGADO' &&
-                    ficha.estado != 'CANCELADO';
+                final esParcial = cantDespachada != item.cantidadSolicitada;
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1089,12 +1084,10 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                 runSpacing: 4,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  Text(
-                                    item.nombreComercial,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
+                                  NombreProductoLaboratorio(
+                                    nombre: item.nombreComercial,
+                                    laboratorio: item.laboratorio,
+                                    color: tema.principal,
                                   ),
                                   if (item.origenKit)
                                     const _ChipEtiqueta(
@@ -1105,34 +1098,37 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                   if (esParcial &&
                                       (puedeEditar ||
                                           ficha.estado != 'SOLICITADO'))
-                                    const _ChipEtiqueta(
-                                      texto: 'Despacho parcial',
+                                    _ChipEtiqueta(
+                                      texto: ficha.estado == 'ENTREGADO'
+                                          ? 'Cantidad diferente'
+                                          : 'Cantidad ajustada',
                                       colorTexto: Color(0xFFE65100),
                                       colorFondo: Color(0xFFFFF3E0),
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                [
-                                  if ((item.presentacion ?? '').isNotEmpty)
-                                    item.presentacion!,
-                                  if ((item.laboratorio ?? '').isNotEmpty)
-                                    item.laboratorio!,
-                                  item.unidad,
-                                  if (item.precioUnitarioAplicado != null)
-                                    'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'
-                                  else if (item.precioKairosAplicado != null)
-                                    'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
-                                  if ((item.porcentajeDescuentoAplicado ?? 0) >
-                                      0)
-                                    'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
-                                ].join(' · '),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
+                              if (item.precioUnitarioAplicado != null ||
+                                  item.precioKairosAplicado != null ||
+                                  (item.porcentajeDescuentoAplicado ?? 0) >
+                                      0) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  [
+                                    if (item.precioUnitarioAplicado != null)
+                                      'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'
+                                    else if (item.precioKairosAplicado != null)
+                                      'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
+                                    if ((item.porcentajeDescuentoAplicado ??
+                                            0) >
+                                        0)
+                                      'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
@@ -1146,108 +1142,58 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               colorTexto: const Color(0xFF1E293B),
                               colorFondo: const Color(0xFFF1F5F9),
                             ),
-                            _ChipEtiqueta(
-                              texto: 'Despachado: $cantDespachada',
-                              colorTexto: esParcial
-                                  ? const Color(0xFFE65100)
-                                  : const Color(0xFF1B5E20),
-                              colorFondo: esParcial
-                                  ? const Color(0xFFFFF3E0)
-                                  : const Color(0xFFE8F5E9),
-                            ),
-                            if (ficha.estado != 'ENTREGADO' &&
-                                ficha.estado != 'CANCELADO')
+                            if (ficha.estado == 'ENTREGADO')
                               _ChipEtiqueta(
-                                texto:
-                                    'Stock Farmacia: ${item.farmaciaDisponible}',
-                                colorTexto: sinStockSuficiente
-                                    ? const Color(0xFFB71C1C)
-                                    : const Color(0xFF0D47A1),
-                                colorFondo: sinStockSuficiente
-                                    ? const Color(0xFFFFEBEE)
-                                    : const Color(0xFFE3F2FD),
+                                texto: 'Entregado: ${item.cantidadEntregada}',
+                                colorTexto: tema.principal,
+                                colorFondo: tema.suave,
+                              ),
+                            if (ficha.estado == 'LISTO_PARA_RECOJO' &&
+                                !puedeEditar)
+                              _ChipEtiqueta(
+                                texto: 'Preparado: ${item.cantidadEntregada}',
+                                colorTexto: tema.principal,
+                                colorFondo: tema.suave,
                               ),
                           ],
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    ExistenciasProducto(
+                      farmacia: item.farmaciaDisponible,
+                      almacen: item.almacenDisponible ?? 0,
+                      color: tema.principal,
+                      farmaciaPrevista: puedeEditar
+                          ? item.farmaciaDisponible - cantDespachada
+                          : null,
+                    ),
                     if (puedeEditar) ...[
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text(
-                            'Cantidad a despachar:',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: cantDespachada <= 0
-                                ? null
-                                : () => _cambiarCantidadItem(
-                                    item.id,
-                                    cantDespachada - 1,
-                                  ),
-                            icon: const Icon(Icons.remove_rounded, size: 18),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Text(
-                              '$cantDespachada / ${item.cantidadSolicitada}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: cantDespachada >= item.cantidadSolicitada
-                                ? null
-                                : () => _cambiarCantidadItem(
-                                    item.id,
-                                    cantDespachada + 1,
-                                  ),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                          ),
-                          TextButton(
-                            onPressed: () => _cambiarCantidadItem(
-                              item.id,
-                              item.farmaciaDisponible < item.cantidadSolicitada
-                                  ? item.farmaciaDisponible
-                                  : item.cantidadSolicitada,
-                            ),
-                            child: const Text('Máx. disponible'),
-                          ),
-                          if (cantDespachada > 0)
-                            TextButton(
-                              onPressed: () => _cambiarCantidadItem(item.id, 0),
-                              child: const Text('No disponible (0)'),
-                            ),
-                        ],
+                      CantidadProducto(
+                        key: ValueKey('preparar-${item.id}'),
+                        cantidad: cantDespachada,
+                        minimo: 0,
+                        maximo: item.farmaciaDisponible,
+                        etiqueta: 'Cantidad a preparar',
+                        color: tema.principal,
+                        habilitada: !_procesandoAccion,
+                        onChanged: (n) => _cambiarCantidadItem(item.id, n),
                       ),
+                      const SizedBox(height: 12),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _obsItemCtrls[item.id],
+                        minLines: 1,
+                        maxLines: null,
+                        maxLength: 500,
+                        keyboardType: TextInputType.multiline,
+                        enabled: !_procesandoAccion,
                         onChanged: (v) => _cambiarObservacionItem(item.id, v),
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: esParcial
-                              ? 'Observación obligatoria por despacho parcial *'
+                              ? 'Justificación por cantidad diferente *'
                               : 'Observación del ítem (opcional)',
                           hintText:
                               'Ej. Stock parcial en Farmacia, ajuste de dosis o pendiente de reposición',
@@ -1300,9 +1246,9 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                           ],
                         ),
                       ],
-                    ] else if ((item.observacionItem ?? '')
-                        .trim()
-                        .isNotEmpty) ...[
+                    ],
+                    if (!puedeEditar &&
+                        (item.observacionItem ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
                         'Observación de despacho: ${item.observacionItem}',
@@ -1377,17 +1323,25 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
   }
 
   Widget _buildPanelOperacionAtencion(FichaRegistrada ficha, TemaArea tema) {
+    if (widget.soloLectura) return const SizedBox.shrink();
     final puedeIniciar = ficha.puedeIniciarPreparacion(_rolUsuario);
-    final puedeEditar = ficha.puedeEditarDespacho(_rolUsuario);
+    final puedeEditar =
+        !widget.soloLectura && ficha.puedeEditarDespacho(_rolUsuario);
     final puedeMarcarListo = ficha.puedeMarcarListoRecojo(_rolUsuario);
-    final puedeEntregar = ficha.puedeConfirmarEntrega(
-      rol: _rolUsuario,
-      areasUsuario: _areasUsuario,
-    );
-    final puedeAnular = ficha.puedeAnular(
-      rol: _rolUsuario,
-      areasUsuario: _areasUsuario,
-    );
+    final puedeEntregar =
+        ficha.estado == 'LISTO_PARA_RECOJO' &&
+        ficha.puedeConfirmarEntrega(
+          rol: _rolUsuario,
+          areasUsuario: _areasUsuario,
+        );
+    final puedeAnular =
+        ficha.puedeAnular(rol: _rolUsuario, areasUsuario: _areasUsuario) &&
+        (_rolUsuario != 'ENFERMERIA' ||
+            ficha.solicitadoPor == _contexto?.usuarioId);
+    final preparacionValida =
+        _edicionItems.isNotEmpty &&
+        _edicionItems.any((i) => i.cantidadEntregada > 0) &&
+        _edicionItems.every((i) => !i.superaStockFarmacia);
 
     if (!puedeIniciar &&
         !puedeEditar &&
@@ -1418,9 +1372,8 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
               if (puedeIniciar)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
@@ -1432,53 +1385,39 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Iniciar preparación'),
                 ),
-              if (puedeEditar)
-                OutlinedButton.icon(
-                  onPressed: _procesandoAccion
-                      ? null
-                      : () => _ejecutarAccionAtencion(
-                          accion: 'GUARDAR_PREPARACION',
-                          mensajeExito:
-                              'Cantidades y observaciones de despacho guardadas.',
-                        ),
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Guardar avance de despacho'),
-                ),
               if (puedeMarcarListo)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
-                  onPressed: _procesandoAccion
+                  onPressed: _procesandoAccion || !preparacionValida
                       ? null
-                      : () => _ejecutarAccionAtencion(
-                          accion: 'MARCAR_LISTO_RECOJO',
-                          mensajeExito:
-                              'Ficha ${ficha.numeroFicha} marcada como LISTA PARA RECOJO.',
-                        ),
+                      : _confirmarListo,
                   icon: const Icon(Icons.fact_check_rounded),
                   label: const Text('Marcar listo para recojo'),
                 ),
               if (puedeEntregar)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: TemaPedidos.colorRol(
-                      TemaPedidos.rolActual(context),
-                    ),
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
                       : _abrirDialogoConfirmarEntrega,
                   icon: const Icon(Icons.verified_rounded),
-                  label: const Text('Confirmar entrega'),
+                  label: Text(
+                    _rolUsuario == 'ENFERMERIA'
+                        ? 'Confirmar recepción'
+                        : 'Confirmar entrega',
+                  ),
                 ),
               if (puedeAnular)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFB3261E),
-                    side: const BorderSide(color: Color(0xFFB3261E)),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tema.principal,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: _procesandoAccion
                       ? null
@@ -1487,11 +1426,20 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   label: Text(
                     ficha.estado == 'ENTREGADO'
                         ? 'Anular con contra-asiento'
-                        : 'Anular ficha con motivo',
+                        : 'Cancelar pedido',
                   ),
                 ),
             ],
           ),
+          if (puedeMarcarListo && !preparacionValida) ...[
+            const SizedBox(height: 12),
+            MensajesApp.nota(
+              _edicionItems.any((i) => i.superaStockFarmacia)
+                  ? 'No se puede marcar listo: falta stock en Farmacia. Recibe el abastecimiento o ajusta las cantidades con justificación.'
+                  : 'Prepara al menos una unidad para marcar el pedido listo. Si no se atenderá, cancélalo indicando el motivo.',
+              tipo: TipoMensaje.advertencia,
+            ),
+          ],
         ],
       ),
     );
@@ -1527,6 +1475,7 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                   const Divider(height: 16, color: Color(0xFFE2E8F0)),
               itemBuilder: (context, index) {
                 final ev = ficha.historial[index];
+                final fotografia = ev.detallesExtra['confirmacion_kit'];
                 final esReingreso =
                     ev.tipoEvento.contains('ANULA') ||
                     ev.tipoEvento.contains('REINGRESO');
@@ -1607,6 +1556,35 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                               color: Color(0xFF1E293B),
                             ),
                           ),
+                          if (fotografia is Map) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (dialogContext) => Theme(
+                                  data: _temaDetalle,
+                                  child: AlertaAdaptable(
+                                    content: ResumenConfirmacionKit(
+                                      confirmacion: ConfirmacionKitFicha(
+                                        Map<String, dynamic>.from(fotografia),
+                                      ),
+                                      tema: tema,
+                                      historico: true,
+                                    ),
+                                    actions: [
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.of(dialogContext).pop(),
+                                        child: const Text('Cerrar'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.fact_check_outlined),
+                              label: const Text('Ver confirmación'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1689,16 +1667,150 @@ class _ChipEtiqueta extends StatelessWidget {
             Icon(icono, size: 14, color: colorTexto),
             const SizedBox(width: 4),
           ],
-          Text(
-            texto,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: colorTexto,
+          Flexible(
+            child: Text(
+              texto,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: colorTexto,
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _DialogoRecepcionPedido extends StatefulWidget {
+  final String numero, receptor;
+  final int unidades, productos;
+  final Color color;
+  const _DialogoRecepcionPedido({
+    required this.numero,
+    required this.receptor,
+    required this.unidades,
+    required this.productos,
+    required this.color,
+  });
+  @override
+  State<_DialogoRecepcionPedido> createState() =>
+      _DialogoRecepcionPedidoState();
+}
+
+class _DialogoRecepcionPedidoState extends State<_DialogoRecepcionPedido> {
+  final _observacion = TextEditingController();
+  @override
+  void dispose() {
+    _observacion.dispose();
+    super.dispose();
+  }
+
+  Widget _datoResumen(String etiqueta, int cantidad, IconData icono) =>
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: widget.color.withValues(alpha: .07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: widget.color.withValues(alpha: .18)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icono, color: widget.color, size: 18),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    etiqueta,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: widget.color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '$cantidad',
+              style: TextStyle(
+                fontSize: 24,
+                color: widget.color,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertaAdaptable(
+    title: const FranjaPedidos(
+      titulo: 'Confirmar recepción',
+      icono: Icons.assignment_turned_in_rounded,
+    ),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Confirma la recepción del pedido ${widget.numero}.'),
+        const SizedBox(height: 14),
+        CuadriculaPanel(
+          esResumen: true,
+          children: [
+            _datoResumen(
+              'Unidades',
+              widget.unidades,
+              Icons.inventory_2_outlined,
+            ),
+            _datoResumen(
+              'Productos',
+              widget.productos,
+              Icons.medication_outlined,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Sin otro descuento de stock.',
+          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
+        const SizedBox(height: 16),
+        InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Personal que recibe',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+          child: Text(widget.receptor),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _observacion,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            labelText: 'Observación de recepción (opcional)',
+            prefixIcon: Icon(Icons.edit_note_rounded),
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton.icon(
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.arrow_back_rounded),
+        label: const Text('Volver'),
+      ),
+      FilledButton.icon(
+        onPressed: () => Navigator.pop(context, _observacion.text.trim()),
+        icon: const Icon(Icons.check_circle_outline_rounded),
+        label: const Text('Confirmar recepción'),
+      ),
+    ],
+  );
 }

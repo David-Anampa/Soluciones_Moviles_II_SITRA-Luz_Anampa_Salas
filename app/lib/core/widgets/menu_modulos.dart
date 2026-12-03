@@ -1,4 +1,32 @@
+import '../theme/paleta_administracion.dart';
 import 'package:flutter/material.dart';
+import 'panel_filtros_pedidos.dart';
+
+/// Una zona del menú reúne siempre su encabezado y contenido en el mismo panel.
+class SeccionMenu extends StatelessWidget {
+  final String titulo;
+  final IconData icono;
+  final Color color;
+  final Widget? accion;
+  final List<Widget> children;
+  const SeccionMenu({
+    super.key,
+    required this.titulo,
+    required this.icono,
+    required this.color,
+    required this.children,
+    this.accion,
+  });
+
+  @override
+  Widget build(BuildContext context) => PanelFiltrosPedidos(
+    children: [
+      CabeceraMenu(titulo: titulo, icono: icono, color: color, accion: accion),
+      const SizedBox(height: 12),
+      ...children,
+    ],
+  );
+}
 
 /// Filas equilibradas, también cuando hay un número impar de tarjetas.
 class CuadriculaPanel extends StatelessWidget {
@@ -119,10 +147,12 @@ class CabeceraMenu extends StatelessWidget {
   final String titulo;
   final IconData icono;
   final Color color;
+  final Widget? accion;
   const CabeceraMenu({
     super.key,
     required this.titulo,
     required this.icono,
+    this.accion,
     this.color = const Color(0xFFC62828),
   });
   @override
@@ -130,10 +160,9 @@ class CabeceraMenu extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
       gradient: LinearGradient(
-        colors: [
-          Color.lerp(color, Colors.black, .26)!,
-          Color.lerp(color, Colors.black, .12)!,
-        ],
+        colors: color == PaletaAdministracion.principal
+            ? PaletaAdministracion.degradado
+            : [color, Color.lerp(color, Colors.black, .08)!],
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
       ),
@@ -171,6 +200,7 @@ class CabeceraMenu extends StatelessWidget {
             ),
           ),
         ),
+        if (accion != null) ...[const SizedBox(width: 8), accion!],
       ],
     ),
   );

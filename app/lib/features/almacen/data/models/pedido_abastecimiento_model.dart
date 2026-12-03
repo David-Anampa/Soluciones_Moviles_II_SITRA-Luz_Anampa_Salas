@@ -7,6 +7,8 @@ class PedidoAbastecimientoItemModel extends PedidoAbastecimientoItemEntity {
     required super.medicamentoId,
     required super.nombreMedicamento,
     super.formaFarmaceutica,
+    super.laboratorio,
+    super.categoriaItem,
     required super.cantidadSolicitada,
     super.cantidadDespachada,
     super.loteId,
@@ -23,6 +25,8 @@ class PedidoAbastecimientoItemModel extends PedidoAbastecimientoItemEntity {
       nombreMedicamento:
           med?['nombre_comercial']?.toString() ?? 'Medicamento Solicitado',
       formaFarmaceutica: med?['presentacion']?.toString() ?? '',
+      laboratorio: med?['laboratorio']?.toString() ?? '',
+      categoriaItem: map['categoria_item'] as String? ?? 'MEDICAMENTO',
       cantidadSolicitada: (map['cantidad_solicitada'] as num?)?.toInt() ?? 0,
       cantidadDespachada: (map['cantidad_despachada'] as num?)?.toInt() ?? 0,
       loteId: map['lote_id']?.toString(),
@@ -40,7 +44,9 @@ class PedidoAbastecimientoModel extends PedidoAbastecimientoEntity {
     super.iniciativa,
     super.despachoEnTransito,
     super.responsableAlmacenId,
+    super.responsableAlmacenNombre,
     super.responsableFarmaciaId,
+    super.responsableFarmaciaNombre,
     super.areaOrigen,
     super.areaDestino,
     super.estado,
@@ -86,9 +92,15 @@ class PedidoAbastecimientoModel extends PedidoAbastecimientoEntity {
       iniciativa: map['iniciativa'] as String? ?? 'SOLICITUD_FARMACIA',
       despachoEnTransito: map['despacho_en_transito'] as bool? ?? false,
       solicitanteNombre:
-          profile?['nombre']?.toString() ?? 'Guardia de Farmacia',
+          profile?['nombre']?.toString() ?? 'Usuario no disponible',
       responsableAlmacenId: map['responsable_almacen_id']?.toString(),
+      responsableAlmacenNombre:
+          (map['responsable_almacen'] as Map<String, dynamic>?)?['nombre']
+              ?.toString(),
       responsableFarmaciaId: map['responsable_farmacia_id']?.toString(),
+      responsableFarmaciaNombre:
+          (map['responsable_farmacia'] as Map<String, dynamic>?)?['nombre']
+              ?.toString(),
       areaOrigen: map['area_origen']?.toString() ?? 'FARMACIA',
       areaDestino: map['area_destino']?.toString() ?? 'ALMACEN',
       estado: map['estado']?.toString() ?? 'PENDIENTE',

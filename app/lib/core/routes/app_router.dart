@@ -1,3 +1,4 @@
+import '../../features/administracion/presentation/views/profesionales_admin_view.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../services/notification_service.dart';
@@ -80,6 +81,10 @@ GoRouter createRouter(AuthViewModel authViewModel) {
     ]),
     routes: [
       GoRoute(
+        path: '/admin/profesionales',
+        builder: (context, state) => const ProfesionalesAdminView(),
+      ),
+      GoRoute(
         path: AppRoutes.notificaciones,
         builder: (context, state) =>
             NotificacionesView(avisoId: state.uri.queryParameters['aviso']),
@@ -98,11 +103,16 @@ GoRouter createRouter(AuthViewModel authViewModel) {
       ),
       GoRoute(
         path: AppRoutes.catalogos,
-        builder: (context, state) => const CatalogosAdminView(),
+        builder: (context, state) => CatalogosAdminView(
+          estadoInicial: state.uri.queryParameters['estado'] ?? 'TODOS',
+        ),
       ),
       GoRoute(
         path: AppRoutes.usuarios,
-        builder: (context, state) => const UsuariosAdminView(),
+        builder: (context, state) => UsuariosAdminView(
+          estadoInicial: state.uri.queryParameters['estado'] ?? 'TODOS',
+          areaInicial: state.uri.queryParameters['area'] ?? 'TODAS',
+        ),
       ),
       GoRoute(
         path: AppRoutes.clavesIa,

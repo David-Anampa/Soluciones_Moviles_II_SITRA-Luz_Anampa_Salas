@@ -6,8 +6,11 @@ import '../entities/stock_almacen_entity.dart';
 /// Contrato del Repositorio de Almacén (Capa de Dominio)
 abstract class AlmacenRepository {
   /// HU-024: catálogo nuevo, lote, stock y auditoría en una misma transacción.
-  Future<void> registrarMedicamentoConIngreso({required Map<String,dynamic> medicamento,
-    required Map<String,dynamic> ingreso});
+  Future<void> registrarMedicamentoConIngreso({
+    required Map<String, dynamic> medicamento,
+    required Map<String, dynamic> ingreso,
+  });
+
   /// Obtiene la lista completa de stock disponible en el Almacén General
   Future<List<StockAlmacenEntity>> getInventarioAlmacen();
 
@@ -59,6 +62,7 @@ abstract class AlmacenRepository {
     required String justificacion,
     required String notas,
     required Map<String, int> items,
+    Map<String, String> secciones = const {},
     String? solicitudId,
     bool iniciadoPorAlmacen = false,
     String modalidadEntrega = 'ENTREGA',
@@ -90,7 +94,12 @@ abstract class AlmacenRepository {
   });
 
   /// HU-030: Obtiene la lista de solicitudes de abastecimiento enviadas por Farmacia.
-  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento();
+  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  });
 
   /// Pasa el estado a EN_PREPARACION (Almacén toma el pedido)
   Future<void> tomarPedidoAbastecimiento(String pedidoId);

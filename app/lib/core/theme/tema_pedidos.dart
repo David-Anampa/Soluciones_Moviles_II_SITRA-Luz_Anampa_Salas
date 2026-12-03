@@ -1,3 +1,4 @@
+import 'paleta_administracion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../features/auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -23,9 +24,13 @@ class TemaPedidos {
           return entry.value;
         }
       }
-      if (uri.path == '/kits') {
+      if (uri.path == '/kits' || uri.path == '/fichas') {
         final vista = uri.queryParameters['vista'];
-        if (vista == 'FARMACIA' || vista == 'ENFERMERIA') return vista!;
+        if (vista == 'FARMACIA' ||
+            vista == 'ENFERMERIA' ||
+            vista == 'JEFATURA_FARMACIA') {
+          return vista!;
+        }
       }
     } catch (_) {
       /* Sin router: usar la identidad de la sesión. */
@@ -34,6 +39,7 @@ class TemaPedidos {
   }
 
   static Color colorRol(String rol) => switch (rol.toUpperCase()) {
+    'ADMINISTRADOR' => PaletaAdministracion.principal,
     'ALMACEN' => AppColors.almacenColor,
     'FARMACIA' => AppColors.farmaciaColor,
     'JEFATURA_FARMACIA' => AppColors.jefaturaColor,
@@ -45,9 +51,14 @@ class TemaPedidos {
     BuildContext context,
     String rol, {
     ThemeData? base,
+    Color? colorPrincipal,
   }) {
     final theme = base ?? Theme.of(context);
-    final color = colorRol(rol);
+    final administrativo =
+        rol.toUpperCase() == 'ADMINISTRADOR' && colorPrincipal == null;
+    final color =
+        colorPrincipal ??
+        (administrativo ? PaletaAdministracion.principal : colorRol(rol));
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
@@ -65,6 +76,30 @@ class TemaPedidos {
       ),
     );
     return theme.copyWith(
+      checkboxTheme: theme.checkboxTheme.copyWith(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return const Color(0xFFE5E7EB);
+          }
+          if (states.contains(WidgetState.error)) {
+            return theme.colorScheme.error;
+          }
+          return states.contains(WidgetState.selected) ? color : Colors.white;
+        }),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? const Color(0xFFBDBDC5)
+                : states.contains(WidgetState.error)
+                ? theme.colorScheme.error
+                : color.withValues(alpha: .65),
+            width: 1.5,
+          ),
+        ),
+      ),
       chipTheme: theme.chipTheme.copyWith(
         selectedColor: color.withValues(alpha: .10),
         checkmarkColor: color,
@@ -74,6 +109,16 @@ class TemaPedidos {
         color: color,
       ),
       inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        prefixIconColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? const Color(0xFF85858F)
+              : color,
+        ),
+        suffixIconColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? const Color(0xFF85858F)
+              : color,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 18,
@@ -123,13 +168,21 @@ class TemaPedidos {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: buttons.copyWith(
           foregroundColor: WidgetStatePropertyAll(color),
+          backgroundColor: administrativo
+              ? const WidgetStatePropertyAll(PaletaAdministracion.pastel)
+              : null,
           side: WidgetStatePropertyAll(
             BorderSide(color: color.withValues(alpha: .4)),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: buttons.copyWith(foregroundColor: WidgetStatePropertyAll(color)),
+        style: buttons.copyWith(
+          foregroundColor: WidgetStatePropertyAll(color),
+          backgroundColor: administrativo
+              ? const WidgetStatePropertyAll(PaletaAdministracion.pastel)
+              : null,
+        ),
       ),
     );
   }

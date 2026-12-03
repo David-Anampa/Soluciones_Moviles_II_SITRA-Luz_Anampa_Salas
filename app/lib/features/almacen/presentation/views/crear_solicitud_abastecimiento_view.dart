@@ -1,3 +1,6 @@
+import 'revision_envio_farmacia_view.dart';
+import 'solicitudes_abastecimiento_view.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
@@ -36,9 +39,10 @@ class _CrearSolicitudAbastecimientoViewState
     if (mounted) setState(() => _pagina = 0);
   }
 
+  final _secciones = <String, String>{};
   final _cantidades = <String, TextEditingController>{};
   List<StockUbicacionEntity> _productos = [];
-  bool _cargando = true;
+  bool _cargando = true, _revisando = false;
   String? _error;
   String _turno = 'DIA',
       _justificacion = 'RELLENAR_STOCK',
@@ -110,7 +114,7 @@ class _CrearSolicitudAbastecimientoViewState
   }
 
   Future<void> _guardar() async {
-    if (_guardando || _cargando) return;
+    if (_guardando || _revisando || _cargando) return;
     if (_envio && _notas.text.trim().isEmpty) {
       setState(() => _error = 'Indica el motivo del envío.');
       _form.currentState!.validate();
@@ -140,6 +144,30 @@ class _CrearSolicitudAbastecimientoViewState
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
+    if (_envio) {
+      setState(() => _revisando = true);
+      bool? confirmado;
+      try {
+        confirmado = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => RevisionEnvioFarmaciaView(
+              productos: {
+                for (final e in items.entries)
+                  _productos.firstWhere((p) => p.id == e.key): e.value,
+              },
+              modalidad: _modalidad,
+              turno: _turno,
+              justificacion: _justificacion,
+              motivo: _notas.text.trim(),
+              secciones: Map.of(_secciones),
+            ),
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => _revisando = false);
+      }
+      if (!mounted || confirmado != true) return;
+    }
     final vm = context.read<AlmacenViewModel>();
     final exito = await vm.crearPedidoAbastecimiento(
       areaDestino: 'ALMACEN',
@@ -147,6 +175,9 @@ class _CrearSolicitudAbastecimientoViewState
       justificacion: _justificacion,
       notas: _notas.text.trim(),
       items: items,
+      secciones: {
+        for (final id in items.keys) id: _secciones[id] ?? 'MEDICAMENTO',
+      },
       iniciadoPorAlmacen: _envio,
       modalidadEntrega: _modalidad,
     );
@@ -161,7 +192,17 @@ class _CrearSolicitudAbastecimientoViewState
           ),
         ),
       );
-      Navigator.of(context).pop(true);
+      final creadoId = vm.ultimoPedidoCreadoId;
+      if (_envio && creadoId != null) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<bool>(
+            builder: (_) =>
+                SolicitudesAbastecimientoView(solicitudId: creadoId),
+          ),
+        );
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } else {
       setState(
         () => _error = vm.errorMessage ?? 'No se pudo registrar la operación.',
@@ -171,7 +212,7 @@ class _CrearSolicitudAbastecimientoViewState
 
   @override
   Widget build(BuildContext context) {
-    final guardando = context.watch<AlmacenViewModel>().isSaving;
+    final guardando = context.watch<AlmacenViewModel>().isSaving || _revisando;
     final q = _buscar.text.trim().toLowerCase();
     final laboratorio = _laboratorio.text.trim().toLowerCase();
     final laboratorios =
@@ -214,7 +255,7 @@ class _CrearSolicitudAbastecimientoViewState
             base: kToolbarHeight,
           ),
           title: Text(
-            _envio ? 'Enviar a Farmacia' : 'Solicitar a Almacén',
+            _envio ? 'Nuevo envío a Farmacia' : 'Solicitar a Almacén',
             style: const TextStyle(fontSize: 18),
           ),
         ),
@@ -504,7 +545,7 @@ class _CrearSolicitudAbastecimientoViewState
                   guardando
                       ? 'Guardando…'
                       : _envio
-                      ? 'Despachar a Farmacia'
+                      ? 'Revisar envío'
                       : 'Enviar solicitud',
                 ),
               ),
@@ -517,40 +558,61 @@ class _CrearSolicitudAbastecimientoViewState
 
   /// Agrupa nombre, tres ubicaciones y cantidad sin márgenes repetidos por campo.
   /// Mantiene los mismos controladores y validaciones de la operación original.
-  Widget _productoSeleccionado(StockUbicacionEntity p, bool guardando) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _productoSeleccionado(
+    StockUbicacionEntity p,
+    bool guardando,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  p.nombre,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF30343F),
-                  ),
-                ),
+          Expanded(
+            child: Text(
+              p.nombre,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF30343F),
               ),
-              IconButton(
-                tooltip: 'Quitar producto',
-                onPressed: guardando ? null : () => _quitar(p.id),
-                icon: const Icon(
-                  Icons.close_rounded,
-                  color: stockRojo,
-                  size: 21,
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 4),
-          StockContadores(item: p, compacto: true, color: _color),
-          const SizedBox(height: 10),
-          _controlCantidad(p, guardando),
+          IconButton(
+            tooltip: 'Quitar producto',
+            onPressed: guardando ? null : () => _quitar(p.id),
+            icon: const Icon(Icons.close_rounded, color: stockRojo, size: 21),
+          ),
         ],
-      );
+      ),
+      const SizedBox(height: 4),
+      if (p.laboratorio.isNotEmpty)
+        Text(
+          p.laboratorio,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+        ),
+      const SizedBox(height: 10),
+      SelectorCatalogo(
+        value: _secciones[p.id] ?? 'MEDICAMENTO',
+        decoration: const InputDecoration(
+          labelText: 'Sección del pedido',
+          prefixIcon: Icon(Icons.category_outlined),
+        ),
+        items: const [
+          DropdownMenuItem(value: 'MEDICAMENTO', child: Text('Medicamentos')),
+          DropdownMenuItem(value: 'DISPOSITIVO_MEDICO', child: Text('Insumos')),
+        ],
+        onChanged: guardando
+            ? null
+            : (valor) {
+                if (valor != null) setState(() => _secciones[p.id] = valor);
+              },
+      ),
+      const SizedBox(height: 10),
+      StockContadores(item: p, compacto: true, color: _color),
+      const SizedBox(height: 10),
+      _controlCantidad(p, guardando),
+    ],
+  );
 
   /// Integra pasos táctiles y escritura numérica. El máximo de Almacén solo se
   /// aplica al envío; las solicitudes conservan su validación de cantidad entera.
@@ -738,11 +800,8 @@ class _CrearSolicitudAbastecimientoViewState
     IconData icono,
     ValueChanged<String> cambiar,
     bool bloqueado,
-  ) => DropdownButtonFormField<String>(
-    itemHeight: null,
-    isDense: false,
+  ) => SelectorCatalogo(
     value: valor,
-    isExpanded: true,
     decoration: InputDecoration(
       labelText: etiqueta,
       prefixIcon: Icon(icono, color: _color),

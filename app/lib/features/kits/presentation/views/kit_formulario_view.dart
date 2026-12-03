@@ -1,6 +1,7 @@
+import '../../../../core/widgets/producto_editable.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../../core/widgets/mensajes_app.dart';
@@ -12,7 +13,6 @@ import '../../domain/kit_borrador.dart';
 import '../../domain/kit_validadores.dart';
 import '../widgets/selector_medicamento_dialog.dart';
 import '../widgets/disponibilidad_kit.dart';
-import '../widgets/laboratorio_medicamento.dart';
 
 class KitFormularioView extends StatefulWidget {
   final KitEntity? kitExistente;
@@ -51,7 +51,6 @@ class _KitFormularioViewState extends State<KitFormularioView> {
   Map<String, MedicamentoKit> _disponibilidad = {};
 
   List<KitItemEntity> _items = [];
-  final _cantidades = <String, TextEditingController>{};
   bool _guardando = false;
   String? _errorMensaje;
 
@@ -68,7 +67,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
         Color(0xFFEAF7F5),
       );
     }
-    if (rol == 'ENFERMERIA') return TemaArea.opciones.first;
+    if (rol == 'ENFERMERIA') return TemaArea.enfermeria;
 
     for (final area in _areas) {
       if (area.codigo == _areaSeleccionada) {
@@ -95,9 +94,6 @@ class _KitFormularioViewState extends State<KitFormularioView> {
 
   @override
   void dispose() {
-    for (final controller in _cantidades.values) {
-      controller.dispose();
-    }
     _nombreCtrl.dispose();
     _descripcionCtrl.dispose();
     super.dispose();
@@ -153,10 +149,10 @@ class _KitFormularioViewState extends State<KitFormularioView> {
     }
   }
 
-  /// Abre la búsqueda del catálogo y agrega el medicamento elegido al borrador.
+  /// Incorpora juntas las dos listas preparadas, sin escribir aún en Supabase.
   Future<void> _abrirSelectorMedicamento() async {
     final idsActuales = _items.map((i) => i.medicamentoId).toSet();
-    final itemSeleccionado = await showDialog<KitItemEntity>(
+    final itemsSeleccionados = await showDialog<List<KitItemEntity>>(
       context: context,
       builder: (ctx) => SelectorMedicamentoDialog(
         tema: _temaActual,
@@ -165,44 +161,35 @@ class _KitFormularioViewState extends State<KitFormularioView> {
       ),
     );
 
-    if (itemSeleccionado != null && mounted) {
+    if (itemsSeleccionados != null &&
+        itemsSeleccionados.isNotEmpty &&
+        mounted) {
       setState(() {
-        final borrador = KitBorrador(
-          items: _items,
-        ).agregarOActualizarItem(itemSeleccionado);
-        _items = borrador.items;
+        _items = [
+          ..._items,
+          ...itemsSeleccionados.where(
+            (nuevo) => !_items.any(
+              (actual) => actual.medicamentoId == nuevo.medicamentoId,
+            ),
+          ),
+        ];
         _errorMensaje = null;
       });
     }
   }
 
   /// Actualiza la cantidad del borrador sin escribir todavía en la base de datos.
-  void _cambiarCantidad(
-    String medId,
-    int nuevaCantidad, {
-    bool desdeTeclado = false,
-  }) {
+  void _cambiarCantidad(String medId, int nuevaCantidad) {
     if (nuevaCantidad < 1 || nuevaCantidad > 999999999) return;
-    if (!desdeTeclado) {
-      final controller = _cantidades[medId];
-      final texto = '$nuevaCantidad';
-      controller?.value = TextEditingValue(
-        text: texto,
-        selection: TextSelection.collapsed(offset: texto.length),
-      );
-    }
-    setState(() {
-      final borrador = KitBorrador(
+    setState(
+      () => _items = KitBorrador(
         items: _items,
-      ).cambiarCantidad(medId, nuevaCantidad);
-      _items = borrador.items;
-    });
+      ).cambiarCantidad(medId, nuevaCantidad).items,
+    );
   }
 
   /// Retira un ítem de la composición que se guardará al confirmar el formulario.
   void _eliminarItem(String medId) {
-    final controller = _cantidades.remove(medId);
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller?.dispose());
     setState(() {
       final borrador = KitBorrador(items: _items).eliminarItem(medId);
       _items = borrador.items;
@@ -271,6 +258,11 @@ class _KitFormularioViewState extends State<KitFormularioView> {
   Widget build(BuildContext context) {
     final rojo = _temaActual.principal;
     final pastel = _temaActual.suave;
+    bool insumo(KitItemEntity item) => item.esInsumo;
+    final itemsOrdenados = [
+      ..._items.where((i) => !insumo(i)),
+      ..._items.where(insumo),
+    ];
     return Theme(
       data: CatalogoEstilo.tema(context, area: _temaActual),
       child: Scaffold(
@@ -368,10 +360,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                     child: CircularProgressIndicator(),
                                   ),
                                 )
-                              : DropdownButtonFormField<String>(
-                                  itemHeight: null,
-                                  isDense: false,
-                                  isExpanded: true,
+                              : SelectorCatalogo(
                                   // También evita el valor histórico inválido si
                                   // falla la carga o durante una reconstrucción.
                                   value:
@@ -381,7 +370,6 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                       )
                                       ? _areaSeleccionada
                                       : null,
-                                  hint: const Text('Selecciona un área'),
                                   decoration: InputDecoration(
                                     labelText: 'Área de Destino *',
                                     filled: true,
@@ -488,7 +476,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Agrega los medicamentos predeterminados con sus cantidades de salida estándar.',
+                            'Agrega productos y define las cantidades de la plantilla.',
                             style: TextStyle(
                               fontSize: 12,
                               color: Color(0xFF757575),
@@ -517,7 +505,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                   ),
                                   const SizedBox(height: 10),
                                   const Text(
-                                    'Aún no has agregado medicamentos al kit',
+                                    'Aún no has agregado productos al kit',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       color: Color(0xFF616161),
@@ -541,7 +529,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                       ),
                                     ),
                                     icon: const Icon(Icons.add_rounded),
-                                    label: const Text('Agregar Primer Insumo'),
+                                    label: const Text('Agregar productos'),
                                     onPressed: _abrirSelectorMedicamento,
                                   ),
                                 ],
@@ -557,177 +545,111 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                 color: Color(0xFFEEEEEE),
                               ),
                               itemBuilder: (context, index) {
-                                final item = _items[index];
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 14,
-                                            backgroundColor: pastel,
-                                            child: Text(
-                                              '${index + 1}',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: rojo,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                                final item = itemsOrdenados[index];
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (index == 0 ||
+                                        insumo(itemsOrdenados[index - 1]) !=
+                                            insumo(item)) ...[
+                                      const SizedBox(height: 12),
+                                      FranjaPedidos(
+                                        titulo: insumo(item)
+                                            ? 'Insumos y dispositivos'
+                                            : 'Medicamentos',
+                                        icono: insumo(item)
+                                            ? Icons.healing_outlined
+                                            : Icons.medication_outlined,
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    ProductoEditable(
+                                      key: ValueKey(
+                                        'producto-kit-${item.medicamentoId}',
+                                      ),
+                                      nombre: item.medicamentoNombre,
+                                      presentacion: item.presentacion,
+                                      laboratorio:
+                                          item.laboratorio ??
+                                          _disponibilidad[item.medicamentoId]
+                                              ?.laboratorio,
+                                      color: rojo,
+                                      opciones: PopupMenuButton<String>(
+                                        tooltip: 'Opciones del producto',
+                                        enabled: !_guardando,
+                                        icon: Icon(
+                                          Icons.more_vert_rounded,
+                                          color: rojo,
+                                        ),
+                                        onSelected: (accion) {
+                                          if (accion == 'MOVER') {
+                                            setState(() {
+                                              _items = _items
+                                                  .map(
+                                                    (actual) =>
+                                                        actual.medicamentoId ==
+                                                            item.medicamentoId
+                                                        ? actual.copyWith(
+                                                            categoria:
+                                                                item.esInsumo
+                                                                ? 'MEDICAMENTO'
+                                                                : 'DISPOSITIVO_MEDICO',
+                                                          )
+                                                        : actual,
+                                                  )
+                                                  .toList();
+                                            });
+                                          } else {
+                                            _eliminarItem(item.medicamentoId);
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(
+                                            value: 'MOVER',
+                                            child: Row(
                                               children: [
-                                                Text(
-                                                  item.medicamentoNombre,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
+                                                Icon(
+                                                  Icons.swap_horiz_rounded,
+                                                  color: rojo,
                                                 ),
-                                                if (item.presentacion != null &&
-                                                    item
-                                                        .presentacion!
-                                                        .isNotEmpty) ...[
-                                                  Text(
-                                                    item.presentacion!,
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      color: Color(0xFF757575),
-                                                    ),
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    item.esInsumo
+                                                        ? 'Mover a medicamentos'
+                                                        : 'Mover a insumos',
                                                   ),
-                                                ],
-                                                LaboratorioMedicamento(
-                                                  laboratorio: item.laboratorio,
-                                                  referencia:
-                                                      _disponibilidad[item
-                                                              .medicamentoId]
-                                                          ?.laboratorio,
                                                 ),
                                               ],
                                             ),
                                           ),
+                                          const PopupMenuItem(
+                                            value: 'RETIRAR',
+                                            child: Text('Retirar del kit'),
+                                          ),
                                         ],
                                       ),
-                                      const SizedBox(height: 8),
-                                      DisponibilidadKit(
+                                      informacion: DisponibilidadKit(
                                         medicamento:
                                             _disponibilidad[item.medicamentoId],
                                         cantidad: item.cantidad,
                                       ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        children: [
-                                          // Cantidad en otra fila para dar espacio al nombre completo.
-                                          IconButton(
-                                            tooltip: 'Disminuir cantidad',
-                                            icon: Icon(
-                                              Icons
-                                                  .remove_circle_outline_rounded,
-                                              color: rojo,
-                                              size: 20,
-                                            ),
-                                            onPressed: item.cantidad > 1
-                                                ? () => _cambiarCantidad(
-                                                    item.medicamentoId,
-                                                    item.cantidad - 1,
-                                                  )
-                                                : null,
-                                          ),
-                                          Expanded(
-                                            child: TextFormField(
-                                              key: ValueKey(
-                                                'cantidad-kit-${item.medicamentoId}',
-                                              ),
-                                              controller: _cantidades
-                                                  .putIfAbsent(
-                                                    item.medicamentoId,
-                                                    () => TextEditingController(
-                                                      text: '${item.cantidad}',
-                                                    ),
-                                                  ),
-                                              keyboardType:
-                                                  TextInputType.number,
-                                              textInputAction:
-                                                  TextInputAction.done,
-                                              textAlign: TextAlign.center,
-                                              inputFormatters: [
-                                                FilteringTextInputFormatter
-                                                    .digitsOnly,
-                                                LengthLimitingTextInputFormatter(
-                                                  9,
-                                                ),
-                                              ],
-                                              decoration: const InputDecoration(
-                                                hintText: 'Cantidad',
-                                                filled: true,
-                                                fillColor: Color(0xFFF5F5F5),
-                                                contentPadding:
-                                                    EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 12,
-                                                    ),
-                                              ),
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                              validator: (valor) =>
-                                                  (int.tryParse(valor ?? '') ??
-                                                          0) <
-                                                      1
-                                                  ? 'Mín. 1'
-                                                  : null,
-                                              onChanged: (valor) {
-                                                final cantidad = int.tryParse(
-                                                  valor,
-                                                );
-                                                if (cantidad != null &&
-                                                    cantidad > 0) {
-                                                  _cambiarCantidad(
-                                                    item.medicamentoId,
-                                                    cantidad,
-                                                    desdeTeclado: true,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Aumentar cantidad',
-                                            icon: Icon(
-                                              Icons.add_circle_outline_rounded,
-                                              color: rojo,
-                                              size: 20,
-                                            ),
-                                            onPressed: () => _cambiarCantidad(
+                                      control: CantidadProducto(
+                                        key: ValueKey(
+                                          'cantidad-kit-${item.medicamentoId}',
+                                        ),
+                                        cantidad: item.cantidad,
+                                        color: rojo,
+                                        habilitada: !_guardando,
+                                        onChanged: (cantidad) =>
+                                            _cambiarCantidad(
                                               item.medicamentoId,
-                                              item.cantidad + 1,
+                                              cantidad,
                                             ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Quitar del kit',
-                                            icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              color: Color(0xFF9E9E9E),
-                                              size: 20,
-                                            ),
-                                            onPressed: () => _eliminarItem(
-                                              item.medicamentoId,
-                                            ),
-                                          ),
-                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 );
                               },
                             ),
@@ -739,7 +661,7 @@ class _KitFormularioViewState extends State<KitFormularioView> {
                                   foregroundColor: rojo,
                                 ),
                                 icon: const Icon(Icons.add_rounded),
-                                label: const Text('Agregar otro insumo'),
+                                label: const Text('Agregar productos'),
                                 onPressed: _abrirSelectorMedicamento,
                               ),
                             ),

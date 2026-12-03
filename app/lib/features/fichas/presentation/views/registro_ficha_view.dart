@@ -1,8 +1,12 @@
+import '../../../../core/utils/fecha_peru.dart';
+import '../widgets/resumen_confirmacion_kit.dart';
+import '../../../../core/widgets/producto_editable.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/tema_area.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/mensajes_app.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import '../../../administracion/presentation/widgets/catalogo_estilo.dart';
 import '../../../almacen/domain/solicitud_id.dart';
 import '../../data/repositories/fichas_repository.dart';
@@ -11,16 +15,22 @@ import '../../domain/ficha_borrador.dart';
 import '../../domain/ficha_validadores.dart';
 import '../widgets/selector_item_ficha_dialog.dart';
 import '../widgets/selector_kit_ficha_dialog.dart';
-import 'ficha_detalle_atencion_view.dart';
+import 'fichas_listado_view.dart';
 
 /// Vista dinámica única para registrar y editar fichas de pedido (General y Neonatología),
-/// seleccionar productos con stock real en Farmacia y aplicar kits como copia editable
+/// seleccionar productos con stock real en Farmacia y personalizar pedidos desde kits
 /// (HU-003, HU-004 y HU-005).
 class RegistroFichaView extends StatefulWidget {
   final String? areaInicial;
   final FichasRepository? repositorio;
+  final bool volverAlListado;
 
-  const RegistroFichaView({super.key, this.areaInicial, this.repositorio});
+  const RegistroFichaView({
+    super.key,
+    this.areaInicial,
+    this.repositorio,
+    this.volverAlListado = false,
+  });
 
   @override
   State<RegistroFichaView> createState() => _RegistroFichaViewState();
@@ -39,11 +49,32 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
   ContextoRegistroFicha? _contexto;
   List<MedicamentoStockFicha> _catalogoStock = const [];
-  List<FichaRegistrada> _fichasRecientes = const [];
 
   FichaBorrador _borrador = FichaBorrador();
   bool _cargando = true;
   bool _guardando = false;
+  bool _desdeKit = false;
+  bool _personalizandoPedido = false;
+  List<FichaItemBorrador> _contenidoKitSeleccionado = const [];
+
+  bool get _pedidoPersonalizado {
+    if (_borrador.kitId == null) return false;
+    if (_borrador.items.length != _contenidoKitSeleccionado.length) return true;
+    final actuales = {
+      for (final item in _borrador.items) item.medicamentoId: item,
+    };
+    return _contenidoKitSeleccionado.any((original) {
+      final actual = actuales[original.medicamentoId];
+      return actual == null ||
+          actual.cantidad != original.cantidad ||
+          actual.categoriaItem != original.categoriaItem;
+    });
+  }
+
+  bool get _puedeEditarProductos =>
+      _borrador.kitId == null || _personalizandoPedido;
+  bool _guardandoProcedencia = false;
+  List<ProcedenciaFicha> _procedencias = List.of(ProcedenciaFicha.iniciales);
   String? _errorCarga;
   String? _solicitudIdPendiente;
 
@@ -67,13 +98,17 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   }
 
   TemaArea get _temaActual {
-    final areas = _contexto?.areas ?? const [];
-    for (final a in areas) {
-      if (a.codigo == _borrador.areaOrigen) {
-        return TemaArea.desde(a.temaColor);
-      }
-    }
-    return TemaArea.opciones.first;
+    final rol = TemaPedidos.rolActual(context);
+    final color = TemaPedidos.colorRol(rol);
+    // La identidad visual del formulario no depende del área que solicita.
+    return TemaArea(rol, rol, color, Color.lerp(color, Colors.white, .93)!);
+  }
+
+  void _seleccionarTipoFicha(bool neonatal) {
+    final destino = _contexto?.areas
+        .where((a) => a.esNeonatologia == neonatal)
+        .firstOrNull;
+    if (destino != null) _cambiarArea(destino.codigo);
   }
 
   AreaFicha? get _areaSeleccionada {
@@ -92,9 +127,71 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     return null;
   }
 
-  Map<String, int> get _mapaStockFarmacia => {
-    for (final m in _catalogoStock) m.id: m.farmaciaDisponible,
-  };
+  String get _procedenciaSeleccionada {
+    if (_borrador.procedencia != 'OTRO') return _borrador.procedencia;
+    final normalizado = normalizarEtiquetaCatalogo(
+      _borrador.procedenciaDetalle,
+    );
+    return _procedencias
+            .where((p) => normalizarEtiquetaCatalogo(p.nombre) == normalizado)
+            .firstOrNull
+            ?.codigo ??
+        'OTRO';
+  }
+
+  void _elegirProcedencia(ProcedenciaFicha? p) {
+    final base =
+        p != null &&
+        (p.codigo == 'EMERGENCIA' || p.codigo == 'HOSPITALIZACION');
+    final detalle = p != null && !base ? p.nombre : '';
+    _procedenciaDetalleCtrl.text = detalle;
+    _solicitudIdPendiente = null;
+    _borrador = _borrador.copyWith(
+      procedencia: base ? p.codigo : 'OTRO',
+      procedenciaDetalle: detalle,
+    );
+  }
+
+  Future<void> _guardarProcedencia() async {
+    if (_guardandoProcedencia || _guardando) return;
+    final error = FichaValidadores.validarProcedenciaDetalle(
+      'OTRO',
+      _procedenciaDetalleCtrl.text,
+    );
+    if (error != null) {
+      MensajesApp.mostrar(context, error, tipo: TipoMensaje.advertencia);
+      return;
+    }
+    final borradorAnterior = _borrador;
+    setState(() => _guardandoProcedencia = true);
+    try {
+      final p = await _repository.registrarProcedencia(
+        _procedenciaDetalleCtrl.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (!_procedencias.any((o) => o.codigo == p.codigo)) {
+          _procedencias.add(p);
+          _procedencias.sort((a, b) => a.nombre.compareTo(b.nombre));
+        }
+        if (identical(_borrador, borradorAnterior)) _elegirProcedencia(p);
+      });
+      MensajesApp.mostrar(
+        context,
+        'Procedencia disponible para todos los usuarios.',
+      );
+    } catch (e) {
+      if (mounted) {
+        MensajesApp.mostrar(
+          context,
+          'No se pudo guardar la procedencia: $e',
+          tipo: TipoMensaje.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _guardandoProcedencia = false);
+    }
+  }
 
   Future<void> _cargarDatosIniciales({String? areaPreferida}) async {
     setState(() {
@@ -105,6 +202,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       final resultados = await Future.wait([
         _repository.obtenerContexto(),
         _repository.buscarCatalogoConStock(limite: 300),
+        _repository.consultarStockProductos(
+          _borrador.items.map((i) => i.medicamentoId),
+        ),
       ]);
       final ctx = resultados[0] as ContextoRegistroFicha;
       final stock = resultados[1] as List<MedicamentoStockFicha>;
@@ -138,17 +238,14 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       }
       receptorDefecto ??= receptoresArea.firstOrNull;
 
-      final doctorDefecto = ctx.doctores.firstOrNull;
-
-      final recientes = areaCodigo.isEmpty
-          ? const <FichaRegistrada>[]
-          : await _repository.listarFichasRecientes(area: areaCodigo);
+      final doctorDefecto = ctx.doctoresParaArea(areaCodigo).firstOrNull;
 
       if (!mounted) return;
       setState(() {
         _contexto = ctx;
+        _procedencias = List.of(ctx.procedencias);
         _catalogoStock = stock;
-        _fichasRecientes = recientes;
+        _actualizarStockBorrador(resultados[2] as List<MedicamentoStockFicha>);
         if (_borrador.id == null && _borrador.items.isEmpty) {
           _borrador = FichaBorrador(
             tipoFicha: tipoFichaInicial,
@@ -175,7 +272,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   }
 
   String _turnoSegunHoraActual() {
-    final h = DateTime.now().hour;
+    final h = FechaPeru.calendario(DateTime.now()).hour;
     if (h >= 7 && h < 14) return 'DIA';
     if (h >= 14 && h < 20) return 'TARDE';
     return 'NOCHE';
@@ -197,7 +294,25 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
     setState(() {
       _solicitudIdPendiente = null;
+      _personalizandoPedido = false;
+      _contenidoKitSeleccionado = const [];
+      _desdeKit = false;
       _borrador = _borrador.copyWith(
+        doctorId:
+            ctx
+                .doctoresParaArea(nuevoCodigo)
+                .any((d) => d.id == _borrador.doctorId)
+            ? _borrador.doctorId
+            : null,
+        limpiarDoctorId: !ctx
+            .doctoresParaArea(nuevoCodigo)
+            .any((d) => d.id == _borrador.doctorId),
+        doctorNombre:
+            ctx
+                .doctoresParaArea(nuevoCodigo)
+                .any((d) => d.id == _borrador.doctorId)
+            ? _borrador.doctorNombre
+            : '',
         areaOrigen: nuevoCodigo,
         tipoFicha: areaObj != null && areaObj.esNeonatologia
             ? 'NEONATOLOGIA'
@@ -206,17 +321,11 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         limpiarReceptorId: nuevoReceptor == null,
         recibidoPor: nuevoReceptor?.nombre ?? '',
         limpiarKit: _borrador.kitId != null,
+        items: _borrador.items
+            .map((i) => i.copyWith(origenKit: false, limpiarOrigenKit: true))
+            .toList(),
       );
     });
-
-    try {
-      final recientes = await _repository.listarFichasRecientes(
-        area: nuevoCodigo,
-      );
-      if (mounted) {
-        setState(() => _fichasRecientes = recientes);
-      }
-    } catch (_) {}
   }
 
   void _cambiarTipoAtencion(String nuevoTipo) {
@@ -234,31 +343,32 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
   }
 
   Future<void> _abrirSelectorItem(String categoriaInicial) async {
-    try {
-      final fresco = await _repository.buscarCatalogoConStock(limite: 300);
-      if (mounted) {
-        setState(() => _catalogoStock = fresco);
-      }
-    } catch (_) {}
-    if (!mounted) return;
-
-    final nuevoItem = await showDialog<FichaItemBorrador>(
+    final nuevosItems = await showDialog<List<FichaItemBorrador>>(
       context: context,
       builder: (_) => SelectorItemFichaDialog(
-        catalogo: _catalogoStock,
+        repository: _repository,
         categoriaInicial: categoriaInicial,
         idsYaSeleccionados: _borrador.items.map((i) => i.medicamentoId).toSet(),
         tema: _temaActual,
       ),
     );
-    if (nuevoItem == null || !mounted) return;
+    if (nuevosItems == null || nuevosItems.isEmpty || !mounted) return;
     setState(() {
       _solicitudIdPendiente = null;
-      _borrador = _borrador.agregarOActualizarItem(nuevoItem);
+      _borrador = _borrador.copyWith(
+        items: [
+          ..._borrador.items,
+          ...nuevosItems.where(
+            (nuevo) => !_borrador.items.any(
+              (actual) => actual.medicamentoId == nuevo.medicamentoId,
+            ),
+          ),
+        ],
+      );
     });
     MensajesApp.mostrar(
       context,
-      '"${nuevoItem.nombreComercial}" agregado a la ficha.',
+      '${nuevosItems.length} producto(s) incorporados a la ficha.',
       tipo: TipoMensaje.exito,
     );
   }
@@ -275,6 +385,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         kitsDisponibles: kitsArea,
         areaNombre: areaNombre,
         fichaYaTieneItems: _borrador.items.isNotEmpty,
+        kitSeleccionadoId: _borrador.kitId,
         tema: _temaActual,
       ),
     );
@@ -286,35 +397,16 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         conservarExistentes: resultado.conservarExistentes,
         confirmarFaltante: resultado.confirmarFaltante,
       );
+      _contenidoKitSeleccionado = FichaBorrador()
+          .aplicarKit(resultado.kit)
+          .items;
+      _desdeKit = true;
+      _personalizandoPedido = _pedidoPersonalizado;
     });
     MensajesApp.mostrar(
       context,
-      'Se copiaron los ítems del kit "${resultado.kit.nombre}" a la ficha. Puedes editar cantidades o agregar más productos.',
+      'Kit «${resultado.kit.nombre}» seleccionado para este pedido.',
       tipo: TipoMensaje.exito,
-    );
-  }
-
-  void _cargarFichaParaEdicion(FichaRegistrada ficha) {
-    final borradorEdicion = FichaBorrador.desdeFicha(
-      ficha,
-      stockFarmaciaPorMed: _mapaStockFarmacia,
-    );
-    _pacienteCtrl.text = borradorEdicion.pacienteNombre;
-    _procedenciaDetalleCtrl.text = borradorEdicion.procedenciaDetalle;
-    _diagnosticoCtrl.text = borradorEdicion.diagnosticoMotivo;
-    _madreCtrl.text = borradorEdicion.madreNombre;
-    _habitacionCtrl.text = borradorEdicion.habitacion;
-    _rnApellidosCtrl.text = borradorEdicion.recienNacidoApellidos;
-    _observacionesCtrl.text = borradorEdicion.observaciones;
-
-    setState(() {
-      _solicitudIdPendiente = null;
-      _borrador = borradorEdicion;
-    });
-    MensajesApp.mostrar(
-      context,
-      'Editando ficha ${ficha.numeroFicha}. Realiza las correcciones y presiona Guardar cambios.',
-      tipo: TipoMensaje.informacion,
     );
   }
 
@@ -336,10 +428,13 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     final receptorDefecto =
         receptoresArea.where((r) => r.id == ctx.usuarioId).firstOrNull ??
         receptoresArea.firstOrNull;
-    final doctorDefecto = ctx.doctores.firstOrNull;
+    final doctorDefecto = ctx.doctoresParaArea(areaCodigo).firstOrNull;
 
     setState(() {
       _solicitudIdPendiente = null;
+      _personalizandoPedido = false;
+      _contenidoKitSeleccionado = const [];
+      _desdeKit = false;
       _borrador = FichaBorrador(
         tipoFicha: areaObj != null && areaObj.esNeonatologia
             ? 'NEONATOLOGIA'
@@ -357,9 +452,51 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     });
   }
 
+  void _actualizarStockBorrador(List<MedicamentoStockFicha> actuales) {
+    final porId = {for (final m in actuales) m.id: m};
+    _catalogoStock = {
+      for (final m in _catalogoStock) m.id: m,
+      ...porId,
+    }.values.toList();
+    _borrador = _borrador.copyWith(
+      items: _borrador.items
+          .map(
+            (i) => i.copyWith(
+              farmaciaDisponible:
+                  porId[i.medicamentoId]?.farmaciaDisponible ?? 0,
+              activo: porId[i.medicamentoId]?.activo ?? false,
+            ),
+          )
+          .toList(),
+    );
+  }
+
   Future<void> _guardarFicha() async {
-    if (_guardando) return;
-    final sincronizado = _borrador.copyWith(
+    if (_guardando || _guardandoProcedencia) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_borrador.items.isNotEmpty) {
+      setState(() => _guardando = true);
+      try {
+        final actuales = await _repository.consultarStockProductos(
+          _borrador.items.map((i) => i.medicamentoId),
+        );
+        if (!mounted) return;
+        setState(() {
+          _actualizarStockBorrador(actuales);
+          _guardando = false;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _guardando = false);
+        MensajesApp.mostrar(
+          context,
+          'No se pudo actualizar el stock. El pedido no se envió. ${FichasRepository.mensajeError(e)}',
+          tipo: TipoMensaje.error,
+        );
+        return;
+      }
+    }
+    var sincronizado = _borrador.copyWith(
       pacienteNombre: _pacienteCtrl.text,
       procedenciaDetalle: _procedenciaDetalleCtrl.text,
       diagnosticoMotivo: _diagnosticoCtrl.text,
@@ -370,7 +507,15 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       observaciones: _observacionesCtrl.text,
     );
 
-    final errorValidacion = FichaValidadores.validarBorrador(sincronizado);
+    final tieneKit =
+        sincronizado.kitId != null ||
+        sincronizado.items.any((i) => i.origenKit);
+    // El consentimiento de faltantes se obtiene en el modal final, no del selector.
+    final errorValidacion = FichaValidadores.validarBorrador(
+      tieneKit
+          ? sincronizado.copyWith(confirmarFaltanteKit: true)
+          : sincronizado,
+    );
     if (errorValidacion != null) {
       MensajesApp.mostrar(context, errorValidacion, tipo: TipoMensaje.error);
       return;
@@ -378,7 +523,9 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
     final ctx = _contexto;
     if (ctx == null ||
-        !ctx.doctores.any((d) => d.id == sincronizado.doctorId) ||
+        !ctx
+            .doctoresParaArea(sincronizado.areaOrigen)
+            .any((d) => d.id == sincronizado.doctorId) ||
         !ctx
             .receptoresParaArea(sincronizado.areaOrigen)
             .any((r) => r.id == sincronizado.receptorId)) {
@@ -390,14 +537,75 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       return;
     }
 
+    if (tieneKit) {
+      setState(() => _guardando = true);
+      try {
+        final confirmacion = await _repository.previsualizarPedidoKit(
+          sincronizado,
+        );
+        if (!mounted) return;
+        final aceptada = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => Theme(
+            data: CatalogoEstilo.tema(context, area: _temaActual),
+            child: AlertaAdaptable(
+              content: ResumenConfirmacionKit(
+                confirmacion: confirmacion,
+                tema: _temaActual,
+              ),
+              actions: [
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: _temaActual.suave,
+                  ),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Volver a editar'),
+                ),
+                FilledButton.icon(
+                  onPressed: confirmacion.permiteEnviar
+                      ? () => Navigator.of(dialogContext).pop(true)
+                      : null,
+                  icon: const Icon(Icons.send_rounded),
+                  label: Text(
+                    confirmacion.completo
+                        ? 'Confirmar y enviar'
+                        : 'Enviar incompleto',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (!mounted) return;
+        if (aceptada != true) {
+          setState(() => _guardando = false);
+          return;
+        }
+        sincronizado = sincronizado.copyWith(
+          confirmacionKit: confirmacion,
+          confirmarFaltanteKit: !confirmacion.completo,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _guardando = false);
+        MensajesApp.mostrar(
+          context,
+          FichasRepository.mensajeError(e),
+          tipo: TipoMensaje.error,
+        );
+        return;
+      }
+    }
     setState(() {
       _guardando = true;
       _borrador = sincronizado;
       _solicitudIdPendiente ??= generarSolicitudId();
     });
 
+    final esEdicion = sincronizado.id != null;
     try {
-      final esEdicion = sincronizado.id != null;
       final resultado = await _repository.guardarFichaConActualizacion(
         solicitudId: _solicitudIdPendiente!,
         borrador: sincronizado,
@@ -406,9 +614,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       if (!mounted) return;
       setState(() {
         _guardando = false;
-        _fichasRecientes =
-            resultado.recientes ??
-            [guardada, ..._fichasRecientes.where((f) => f.id != guardada.id)];
         if (resultado.catalogo != null) _catalogoStock = resultado.catalogo!;
       });
       _limpiarFormulario();
@@ -431,6 +636,18 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
         FichasRepository.mensajeError(e),
         tipo: TipoMensaje.error,
       );
+      return;
+    }
+
+    // Navegar solo tras confirmar el guardado, también si falla el refresco.
+    // La consulta de destino conserva las restricciones de áreas del servidor.
+    if (!mounted || esEdicion) return;
+    if (widget.volverAlListado) {
+      Navigator.of(context).pop(true);
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const FichasListadoView()),
+      );
     }
   }
 
@@ -451,7 +668,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
           actions: [
             IconButton(
               tooltip: 'Actualizar catálogo y stock en tiempo real',
-              onPressed: _cargando || _guardando
+              onPressed: _cargando || _guardando || _guardandoProcedencia
                   ? null
                   : () => _cargarDatosIniciales(
                       areaPreferida: _borrador.areaOrigen,
@@ -485,10 +702,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                         _buildSeccionKitEItems(tema),
                         const SizedBox(height: 20),
                         _buildBarraEnvio(),
-                        if (_fichasRecientes.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          _buildSeccionFichasRecientes(tema),
-                        ],
                       ],
                     ),
                   ),
@@ -549,36 +762,44 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
           LayoutBuilder(
             builder: (context, limites) {
               final escala = MediaQuery.textScalerOf(context).scale(14) / 14;
-              final vertical = limites.maxWidth < 400 * escala;
-              return SegmentedButton<String>(
-                direction: vertical ? Axis.vertical : Axis.horizontal,
-                expandedInsets: vertical ? null : EdgeInsets.zero,
-                segments: [
-                  ButtonSegment(
-                    value: 'GENERAL',
-                    enabled:
-                        (_contexto?.areas.any((a) => !a.esNeonatologia) ??
-                        false),
-                    icon: Icon(Icons.person_outline_rounded),
-                    label: Text('Otras áreas'),
-                  ),
-                  ButtonSegment(
-                    value: 'NEONATOLOGIA',
-                    enabled:
-                        (_contexto?.areas.any((a) => a.esNeonatologia) ??
-                        false),
-                    icon: Icon(Icons.child_friendly_rounded),
-                    label: Text('Neonatología'),
-                  ),
-                ],
-                selected: {_borrador.tipoFicha},
-                onSelectionChanged: (seleccion) {
-                  final neonatal = seleccion.first == 'NEONATOLOGIA';
-                  final destino = _contexto?.areas
-                      .where((a) => a.esNeonatologia == neonatal)
-                      .firstOrNull;
-                  if (destino != null) _cambiarArea(destino.codigo);
-                },
+              final vertical = limites.maxWidth < 240 * escala;
+              final opciones = [
+                _PestanaTipoFicha(
+                  nombre: 'Otras áreas',
+                  icono: Icons.apartment_rounded,
+                  seleccionada: !_borrador.esNeonatologia,
+                  habilitada:
+                      _contexto?.areas.any((a) => !a.esNeonatologia) ?? false,
+                  onTap: () => _seleccionarTipoFicha(false),
+                ),
+                _PestanaTipoFicha(
+                  nombre: 'Neonatología',
+                  icono: Icons.child_friendly_rounded,
+                  seleccionada: _borrador.esNeonatologia,
+                  habilitada:
+                      _contexto?.areas.any((a) => a.esNeonatologia) ?? false,
+                  onTap: () => _seleccionarTipoFicha(true),
+                ),
+              ];
+              if (vertical) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    opciones[0],
+                    const SizedBox(height: 12),
+                    opciones[1],
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: opciones[0]),
+                    const SizedBox(width: 12),
+                    Expanded(child: opciones[1]),
+                  ],
+                ),
               );
             },
           ),
@@ -620,9 +841,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
               if (!_borrador.esNeonatologia || areas.length > 1)
                 SizedBox(
                   width: anchoCol,
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    itemHeight: null,
+                  child: SelectorCatalogo(
                     value: areas.any((a) => a.codigo == _borrador.areaOrigen)
                         ? _borrador.areaOrigen
                         : null,
@@ -649,9 +868,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                 ),
               SizedBox(
                 width: anchoCol,
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  itemHeight: null,
+                child: SelectorCatalogo(
                   value: _borrador.turno,
                   decoration: const InputDecoration(
                     labelText: 'Turno asistencial',
@@ -680,9 +897,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
               ),
               SizedBox(
                 width: anchoCol,
-                child: DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  itemHeight: null,
+                child: SelectorCatalogo(
                   value: _borrador.prioridad,
                   decoration: const InputDecoration(
                     labelText: 'Prioridad del pedido',
@@ -763,9 +978,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                     ),
                     SizedBox(
                       width: ancho,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        itemHeight: null,
+                      child: SelectorCatalogo(
                         value: _borrador.tipoParto,
                         decoration: const InputDecoration(
                           labelText: 'Tipo de parto *',
@@ -861,54 +1074,67 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                   ),
                   SizedBox(
                     width: ancho,
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      itemHeight: null,
-                      value: _borrador.procedencia,
+                    child: SelectorCatalogo(
+                      value: _procedenciaSeleccionada,
                       decoration: const InputDecoration(
                         labelText: 'Procedencia del paciente *',
                         prefixIcon: Icon(
                           Icons.transfer_within_a_station_rounded,
                         ),
                       ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'EMERGENCIA',
-                          child: Text('Emergencia'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'HOSPITALIZACION',
-                          child: Text('Hospitalización'),
-                        ),
-                        DropdownMenuItem(
+                      items: [
+                        for (final p in _procedencias)
+                          DropdownMenuItem(
+                            value: p.codigo,
+                            child: Text(p.nombre),
+                          ),
+                        const DropdownMenuItem(
                           value: 'OTRO',
-                          child: Text('Otro (Especificar)'),
+                          child: Text('Otra procedencia…'),
                         ),
                       ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() {
-                            _solicitudIdPendiente = null;
-                            _borrador = _borrador.copyWith(procedencia: v);
-                          });
-                        }
-                      },
+                      onChanged: _guardandoProcedencia
+                          ? null
+                          : (v) {
+                              if (v == null) return;
+                              final p = _procedencias
+                                  .where((p) => p.codigo == v)
+                                  .firstOrNull;
+                              setState(() => _elegirProcedencia(p));
+                            },
                     ),
                   ),
                 ],
               );
             },
           ),
-          if (_borrador.procedencia == 'OTRO') ...[
+          if (_procedenciaSeleccionada == 'OTRO') ...[
             const SizedBox(height: 12),
             TextField(
               controller: _procedenciaDetalleCtrl,
+              enabled: !_guardandoProcedencia,
+              maxLength: 120,
               minLines: 1,
               maxLines: 3,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'Especificar detalle de procedencia *',
+                labelText: 'Nombre de la procedencia *',
                 prefixIcon: Icon(Icons.edit_location_alt_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: _guardandoProcedencia ? null : _guardarProcedencia,
+                icon: _guardandoProcedencia
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_location_alt_rounded),
+                label: const Text('Guardar procedencia'),
               ),
             ),
           ],
@@ -929,7 +1155,8 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
 
   Widget _buildSeccionResponsablesYFinanciamiento(TemaArea tema) {
     final ctx = _contexto;
-    final doctores = ctx?.doctores ?? const [];
+    final doctores =
+        ctx?.doctoresParaArea(_borrador.areaOrigen) ?? const <DoctorFicha>[];
     final receptores =
         ctx?.receptoresParaArea(_borrador.areaOrigen) ?? const [];
     final financiamientosTipo =
@@ -960,9 +1187,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                 children: [
                   SizedBox(
                     width: ancho,
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      itemHeight: null,
+                    child: SelectorCatalogo(
                       value: _borrador.tipoAtencion,
                       decoration: const InputDecoration(
                         labelText: 'Financiamiento *',
@@ -990,9 +1215,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                   if (_borrador.tipoAtencion != 'PARTICULAR')
                     SizedBox(
                       width: ancho,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        itemHeight: null,
+                      child: SelectorCatalogo(
                         value:
                             financiamientosTipo.any(
                               (f) => f.id == _borrador.financiamientoId,
@@ -1059,38 +1282,20 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          itemHeight: null,
-                          key: ValueKey(
-                            'doctor-${_borrador.id}-${_borrador.doctorId}',
-                          ),
-                          value: doctores.any((d) => d.id == _borrador.doctorId)
-                              ? _borrador.doctorId
-                              : null,
-
-                          decoration: const InputDecoration(
-                            labelText: 'Médico a cargo *',
-                            prefixIcon: Icon(Icons.medical_services_rounded),
-                          ),
-                          items: doctores
-                              .map(
-                                (d) => DropdownMenuItem(
-                                  value: d.id,
-                                  child: Text(
-                                    d.etiquetaCompleta,
-                                    softWrap: true,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: doctores.isEmpty
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: doctores.isEmpty
                               ? null
-                              : (id) {
-                                  if (id == null) return;
-                                  final doc = doctores.firstWhere(
-                                    (d) => d.id == id,
+                              : () async {
+                                  final doc = await showDialog<DoctorFicha>(
+                                    context: context,
+                                    builder: (_) => _SelectorProfesionalFicha(
+                                      profesionales: doctores,
+                                      seleccionado: _borrador.doctorId,
+                                      tema: _temaActual,
+                                    ),
                                   );
+                                  if (doc == null || !mounted) return;
                                   setState(() {
                                     _solicitudIdPendiente = null;
                                     _borrador = _borrador.copyWith(
@@ -1099,11 +1304,38 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                                     );
                                   });
                                 },
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Profesional a cargo *',
+                              prefixIcon: Icon(Icons.medical_services_rounded),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    doctores
+                                            .where(
+                                              (d) => d.id == _borrador.doctorId,
+                                            )
+                                            .firstOrNull
+                                            ?.etiquetaCompleta ??
+                                        'Buscar por nombre',
+                                    softWrap: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.search_rounded,
+                                  color: _temaActual.principal,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         if (doctores.isEmpty) ...[
                           const SizedBox(height: 8),
                           MensajesApp.nota(
-                            'No hay médicos activos. Solicita su registro en el catálogo antes de enviar la ficha.',
+                            'No hay profesionales disponibles para esta área. Administración debe completar su colegiatura y asignación antes de enviar la ficha.',
                             tipo: TipoMensaje.advertencia,
                           ),
                         ],
@@ -1112,9 +1344,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                   ),
                   SizedBox(
                     width: ancho,
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      itemHeight: null,
+                    child: SelectorCatalogo(
                       key: ValueKey(
                         'receptor-${_borrador.areaOrigen}-${_borrador.receptorId}',
                       ),
@@ -1188,73 +1418,39 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: _abrirSelectorKit,
-                icon: const Icon(Icons.medical_services_rounded),
-                label: Text(
-                  'Aplicar kit del área (${kitsArea.length} disponible(s))',
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _abrirSelectorItem('MEDICAMENTO'),
-                    icon: const Icon(Icons.medication_rounded),
-                    label: const Text('Agregar medicamento'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _abrirSelectorItem('DISPOSITIVO_MEDICO'),
-                    icon: const Icon(Icons.healing_rounded),
-                    label: const Text('Agregar dispositivo / insumo'),
-                  ),
-                ],
-              ),
-            ],
+          PestanasProductos(
+            izquierda: _desdeKit && kitsArea.isNotEmpty,
+            color: tema.principal,
+            tituloIzquierda: 'Desde un kit',
+            tituloDerecha: 'Pedido individual',
+            iconoIzquierda: Icons.medical_services_outlined,
+            iconoDerecha: Icons.playlist_add_rounded,
+            habilitarIzquierda: kitsArea.isNotEmpty,
+            onChanged: (v) => setState(() {
+              _desdeKit = v;
+              if (!v && _borrador.kitId != null) {
+                _personalizandoPedido = true;
+              }
+            }),
           ),
-          if (_borrador.kitId != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: tema.suave,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: tema.principal.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.copy_all_rounded, color: tema.principal, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kit aplicado como copia editable: "${_borrador.kitNombre ?? "Kit del área"}". '
-                      'Cualquier ajuste que realices aquí pertenece solo a esta ficha.',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _solicitudIdPendiente = null;
-                        _borrador = _borrador.copyWith(limpiarKit: true);
-                      });
-                    },
-                    child: const Text('Desvincular etiqueta'),
-                  ),
-                ],
-              ),
+          const SizedBox(height: 14),
+          if (_borrador.kitId != null)
+            _buildKitSeleccionado(tema)
+          else if (_desdeKit && kitsArea.isNotEmpty)
+            FilledButton.icon(
+              onPressed: _guardando ? null : _abrirSelectorKit,
+              icon: const Icon(Icons.medical_services_outlined),
+              label: Text('Seleccionar kit del área (${kitsArea.length})'),
+            ),
+          if (_puedeEditarProductos &&
+              (!_desdeKit || _borrador.kitId != null)) ...[
+            if (_borrador.kitId != null) const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _guardando
+                  ? null
+                  : () => _abrirSelectorItem('MEDICAMENTO'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Agregar productos'),
             ),
           ],
           const SizedBox(height: 16),
@@ -1262,20 +1458,102 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
             titulo: 'Medicamentos (${meds.length})',
             icono: Icons.medication_rounded,
             vacioTexto:
-                'No hay medicamentos en la ficha. Usa "Aplicar kit del área" o "Agregar medicamento".',
+                'No hay medicamentos agregados. Selecciona un kit o agrega productos.',
             items: meds,
             tema: tema,
           ),
           const SizedBox(height: 16),
           _buildSubseccionItems(
-            titulo:
-                'Sección B · Dispositivos médicos e insumos (${dispositivos.length})',
+            titulo: 'Insumos y dispositivos (${dispositivos.length})',
             icono: Icons.healing_rounded,
-            vacioTexto:
-                'No hay dispositivos médicos o insumos en la ficha. Usa "Agregar dispositivo / insumo".',
+            vacioTexto: 'No hay insumos ni dispositivos agregados.',
             items: dispositivos,
             tema: tema,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKitSeleccionado(TemaArea tema) {
+    final personalizado = _pedidoPersonalizado;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tema.suave,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tema.principal.withValues(alpha: .25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.medical_services_rounded, color: tema.principal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Kit seleccionado',
+                  style: TextStyle(
+                    color: tema.principal,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _guardando ? null : _abrirSelectorKit,
+                child: const Text('Cambiar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _borrador.kitNombre ?? 'Kit del área',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _areaSeleccionada?.nombre ?? _borrador.areaOrigen,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                personalizado ? Icons.tune_rounded : Icons.verified_outlined,
+                size: 18,
+                color: tema.principal,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  personalizado
+                      ? 'Pedido personalizado'
+                      : 'Contenido original del kit',
+                  style: TextStyle(
+                    color: tema.principal,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_personalizandoPedido)
+            OutlinedButton.icon(
+              onPressed: _guardando
+                  ? null
+                  : () => setState(() => _personalizandoPedido = true),
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text('Personalizar este pedido'),
+            )
+          else
+            const Text(
+              'Puedes agregar, retirar o ajustar productos. '
+              'Los cambios se aplican solo a este pedido.',
+              style: TextStyle(fontSize: 12.5, height: 1.4),
+            ),
         ],
       ),
     );
@@ -1289,6 +1567,7 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
     required TemaArea tema,
   }) {
     final fin = _financiamientoSeleccionado;
+    final stockPorId = {for (final m in _catalogoStock) m.id: m};
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1327,131 +1606,128 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
                     ? item.precioKairos! * (1 - descuento / 100.0)
                     : null;
                 final excedeStock = item.superaStockFarmacia;
+                final stock = stockPorId[item.medicamentoId];
 
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.nombreComercial,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
+                return ProductoEditable(
+                  key: ValueKey('producto-${item.medicamentoId}'),
+                  nombre: item.nombreComercial,
+                  presentacion: item.presentacion,
+                  laboratorio: item.laboratorio,
+                  color: tema.principal,
+                  opciones: !_puedeEditarProductos
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if (item.presentacion != null &&
-                                  item.presentacion!.trim().isNotEmpty)
-                                item.presentacion!,
-                              item.origenKit
-                                  ? 'Copia de kit (editable)'
-                                  : 'Selección individual',
-                              'Stock Farmacia: ${item.farmaciaDisponible}',
-                              if (precioFinal != null)
-                                'S/ ${precioFinal.toStringAsFixed(2)}${descuento > 0 ? " (-${descuento.toStringAsFixed(0)}%)" : ""}',
-                            ].join(' · '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: excedeStock
-                                  ? const Color(0xFFC62828)
-                                  : const Color(0xFF5A5A66),
-                            ),
+                          decoration: BoxDecoration(
+                            color: tema.suave,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                        ],
-                      ),
-                    ),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      runSpacing: 8,
-                      children: [
-                        IconButton(
-                          tooltip:
-                              'Cambiar de sección (Medicamento / Dispositivo)',
-                          onPressed: () {
-                            final nueva = item.esDispositivoMedico
-                                ? 'MEDICAMENTO'
-                                : 'DISPOSITIVO_MEDICO';
-                            setState(() {
-                              _solicitudIdPendiente = null;
-                              _borrador = _borrador.cambiarCategoriaItem(
-                                item.medicamentoId,
-                                nueva,
-                              );
-                            });
-                          },
-                          icon: const Icon(
-                            Icons.swap_vert_circle_outlined,
-                            size: 20,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Disminuir cantidad',
-                          onPressed: () {
-                            setState(() {
-                              _solicitudIdPendiente = null;
-                              _borrador = _borrador.cambiarCantidadItem(
-                                item.medicamentoId,
-                                item.cantidad - 1,
-                              );
-                            });
-                          },
-                          icon: const Icon(Icons.remove_circle_outline_rounded),
-                        ),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 38),
-                          alignment: Alignment.center,
                           child: Text(
-                            '${item.cantidad}',
-                            style: const TextStyle(
+                            '${item.cantidad} und.',
+                            style: TextStyle(
+                              color: tema.principal,
                               fontWeight: FontWeight.w700,
-                              fontSize: 14,
                             ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Aumentar cantidad',
-                          onPressed:
-                              (!item.origenKit &&
-                                  item.cantidad >= item.farmaciaDisponible)
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _solicitudIdPendiente = null;
-                                    _borrador = _borrador.cambiarCantidadItem(
-                                      item.medicamentoId,
-                                      item.cantidad + 1,
-                                    );
-                                  });
-                                },
-                          icon: const Icon(Icons.add_circle_outline_rounded),
-                        ),
-                        IconButton(
-                          tooltip: 'Quitar de la ficha',
-                          onPressed: () {
+                        )
+                      : PopupMenuButton<String>(
+                          enabled: !_guardando,
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          tooltip: 'Opciones del producto',
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            color: tema.principal,
+                          ),
+                          onSelected: (opcion) {
                             setState(() {
                               _solicitudIdPendiente = null;
-                              _borrador = _borrador.quitarItem(
-                                item.medicamentoId,
-                              );
+                              if (opcion == 'RETIRAR') {
+                                _borrador = _borrador.quitarItem(
+                                  item.medicamentoId,
+                                );
+                              } else {
+                                _borrador = _borrador.cambiarCategoriaItem(
+                                  item.medicamentoId,
+                                  item.esDispositivoMedico
+                                      ? 'MEDICAMENTO'
+                                      : 'DISPOSITIVO_MEDICO',
+                                );
+                              }
                             });
                           },
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            color: Color(0xFFC62828),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'SECCION',
+                              child: Text(
+                                item.esDispositivoMedico
+                                    ? 'Mover a medicamentos'
+                                    : 'Mover a insumos',
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'RETIRAR',
+                              child: Text('Retirar producto'),
+                            ),
+                          ],
+                        ),
+                  informacion: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Stock Farmacia: ${item.farmaciaDisponible}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: excedeStock
+                              ? const Color(0xFFB3261E)
+                              : const Color(0xFF626675),
+                        ),
+                      ),
+                      if (stock != null)
+                        Text(
+                          'Stock Almacén: ${stock.almacenDisponible}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF626675),
                           ),
                         ),
-                      ],
-                    ),
-                  ],
+                      if (precioFinal != null)
+                        Text(
+                          'S/ ${precioFinal.toStringAsFixed(2)}${descuento > 0 ? ' (-${descuento.toStringAsFixed(0)}%)' : ''}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      if (item.origenKit)
+                        const Text(
+                          'Producto del kit',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF626675),
+                          ),
+                        ),
+                    ],
+                  ),
+                  control: !_puedeEditarProductos
+                      ? null
+                      : CantidadProducto(
+                          key: ValueKey('cantidad-ficha-${item.medicamentoId}'),
+                          cantidad: item.cantidad,
+                          color: tema.principal,
+                          habilitada: !_guardando,
+                          maximo: item.origenKit
+                              ? 999999999
+                              : item.farmaciaDisponible,
+                          onChanged: (cantidad) => setState(() {
+                            _solicitudIdPendiente = null;
+                            _borrador = _borrador.cambiarCantidadItem(
+                              item.medicamentoId,
+                              cantidad,
+                            );
+                          }),
+                        ),
                 );
               },
             ),
@@ -1465,14 +1741,16 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
       anchoMinimo: 220,
       acciones: [
         OutlinedButton.icon(
-          onPressed: _guardando ? null : _limpiarFormulario,
+          onPressed: _guardando || _guardandoProcedencia
+              ? null
+              : _limpiarFormulario,
           icon: const Icon(Icons.cleaning_services_rounded),
           label: Text(
             _borrador.id == null ? 'Limpiar formulario' : 'Cancelar edición',
           ),
         ),
         FilledButton.icon(
-          onPressed: _guardando ? null : _guardarFicha,
+          onPressed: _guardando || _guardandoProcedencia ? null : _guardarFicha,
           icon: _guardando
               ? const SizedBox(
                   width: 18,
@@ -1490,90 +1768,6 @@ class _RegistroFichaViewState extends State<RegistroFichaView> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSeccionFichasRecientes(TemaArea tema) {
-    return _SeccionTarjeta(
-      titulo: 'Fichas recientes del área (${_fichasRecientes.length})',
-      icono: Icons.history_rounded,
-      tema: tema,
-      child: ListView.separated(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: _fichasRecientes.length,
-        separatorBuilder: (_, __) =>
-            const Divider(height: 16, color: Color(0xFFE8E8F0)),
-        itemBuilder: (context, index) {
-          final f = _fichasRecientes[index];
-          return Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${f.numeroFicha} · ${f.pacienteNombre}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${f.tipoFicha} · Estado: ${f.estado} · '
-                      'Financiamiento: ${f.financiamientoNombreAplicado ?? f.tipoAtencion} · '
-                      'Médico: ${f.doctorNombre ?? "-"} · Receptor: ${f.recibidoPor ?? "-"} · '
-                      '${f.items.length} ítem(s)',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF5A5A66),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final huboCambios = await Navigator.of(context)
-                          .push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => FichaDetalleAtencionView(
-                                fichaId: f.id,
-                                fichaInicial: f,
-                              ),
-                            ),
-                          );
-                      if (huboCambios == true && mounted) {
-                        await _cargarDatosIniciales(
-                          areaPreferida: _borrador.areaOrigen,
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.visibility_outlined, size: 18),
-                    label: const Text('Ver detalle'),
-                  ),
-                  if (f.esEditable)
-                    OutlinedButton.icon(
-                      onPressed: () => _cargarFichaParaEdicion(f),
-                      icon: const Icon(Icons.edit_note_rounded, size: 18),
-                      label: const Text('Editar ficha'),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
     );
   }
 }
@@ -1611,5 +1805,180 @@ class _SeccionTarjeta extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Opciones anchas con estado seleccionado visible, sin comprimir la etiqueta.
+class _PestanaTipoFicha extends StatelessWidget {
+  final String nombre;
+  final IconData icono;
+  final bool seleccionada, habilitada;
+  final VoidCallback onTap;
+  const _PestanaTipoFicha({
+    required this.nombre,
+    required this.icono,
+    required this.seleccionada,
+    required this.habilitada,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final principal = Theme.of(context).colorScheme.primary;
+    final color = !habilitada
+        ? const Color(0xFF85858F)
+        : seleccionada
+        ? Colors.white
+        : principal;
+    return Semantics(
+      button: true,
+      selected: seleccionada,
+      enabled: habilitada,
+      child: Material(
+        color: !habilitada
+            ? const Color(0xFFF2F2F5)
+            : seleccionada
+            ? principal
+            : principal.withValues(alpha: .06),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: habilitada
+                ? principal.withValues(alpha: .25)
+                : const Color(0xFFE0E0E6),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: habilitada ? onTap : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 84),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icono, color: color, size: 24),
+                      if (seleccionada && habilitada) ...[
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: color,
+                          size: 18,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    nombre,
+                    textAlign: TextAlign.center,
+                    softWrap: true,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectorProfesionalFicha extends StatefulWidget {
+  final List<DoctorFicha> profesionales;
+  final String? seleccionado;
+  final TemaArea tema;
+  const _SelectorProfesionalFicha({
+    required this.profesionales,
+    this.seleccionado,
+    required this.tema,
+  });
+  @override
+  State<_SelectorProfesionalFicha> createState() =>
+      _SelectorProfesionalFichaState();
+}
+
+class _SelectorProfesionalFichaState extends State<_SelectorProfesionalFicha> {
+  final _buscar = TextEditingController();
+  int _limite = 30;
+  @override
+  Widget build(BuildContext context) {
+    final q = _buscar.text.trim().toLowerCase();
+    final lista = widget.profesionales
+        .where((p) => p.etiquetaCompleta.toLowerCase().contains(q))
+        .toList();
+    return Theme(
+      data: CatalogoEstilo.tema(context, area: widget.tema),
+      child: DialogoAdaptable(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FranjaPedidos(
+                titulo: 'Seleccionar profesional',
+                icono: Icons.medical_services_outlined,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _buscar,
+                onChanged: (_) => setState(() => _limite = 30),
+                decoration: const InputDecoration(
+                  labelText: 'Buscar por nombre',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (lista.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No hay coincidencias.'),
+                ),
+              for (final p in lista.take(_limite))
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  leading: Icon(
+                    Icons.person_outline_rounded,
+                    color: widget.tema.principal,
+                  ),
+                  title: Text(p.nombre, softWrap: true),
+                  subtitle: Text(p.etiquetaCompleta, softWrap: true),
+                  trailing: p.id == widget.seleccionado
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          color: widget.tema.principal,
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(context, p),
+                ),
+              if (lista.length > _limite)
+                TextButton(
+                  onPressed: () => setState(() => _limite += 30),
+                  child: const Text('Ver más'),
+                ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _buscar.dispose();
+    super.dispose();
   }
 }

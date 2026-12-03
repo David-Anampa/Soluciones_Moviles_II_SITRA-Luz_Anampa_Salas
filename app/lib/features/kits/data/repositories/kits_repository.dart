@@ -49,6 +49,7 @@ class MedicamentoKit {
   final String id, nombre, presentacion, laboratorio;
   final int farmacia, almacen, transito;
   final bool activo;
+  final String categoria;
   const MedicamentoKit({
     required this.id,
     required this.nombre,
@@ -58,7 +59,19 @@ class MedicamentoKit {
     required this.almacen,
     required this.transito,
     required this.activo,
+    this.categoria = 'MEDICAMENTO',
   });
+  MedicamentoKit conCategoria(String categoria) => MedicamentoKit(
+    id: id,
+    nombre: nombre,
+    presentacion: presentacion,
+    laboratorio: laboratorio,
+    farmacia: farmacia,
+    almacen: almacen,
+    transito: transito,
+    activo: activo,
+    categoria: categoria,
+  );
   factory MedicamentoKit.fromMap(Map<String, dynamic> m) => MedicamentoKit(
     id: m['id'] as String,
     nombre: m['nombre'] as String,
@@ -68,6 +81,7 @@ class MedicamentoKit {
     almacen: (m['almacen'] as num).toInt(),
     transito: (m['transito'] as num).toInt(),
     activo: m['activo'] == true,
+    categoria: m['categoria'] as String? ?? 'MEDICAMENTO',
   );
 }
 

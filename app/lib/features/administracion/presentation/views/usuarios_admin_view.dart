@@ -1,3 +1,10 @@
+import '../../../../core/utils/fecha_peru.dart';
+import '../../../../core/theme/tema_pedidos.dart';
+import '../../../../core/widgets/menu_modulos.dart';
+import '../../../../core/widgets/accion_gestion.dart';
+import '../../data/gestion_registros_repository.dart';
+import '../widgets/detalle_registro_gestion.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,7 +19,12 @@ import 'usuario_formulario_view.dart';
 /// HU-020/HU-021/HU-022: consulta, alta, edición y habilitación de usuarios.
 class UsuariosAdminView extends StatefulWidget {
   /// Entrada a la consulta administrativa de usuarios existentes.
-  const UsuariosAdminView({super.key});
+  final String estadoInicial, areaInicial;
+  const UsuariosAdminView({
+    super.key,
+    this.estadoInicial = 'TODOS',
+    this.areaInicial = 'TODAS',
+  });
 
   /// Crea el estado del listado y sus filtros, sin funciones de alta o edición.
   @override
@@ -21,6 +33,8 @@ class UsuariosAdminView extends StatefulWidget {
 
 class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   final _repository = UsuariosRepository();
+  final _gestion = GestionRegistrosRepository();
+  Map<String, dynamic> _relaciones = {};
   final _buscador = TextEditingController();
   List<UsuarioAdministrativo> _usuarios = [];
   List<AreaUsuario> _areas = [];
@@ -39,6 +53,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   @override
   void initState() {
     super.initState();
+    _estado =
+        const ['TODOS', 'ACTIVOS', 'INACTIVOS'].contains(widget.estadoInicial)
+        ? widget.estadoInicial
+        : 'TODOS';
+    _area = widget.areaInicial;
+    _filtrosAbiertos = _estado != 'TODOS' || _area != 'TODAS';
     _cargar();
   }
 
@@ -60,8 +80,10 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
     });
     try {
       final datos = await _repository.cargar();
+      final relaciones = await _gestion.cargar();
       if (!mounted || revision != _revision) return;
       setState(() {
+        _relaciones = relaciones;
         _usuarios = datos.usuarios;
         _areas = datos.areas;
         _estructuraPendiente = datos.estructuraPendiente;
@@ -88,7 +110,9 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   AreaUsuario? _resolverArea(String token) {
     final valor = token.trim().toLowerCase();
     for (final a in _areas) {
-      if (a.codigo.toLowerCase() == valor || a.nombre.toLowerCase() == valor) {
+      if (a.id.toLowerCase() == valor ||
+          a.codigo.toLowerCase() == valor ||
+          a.nombre.toLowerCase() == valor) {
         return a;
       }
     }
@@ -105,7 +129,10 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   /// Genera las opciones del filtro con las áreas realmente asignadas a usuarios,
   /// agrupando coincidencias por UUID para evitar opciones duplicadas.
   Map<String, String> get _opcionesAreas {
-    final opciones = <String, String>{};
+    final opciones = <String, String>{
+      for (final a in _areas) a.id: a.nombre,
+      'SIN_AREA': 'Sin área registrada',
+    };
     for (final u in _usuarios) {
       for (final token in u.areas) {
         opciones[_claveArea(token)] = _nombreArea(token);
@@ -209,7 +236,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         return false;
       }
       if (_rol != 'TODOS' && u.rol != _rol) return false;
-      if (_area != 'TODAS' && !u.areas.any((a) => _claveArea(a) == _area)) {
+      if (_area == 'SIN_AREA' && u.areas.any((a) => _resolverArea(a) != null)) {
+        return false;
+      }
+      if (_area != 'TODAS' &&
+          _area != 'SIN_AREA' &&
+          !u.areas.any((a) => _claveArea(a) == _area)) {
         return false;
       }
       final texto =
@@ -238,7 +270,11 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   Widget build(BuildContext context) {
     final lista = _filtrados;
     return Theme(
-      data: CatalogoEstilo.tema(context),
+      data: TemaPedidos.aplicar(
+        context,
+        'ADMINISTRADOR',
+        base: CatalogoEstilo.tema(context),
+      ),
       child: Scaffold(
         backgroundColor: CatalogoEstilo.fondo,
         floatingActionButton: _cargando || _error != null
@@ -308,23 +344,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
-                                        'Equipo y accesos',
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                          color: CatalogoEstilo.texto,
-                                        ),
+                                      const CabeceraMenu(
+                                        color: CatalogoEstilo.rojo,
+                                        titulo: 'Equipo y accesos',
+                                        icono: Icons.groups_outlined,
                                       ),
-                                      const SizedBox(height: 6),
-                                      const Text(
-                                        'Consulta al personal, sus roles y áreas asignadas.',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          height: 1.5,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 18),
+                                      const SizedBox(height: 16),
                                       IntrinsicHeight(
                                         child: Row(
                                           crossAxisAlignment:
@@ -364,10 +389,17 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                         ),
                                       ),
                                       const SizedBox(height: 18),
+                                      const CabeceraMenu(
+                                        color: CatalogoEstilo.rojo,
+                                        titulo: 'Buscar y filtrar',
+                                        icono: Icons.manage_search_rounded,
+                                      ),
+                                      const SizedBox(height: 16),
                                       TextField(
                                         controller: _buscador,
                                         onChanged: (_) => setState(() {}),
                                         decoration: InputDecoration(
+                                          labelText: 'Buscar usuario',
                                           hintText:
                                               'Buscar nombre, usuario o correo',
                                           prefixIcon: const Icon(
@@ -393,13 +425,6 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                         crossAxisAlignment:
                                             WrapCrossAlignment.center,
                                         children: [
-                                          Text(
-                                            '${lista.length} de ${_usuarios.length} usuarios',
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
                                           if (_numeroFiltros > 0 ||
                                               _buscador.text.isNotEmpty)
                                             TextButton(
@@ -410,17 +435,15 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                             message: _filtrosAbiertos
                                                 ? 'Ocultar filtros'
                                                 : 'Filtrar por rol, área y orden',
-                                            child: OutlinedButton.icon(
+                                            child: FilledButton.icon(
                                               onPressed: () => setState(
                                                 () => _filtrosAbiertos =
                                                     !_filtrosAbiertos,
                                               ),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor:
+                                              style: FilledButton.styleFrom(
+                                                foregroundColor: Colors.white,
+                                                backgroundColor:
                                                     CatalogoEstilo.rojo,
-                                                side: const BorderSide(
-                                                  color: Color(0xFFEBCBCB),
-                                                ),
                                                 minimumSize: const Size(44, 48),
                                                 shape: RoundedRectangleBorder(
                                                   borderRadius:
@@ -460,6 +483,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                           'Los perfiles actuales están disponibles. Aplica la actualización de estructura de usuarios para disponer de usuario, nombres y apellidos separados.',
                                         ),
                                       ],
+                                      const SizedBox(height: 20),
+                                      const CabeceraMenu(
+                                        color: CatalogoEstilo.rojo,
+                                        titulo: 'Usuarios registrados',
+                                        icono: Icons.badge_outlined,
+                                      ),
                                       const SizedBox(height: 16),
                                       if (lista.isEmpty) _sinResultados(),
                                     ],
@@ -610,12 +639,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         ),
         child: Column(
           children: [
-            DropdownButtonFormField<String>(
-              itemHeight: null,
-              isDense: false,
+            SelectorCatalogo(
               value: _rol,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Rol'),
+              decoration: const InputDecoration(
+                labelText: 'Rol',
+                prefixIcon: Icon(Icons.admin_panel_settings_outlined),
+              ),
               items: [
                 const DropdownMenuItem(
                   value: 'TODOS',
@@ -636,12 +665,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
               },
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              itemHeight: null,
-              isDense: false,
+            SelectorCatalogo(
               value: _area,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Área asignada'),
+              decoration: const InputDecoration(
+                labelText: 'Área asignada',
+                prefixIcon: Icon(Icons.apartment_rounded),
+              ),
               items: [
                 const DropdownMenuItem(
                   value: 'TODAS',
@@ -659,12 +688,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
               },
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              itemHeight: null,
-              isDense: false,
+            SelectorCatalogo(
               value: _orden,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Ordenar por'),
+              decoration: const InputDecoration(
+                labelText: 'Ordenar por',
+                prefixIcon: Icon(Icons.sort_rounded),
+              ),
               items: const [
                 DropdownMenuItem(value: 'NOMBRE', child: Text('Nombre: A–Z')),
                 DropdownMenuItem(value: 'INVERSO', child: Text('Nombre: Z–A')),
@@ -741,13 +770,7 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: 48,
-                    child: Semantics(
-                      toggled: u.activo,
-                      child: _accionEstado(u),
-                    ),
-                  ),
+                  _accionEstado(u),
                 ],
               ),
             ),
@@ -810,6 +833,30 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                   tema.principal,
                   () => _editar(u),
                 ),
+                AccionGestion(
+                  colorTarjeta: tema.principal,
+                  ayuda:
+                      GestionRegistrosRepository.permite(
+                        _relaciones,
+                        'USUARIO',
+                        u.id,
+                      )
+                      ? 'Eliminar usuario'
+                      : GestionRegistrosRepository.motivo(
+                          _relaciones,
+                          'USUARIO',
+                          u.id,
+                        ),
+                  icono: Icons.delete_outline_rounded,
+                  onPressed:
+                      !GestionRegistrosRepository.permite(
+                        _relaciones,
+                        'USUARIO',
+                        u.id,
+                      )
+                      ? null
+                      : () => _eliminarUsuario(u),
+                ),
               ],
             ),
           ],
@@ -825,24 +872,14 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
     IconData icono,
     Color color,
     VoidCallback? alPresionar,
-  ) => Tooltip(
-    message: ayuda,
-    child: OutlinedButton(
-      onPressed: alPresionar,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        backgroundColor: Colors.white,
-        overlayColor: color.withValues(alpha: .10),
-        side: BorderSide(color: color.withValues(alpha: .25)),
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      child: Icon(icono, size: 22, semanticLabel: ayuda),
-    ),
+  ) => AccionGestion(
+    ayuda: ayuda,
+    icono: icono,
+    colorTarjeta: color,
+    onPressed: alPresionar,
   );
 
-  /// Botón de habilitación: verde si el usuario está habilitado, rojo si no.
+  /// Interruptor con perilla interior e identidad cromática de la tarjeta.
   /// Se bloquea en la cuenta propia y mientras otro cambio de estado está en curso.
   Widget _accionEstado(UsuarioAdministrativo u) {
     final propia = u.id == _repository.idSesion;
@@ -852,11 +889,12 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         : u.activo
         ? 'Deshabilitar usuario'
         : 'Habilitar usuario';
-    return _accion(
-      ayuda,
-      u.activo ? Icons.person_rounded : Icons.person_off_rounded,
-      u.activo ? const Color(0xFF2E7D32) : CatalogoEstilo.rojo,
-      propia || ocupado ? null : () => _alternarEstado(u),
+    return AccionGestion(
+      colorTarjeta: PaletaTarjeta.usuario(u.rol).principal,
+      ayuda: ayuda,
+      icono: u.activo ? Icons.person_rounded : Icons.person_off_rounded,
+      activa: u.activo,
+      onPressed: propia || ocupado ? null : () => _alternarEstado(u),
     );
   }
 
@@ -878,23 +916,6 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         ),
       ),
     ],
-  );
-
-  /// Muestra una etiqueta informativa de habilitación, sin acción de cambio.
-  Widget _etiquetaEstado(bool activo) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    decoration: BoxDecoration(
-      color: activo ? const Color(0xFFEDF7EF) : const Color(0xFFEEEEEE),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      activo ? 'Habilitado' : 'Deshabilitado',
-      style: TextStyle(
-        fontSize: 10,
-        fontWeight: FontWeight.w600,
-        color: activo ? const Color(0xFF2E7D32) : const Color(0xFF66666E),
-      ),
-    ),
   );
 
   /// Construye una etiqueta compacta de rol o área para las tarjetas y el detalle.
@@ -929,6 +950,21 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
 
   /// Abre un panel inferior desplazable con los datos del usuario ya cargado.
   /// No realiza otra consulta ni muestra contraseñas; los valores ausentes se indican.
+  Future<void> _eliminarUsuario(UsuarioAdministrativo u) async {
+    final borrado = await mostrarRegistroGestion(
+      context,
+      entidad: 'USUARIO',
+      id: u.id,
+      nombre: u.nombreCompleto,
+      datos: {'Correo': u.correo, 'Rol': u.rolVisible},
+      eliminar: true,
+    );
+    if (borrado && mounted) {
+      _mensaje('Cuenta eliminada; auditoría conservada.');
+      await _cargar();
+    }
+  }
+
   void _detalle(UsuarioAdministrativo u) {
     showModalBottomSheet<void>(
       useSafeArea: true,
@@ -1014,7 +1050,7 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
-                                    _etiquetaEstado(u.activo),
+                                    _accionEstado(u),
                                     Text(
                                       u.rolVisible,
                                       style: const TextStyle(fontSize: 13),
@@ -1247,7 +1283,7 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   /// Si el dato no existe devuelve vacío para que la vista indique Sin registrar.
   String _fecha(DateTime? valor) {
     if (valor == null) return '';
-    final f = valor.toLocal();
+    final f = FechaPeru.calendario(valor);
     return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}/${f.year} '
         '${f.hour.toString().padLeft(2, '0')}:${f.minute.toString().padLeft(2, '0')}';
   }

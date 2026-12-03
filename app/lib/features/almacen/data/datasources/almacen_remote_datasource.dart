@@ -1,3 +1,4 @@
+import '../../../../core/utils/periodo_pedidos.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/solicitud_id.dart';
@@ -29,67 +30,7 @@ class AlmacenRemoteDataSource {
     required Map<String, dynamic> medicamento,
     required Map<String, dynamic> ingreso,
   }) async {
-    final gtinLimpio = medicamento['gtin']?.toString().trim() ?? '';
-    String? idExistente;
-    if (gtinLimpio.isNotEmpty) {
-      try {
-        final candidatos = <String>{
-          gtinLimpio,
-          if (gtinLimpio.length == 13) '0$gtinLimpio',
-          if (gtinLimpio.length == 14 && gtinLimpio.startsWith('0'))
-            gtinLimpio.substring(1),
-        };
-        final rows = await _supabase
-            .from('medicamentos')
-            .select('id')
-            .inFilter('gtin', candidatos.toList())
-            .limit(1);
-        if (rows.isNotEmpty) {
-          idExistente = rows.first['id']?.toString();
-        }
-      } catch (_) {}
-    }
-
-    Map<String, dynamic> loteResult;
-    if (idExistente != null && idExistente.isNotEmpty) {
-      final datosUpdate = Map<String, dynamic>.from(medicamento)
-        ..remove('categoria')
-        ..['activo'] = true;
-      try {
-        await _supabase
-            .from('medicamentos')
-            .update(datosUpdate)
-            .eq('id', idExistente);
-      } catch (_) {}
-      loteResult = await _ingresos.registrar({
-        ...ingreso,
-        'medicamento_id': idExistente,
-        'activo': true,
-      });
-    } else {
-      loteResult = await _ingresos.registrar(
-        ingreso,
-        medicamento: medicamento,
-      );
-    }
-
-    final rawCategoria = medicamento['categoria']
-        ?.toString()
-        .trim()
-        .toUpperCase();
-    final medId = idExistente ?? loteResult['medicamento_id']?.toString();
-    if (rawCategoria == 'DISPOSITIVO_MEDICO' &&
-        medId != null &&
-        medId.isNotEmpty) {
-      try {
-        await _supabase
-            .from('medicamentos')
-            .update({'categoria': 'DISPOSITIVO_MEDICO'})
-            .eq('id', medId);
-      } catch (e) {
-        debugPrint('Aviso sincronizando categoría de medicamento: $e');
-      }
-    }
+    await _ingresos.registrar(ingreso, medicamento: medicamento);
   }
 
   /// HU-029: una única transacción guarda solicitud, ítems y auditoría.
@@ -100,6 +41,7 @@ class AlmacenRemoteDataSource {
     required String justificacion,
     required String notas,
     required Map<String, int> items,
+    Map<String, String> secciones = const {},
     String? solicitudId,
     bool iniciadoPorAlmacen = false,
     String modalidadEntrega = 'ENTREGA',
@@ -111,9 +53,7 @@ class AlmacenRemoteDataSource {
     }
     try {
       final response = await _supabase.rpc(
-        iniciadoPorAlmacen
-            ? 'iniciar_traslado_almacen'
-            : 'crear_pedido_abastecimiento',
+        'crear_abastecimiento_secciones',
         params: {
           'p_solicitud_id': solicitudId ?? generarSolicitudId(),
           'p_area_destino': areaDestino,
@@ -121,7 +61,9 @@ class AlmacenRemoteDataSource {
           'p_justificacion': justificacion,
           'p_notas': notas,
           'p_items': items,
-          if (iniciadoPorAlmacen) 'p_modalidad': modalidadEntrega,
+          'p_secciones': secciones,
+          'p_iniciado_por_almacen': iniciadoPorAlmacen,
+          'p_modalidad': modalidadEntrega,
         },
       );
       return PedidoAbastecimientoModel.fromMap(
@@ -130,7 +72,7 @@ class AlmacenRemoteDataSource {
     } on PostgrestException catch (e) {
       if (e.code == 'PGRST202' || e.code == '42883') {
         throw const AlmacenException(
-          'Falta aplicar la migración de abastecimiento atómico HU-029/HU-030.',
+          'Falta actualizar el registro de abastecimiento en el servidor.',
         );
       }
       throw AlmacenException(e.message);
@@ -314,7 +256,9 @@ class AlmacenRemoteDataSource {
         if (precioVenta != null) 'precio_venta': precioVenta,
         if (numBoleta != null && numBoleta.isNotEmpty)
           'num_boleta': numBoleta.trim(),
-        'justificacion': justificacion?.trim().isNotEmpty == true ? justificacion!.trim() : 'Compra',
+        'justificacion': justificacion?.trim().isNotEmpty == true
+            ? justificacion!.trim()
+            : 'Compra',
         if (temperaturaRecepcion != null)
           'temperatura_recepcion': temperaturaRecepcion,
         if (observaciones != null && observaciones.isNotEmpty)
@@ -350,16 +294,45 @@ class AlmacenRemoteDataSource {
   }
 
   /// HU-030: Obtiene la lista de solicitudes de abastecimiento enviadas por Farmacia.
-  Future<List<PedidoAbastecimientoModel>> getSolicitudesAbastecimiento() async {
+  Future<List<PedidoAbastecimientoModel>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  }) async {
     try {
-      final response = await _supabase
-          .from('pedidos_abastecimiento')
-          .select(
-            '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
-          )
-          .order('fecha_solicitud', ascending: false);
+      final data = <dynamic>[];
+      for (var desde = 0; ; desde += 200) {
+        final List<dynamic> response;
+        if (inicio != null || fin != null || pedidoId != null) {
+          final rows = await _supabase.rpc(
+            'consultar_abastecimiento_periodo_arrastre',
+            params: {
+              'p_inicio': inicio == null
+                  ? null
+                  : PeriodoPedidos.fechaSql(inicio),
+              'p_fin': fin == null ? null : PeriodoPedidos.fechaSql(fin),
+              'p_pedido_id': pedidoId,
+              'p_incluir_arrastre': incluirArrastre,
+              'p_desde': desde,
+              'p_limite': 200,
+            },
+          );
+          response = List<dynamic>.from(rows as List);
+        } else {
+          response = await _supabase
+              .from('pedidos_abastecimiento')
+              .select(
+                '*, solicitante:profiles!pedidos_abastecimiento_solicitante_id_fkey(nombre, rol), responsable_almacen:profiles!pedidos_abastecimiento_responsable_almacen_id_fkey(nombre), responsable_farmacia:profiles!pedidos_abastecimiento_responsable_farmacia_id_fkey(nombre), cancelado_por_perfil:profiles!pedidos_abastecimiento_cancelado_por_fkey(nombre), rechazado_por_perfil:profiles!pedidos_abastecimiento_rechazado_por_fkey(nombre), items:pedidos_abastecimiento_items(*, medicamento:medicamentos(*))',
+              )
+              .order('fecha_solicitud', ascending: false)
+              .order('id')
+              .range(desde, desde + 199);
+        }
+        data.addAll(response);
+        if (response.length < 200) break;
+      }
 
-      final List<dynamic> data = response as List<dynamic>;
       return data
           .map(
             (item) =>

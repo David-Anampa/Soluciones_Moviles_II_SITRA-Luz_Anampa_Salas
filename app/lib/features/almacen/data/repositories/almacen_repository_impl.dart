@@ -14,9 +14,13 @@ class AlmacenRepositoryImpl implements AlmacenRepository {
     : _dataSource = dataSource ?? AlmacenRemoteDataSource();
 
   @override
-  Future<void> registrarMedicamentoConIngreso({required Map<String,dynamic> medicamento,
-    required Map<String,dynamic> ingreso}) => _dataSource.registrarMedicamentoConIngreso(
-      medicamento: medicamento, ingreso: ingreso);
+  Future<void> registrarMedicamentoConIngreso({
+    required Map<String, dynamic> medicamento,
+    required Map<String, dynamic> ingreso,
+  }) => _dataSource.registrarMedicamentoConIngreso(
+    medicamento: medicamento,
+    ingreso: ingreso,
+  );
 
   @override
   Future<List<StockAlmacenEntity>> getInventarioAlmacen() async {
@@ -160,6 +164,7 @@ class AlmacenRepositoryImpl implements AlmacenRepository {
     required String justificacion,
     required String notas,
     required Map<String, int> items,
+    Map<String, String> secciones = const {},
     String? solicitudId,
     bool iniciadoPorAlmacen = false,
     String modalidadEntrega = 'ENTREGA',
@@ -170,6 +175,7 @@ class AlmacenRepositoryImpl implements AlmacenRepository {
       justificacion: justificacion,
       notas: notas,
       items: items,
+      secciones: secciones,
       solicitudId: solicitudId,
       iniciadoPorAlmacen: iniciadoPorAlmacen,
       modalidadEntrega: modalidadEntrega,
@@ -177,9 +183,18 @@ class AlmacenRepositoryImpl implements AlmacenRepository {
   }
 
   @override
-  Future<List<PedidoAbastecimientoEntity>>
-  getSolicitudesAbastecimiento() async {
-    return await _dataSource.getSolicitudesAbastecimiento();
+  Future<List<PedidoAbastecimientoEntity>> getSolicitudesAbastecimiento({
+    DateTime? inicio,
+    DateTime? fin,
+    String? pedidoId,
+    bool incluirArrastre = false,
+  }) async {
+    return await _dataSource.getSolicitudesAbastecimiento(
+      inicio: inicio,
+      fin: fin,
+      pedidoId: pedidoId,
+      incluirArrastre: incluirArrastre,
+    );
   }
 
   @override
