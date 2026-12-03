@@ -296,12 +296,17 @@ class _KardexProductoState extends State<KardexProductoView> {
                     codigo: l['numero_lote']?.toString(),
                     etiqueta: 'Lote ${l['numero_lote']}',
                     color: _color,
+                    destacado: true,
                   ),
                 ),
               ),
               if (!_lectura)
                 IconButton.filledTonal(
                   tooltip: 'Editar lote',
+                  style: IconButton.styleFrom(
+                    backgroundColor: _color,
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: () => _editarLote(l),
                   icon: const Icon(Icons.edit_outlined),
                 ),
@@ -350,24 +355,15 @@ class _KardexProductoState extends State<KardexProductoView> {
             compacto: true,
           ),
           const SizedBox(height: 10),
-          _precio(
+          _dato(
             'Precio de compra del lote',
-            l['precio_compra'],
-            Icons.shopping_bag_outlined,
+            importeKardex(l['precio_compra']),
+            icono: Icons.shopping_bag_outlined,
           ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.schedule_rounded, size: 18, color: _color),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  'Ingreso: ${fechaKardex(l['fecha_ingreso'], hora: true, separadorHora: ' - ')}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ],
+          _dato(
+            'Fecha y hora de ingreso',
+            fechaKardex(l['fecha_ingreso'], hora: true, separadorHora: ' - '),
+            icono: Icons.schedule_rounded,
           ),
           if (l['num_boleta']?.toString().trim().isNotEmpty == true)
             Align(
@@ -383,65 +379,62 @@ class _KardexProductoState extends State<KardexProductoView> {
             icon: const Icon(Icons.history_rounded),
             label: const Text('Ver movimientos'),
           ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(top: 8),
-            title: Text(
-              'Datos del ingreso',
-              style: TextStyle(fontSize: 13, color: _color),
+          if (l['fecha_fabricacion'] != null) ...[
+            const SizedBox(height: 10),
+            _dato(
+              'Fecha de fabricación',
+              fechaKardex(l['fecha_fabricacion']),
+              icono: Icons.event_available_outlined,
             ),
-            children: [
-              if (l['fecha_fabricacion'] != null)
-                _dato('Fabricación', fechaKardex(l['fecha_fabricacion'])),
-              if (l['proveedor'] != null)
-                _dato('Proveedor', '${l['proveedor']}'),
-              if (l['justificacion'] != null)
-                _dato('Motivo del ingreso', '${l['justificacion']}'),
-            ],
-          ),
+          ],
+          if (l['proveedor']?.toString().trim().isNotEmpty == true)
+            _dato(
+              'Proveedor',
+              '${l['proveedor']}',
+              icono: Icons.storefront_outlined,
+            ),
+          if (l['justificacion']?.toString().trim().isNotEmpty == true)
+            _dato(
+              'Motivo del ingreso',
+              '${l['justificacion']}',
+              icono: Icons.description_outlined,
+            ),
         ],
       ),
     );
   }
 
-  Widget _precio(String titulo, Object? valor, IconData icono) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: _color.withValues(alpha: .05),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget _dato(String titulo, String valor, {required IconData icono}) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _color.withValues(alpha: .045),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icono, size: 17, color: _color),
-            const SizedBox(width: 5),
-            Expanded(child: Text(titulo, style: const TextStyle(fontSize: 12))),
+            Icon(icono, size: 18, color: _color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 5),
+                  Text(
+                    valor,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          importeKardex(valor),
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: _color,
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _dato(String titulo, String valor) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(titulo, style: const TextStyle(fontSize: 12)),
-        const SizedBox(height: 3),
-        Text(valor, style: const TextStyle(fontSize: 13)),
-      ],
-    ),
-  );
+      );
 }

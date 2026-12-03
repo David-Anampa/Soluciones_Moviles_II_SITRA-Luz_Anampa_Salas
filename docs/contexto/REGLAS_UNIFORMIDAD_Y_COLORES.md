@@ -1,5 +1,24 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Presentación de cabecera y lotes del Kardex — 03/12/2026
+
+Modal Editar lote: Cancelar/Revisar cambios en una fila, mismo ancho y alto,
+separación 10px; secundario pastel, principal sólido, ambos con icono. Conservar
+formulario, confirmación, justificación y reglas de corrección sin cambios.
+Número de lote como etiqueta/título sólido del módulo con letras blancas,
+copiable; lápiz sólido del módulo con icono blanco (naranja en Almacén).
+Compra y Fecha y hora de ingreso usan la misma composición: icono a izquierda,
+título y valor en una columna a su derecha; valor fuerte del módulo debajo del
+título, no alineado desde el icono. Retirar desplegable Datos del ingreso y
+presentar fabricación/proveedor/motivo directamente cuando existan.
+Cabecera del producto en detalle: nombre completo, laboratorio sólido debajo,
+divisor sutil y códigos copiables; fondo blanco, borde y sombra suaves e icono
+grande tenue al fondo. Este orden sustituye nombre | laboratorio en la cabecera
+encuadrada; conservar composición compacta del catálogo sin encuadrar. Mantener
+GTIN/R.S. en una fila y tipografía habitual. Respetar azul de Jefatura en lectura.
+Solo presentación, sin migración ni cambios de cantidades/precios/auditoría.
+
+
 ## Cantidades iniciales históricas de lotes — 03/12/2026
 
 El campo de cantidad ingresada no representa la suma del stock restante. Los

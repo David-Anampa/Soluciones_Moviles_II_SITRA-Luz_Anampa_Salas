@@ -272,16 +272,46 @@ class _EditarLoteState extends State<EditarLoteKardex> {
           ),
         ),
         actions: [
-          FilledButton.tonal(
-            onPressed: _guardando
-                ? null
-                : () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton.icon(
-            onPressed: _guardando ? null : _confirmar,
-            icon: const Icon(Icons.fact_check_outlined),
-            label: Text(_guardando ? 'Guardando…' : 'Revisar cambios'),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: _guardando
+                        ? null
+                        : () => Navigator.of(context).pop(false),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: const Text('Cancelar', textAlign: TextAlign.center),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: _guardando ? null : _confirmar,
+                    icon: const Icon(Icons.fact_check_outlined, size: 18),
+                    label: Text(
+                      _guardando ? 'Guardando…' : 'Revisar cambios',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

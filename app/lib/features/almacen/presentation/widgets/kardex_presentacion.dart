@@ -28,12 +28,14 @@ class CodigoKardex extends StatelessWidget {
   final Color color;
   final IconData icono;
   final bool compacto;
+  final bool destacado;
   const CodigoKardex({
     super.key,
     required this.codigo,
     required this.color,
     this.etiqueta,
     this.compacto = false,
+    this.destacado = false,
     this.icono = Icons.confirmation_number_outlined,
   });
   @override
@@ -42,15 +44,19 @@ class CodigoKardex extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return ActionChip(
-      avatar: Icon(icono, size: 17, color: color),
-      backgroundColor: color.withValues(alpha: .07),
+      avatar: Icon(icono, size: 17, color: destacado ? Colors.white : color),
+      backgroundColor: destacado ? color : color.withValues(alpha: .07),
       side: BorderSide(color: color.withValues(alpha: .18)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       label: Text(
         etiqueta ?? codigo!,
         maxLines: compacto ? 1 : null,
         overflow: compacto ? TextOverflow.ellipsis : null,
-        style: TextStyle(color: color, fontSize: 12),
+        style: TextStyle(
+          color: destacado ? Colors.white : color,
+          fontSize: destacado ? 14 : 12,
+          fontWeight: destacado ? FontWeight.w700 : FontWeight.w400,
+        ),
       ),
       tooltip: 'Copiar $codigo',
       onPressed: () async {
@@ -122,14 +128,14 @@ class CabeceraProductoKardex extends StatelessWidget {
       children: [
         if (encuadrar)
           Positioned(
-            top: 10,
-            right: -16,
+            bottom: -12,
+            right: -22,
             child: ExcludeSemantics(
               child: IgnorePointer(
                 child: Icon(
                   Icons.medication_rounded,
-                  size: 124,
-                  color: color.withValues(alpha: .07),
+                  size: 176,
+                  color: color.withValues(alpha: .045),
                 ),
               ),
             ),
@@ -139,30 +145,46 @@ class CabeceraProductoKardex extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              LayoutBuilder(
-                builder: (context, limites) => Text.rich(
-                  TextSpan(
-                    text: '${_valor('nombre_comercial')} | ',
-                    children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.middle,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: limites.maxWidth,
-                          ),
-                          child: _laboratorio(),
-                        ),
-                      ),
-                    ],
-                  ),
+              if (encuadrar) ...[
+                Text(
+                  _valor('nombre_comercial'),
                   style: const TextStyle(
                     fontSize: 14,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
+                    height: 1.45,
+                    fontWeight: FontWeight.w700,
                     color: Color(0xFF30343F),
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                Align(alignment: Alignment.centerLeft, child: _laboratorio()),
+                const SizedBox(height: 12),
+                Divider(height: 1, color: color.withValues(alpha: .12)),
+                const SizedBox(height: 6),
+              ] else
+                LayoutBuilder(
+                  builder: (context, limites) => Text.rich(
+                    TextSpan(
+                      text: '${_valor('nombre_comercial')} | ',
+                      children: [
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: limites.maxWidth,
+                            ),
+                            child: _laboratorio(),
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF30343F),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 8),
               Row(
                 children: [
