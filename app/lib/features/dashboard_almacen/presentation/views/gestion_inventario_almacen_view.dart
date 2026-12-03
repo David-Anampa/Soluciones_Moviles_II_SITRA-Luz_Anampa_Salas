@@ -360,60 +360,66 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
                           ),
                           child: InkWell(
                             onTap: () => _abrir(p),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  CabeceraProductoKardex(
-                                    producto: p,
-                                    color: _color,
-                                    encuadrar: false,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  StockKardex(
-                                    almacen: enteroKardex(p['almacen_fisico']),
-                                    farmacia: enteroKardex(
-                                      p['farmacia_fisico'],
+                            child: FondoMedicamentoKardex(
+                              color: _color,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    CabeceraProductoKardex(
+                                      producto: p,
+                                      color: _color,
+                                      encuadrar: false,
                                     ),
-                                    transito: enteroKardex(p['en_transito']),
-                                    color: _color,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  if (_filtro == 'FEFO')
-                                    Text(
-                                      '${p['lotes_fefo']} lotes próximos a vencer',
-                                      style: TextStyle(
-                                        color: _color,
-                                        fontSize: 12,
+                                    const SizedBox(height: 12),
+                                    StockKardex(
+                                      almacen: enteroKardex(
+                                        p['almacen_fisico'],
                                       ),
+                                      farmacia: enteroKardex(
+                                        p['farmacia_fisico'],
+                                      ),
+                                      transito: enteroKardex(p['en_transito']),
+                                      color: _color,
                                     ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: FilledButton.icon(
-                                          onPressed: () => _abrir(p),
-                                          icon: const Icon(
-                                            Icons.inventory_2_outlined,
-                                          ),
-                                          label: const Text(
-                                            'Ver lotes y movimientos',
-                                          ),
+                                    const SizedBox(height: 8),
+                                    if (_filtro == 'FEFO')
+                                      Text(
+                                        '${p['lotes_fefo']} lotes próximos a vencer',
+                                        style: TextStyle(
+                                          color: _color,
+                                          fontSize: 12,
                                         ),
                                       ),
-                                      if (!_lectura) ...[
-                                        const SizedBox(width: 8),
-                                        AccionGestion(
-                                          ayuda: 'Editar medicamento',
-                                          icono: Icons.edit_outlined,
-                                          colorTarjeta: _color,
-                                          onPressed: () => _editar(p),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: FilledButton.icon(
+                                            onPressed: () => _abrir(p),
+                                            icon: const Icon(
+                                              Icons.inventory_2_outlined,
+                                            ),
+                                            label: const Text(
+                                              'Ver lotes y movimientos',
+                                            ),
+                                          ),
                                         ),
+                                        if (!_lectura) ...[
+                                          const SizedBox(width: 8),
+                                          AccionGestion(
+                                            ayuda: 'Editar medicamento',
+                                            icono: Icons.edit_outlined,
+                                            colorTarjeta: _color,
+                                            onPressed: () => _editar(p),
+                                          ),
+                                        ],
                                       ],
-                                    ],
-                                  ),
-                                ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

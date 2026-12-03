@@ -1,5 +1,19 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Tarjetas de identidad del medicamento en Kardex — 03/12/2026
+
+Catálogo y cabecera del detalle comparten CabeceraProductoKardex y el fondo
+FondoMedicamentoKardex: icono medication_rounded de gran formato sobre más de la
+mitad del card, inclinado y tenue, con degradado blanco/pastel según módulo.
+En catálogo el fondo abarca también existencias y acciones, no solo el nombre.
+Código interno copiable arriba, nombre completo con guía vertical del módulo,
+laboratorio sólido con letras blancas, dos campos alineados GTIN:/R.S.: con iconos,
+códigos completos y opción copiar (sin elipsis). Conservar tipografía de 14px para
+nombre y 12px para valores, adaptación natural al texto largo. Fondo ignora gestos
+y semántica. Mantener naranja Almacén/azul Jefatura. Sustituye las etiquetas pequeñas
+anteriores de identificación; sin cambios de datos, búsqueda, permisos ni stock.
+
+
 ## Presentación de cabecera y lotes del Kardex — 03/12/2026
 
 Modal Editar lote: Cancelar/Revisar cambios en una fila, mismo ancho y alto,

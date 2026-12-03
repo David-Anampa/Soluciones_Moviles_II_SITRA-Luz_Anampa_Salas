@@ -67,6 +67,65 @@ class CodigoKardex extends StatelessWidget {
   }
 }
 
+/// Fondo común de catálogo y detalle: la marca de agua se adapta al card completo.
+class FondoMedicamentoKardex extends StatelessWidget {
+  final Color color;
+  final Widget child;
+  const FondoMedicamentoKardex({
+    super.key,
+    required this.color,
+    required this.child,
+  });
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white,
+                    Color.alphaBlend(
+                      color.withValues(alpha: .055),
+                      Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: .86,
+                  heightFactor: 1,
+                  child: ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      alignment: Alignment.centerRight,
+                      child: Transform.rotate(
+                        angle: -.16,
+                        child: Icon(
+                          Icons.medication_rounded,
+                          size: 180,
+                          color: color.withValues(alpha: .065),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      child,
+    ],
+  );
+}
+
 class CabeceraProductoKardex extends StatelessWidget {
   final Map<String, dynamic> producto;
   final Color color;
@@ -78,164 +137,192 @@ class CabeceraProductoKardex extends StatelessWidget {
     this.encuadrar = true,
   });
   String _valor(String campo) {
-    final texto = producto[campo]?.toString().trim() ?? '';
-    return texto.isEmpty ? 'No registrado' : texto;
+    final t = producto[campo]?.toString().trim() ?? '';
+    return t.isEmpty ? 'No registrado' : t;
   }
 
-  Widget _laboratorio() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: color.withValues(alpha: .25)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.science_outlined, size: 16, color: Colors.white),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            _valor('laboratorio'),
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-  @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: encuadrar ? Clip.antiAlias : Clip.none,
-    decoration: encuadrar
-        ? BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .25), width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: .06),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
+  Widget _codigo(
+    BuildContext context,
+    String campo,
+    String titulo,
+    IconData icono, {
+    bool sanitario = false,
+  }) {
+    final original = _valor(campo);
+    final presente = producto[campo]?.toString().trim().isNotEmpty == true;
+    final texto = sanitario
+        ? original.replaceFirst(
+            RegExp(r'^R\.?\s*S\.?\s*[:\-]?\s*', caseSensitive: false),
+            '',
           )
-        : null,
-    child: Stack(
-      children: [
-        if (encuadrar)
-          Positioned(
-            bottom: -12,
-            right: -22,
-            child: ExcludeSemantics(
-              child: IgnorePointer(
-                child: Icon(
-                  Icons.medication_rounded,
-                  size: 176,
-                  color: color.withValues(alpha: .045),
+        : original;
+    return Tooltip(
+      message: presente ? 'Copiar $original' : '$titulo no registrado',
+      child: Material(
+        color: Colors.white.withValues(alpha: .82),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: BorderSide(color: color.withValues(alpha: .14)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: !presente
+              ? null
+              : () async {
+                  await Clipboard.setData(ClipboardData(text: original));
+                  if (context.mounted) {
+                    MensajesApp.mostrar(context, 'Código copiado.');
+                  }
+                },
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icono, size: 16, color: color),
+                    const SizedBox(width: 5),
+                    Text(titulo, style: TextStyle(fontSize: 11, color: color)),
+                    if (presente) ...[
+                      const Spacer(),
+                      Icon(
+                        Icons.content_copy_rounded,
+                        size: 12,
+                        color: color.withValues(alpha: .6),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-            ),
-          ),
-        Padding(
-          padding: encuadrar ? const EdgeInsets.all(16) : EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (encuadrar) ...[
+                const SizedBox(height: 6),
                 Text(
-                  _valor('nombre_comercial'),
+                  texto,
                   style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.45,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
                     color: Color(0xFF30343F),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Align(alignment: Alignment.centerLeft, child: _laboratorio()),
-                const SizedBox(height: 12),
-                Divider(height: 1, color: color.withValues(alpha: .12)),
-                const SizedBox(height: 6),
-              ] else
-                LayoutBuilder(
-                  builder: (context, limites) => Text.rich(
-                    TextSpan(
-                      text: '${_valor('nombre_comercial')} | ',
-                      children: [
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: limites.maxWidth,
-                            ),
-                            child: _laboratorio(),
-                          ),
-                        ),
-                      ],
-                    ),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF30343F),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Flexible(
-                    flex: 6,
-                    child: CodigoKardex(
-                      codigo: producto['gtin']?.toString(),
-                      etiqueta: 'GTIN: ${_valor('gtin')}',
-                      compacto: true,
-                      color: color,
-                      icono: Icons.barcode_reader,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    flex: 5,
-                    child: CodigoKardex(
-                      codigo:
-                          producto['registro_sanitario']
-                                  ?.toString()
-                                  .trim()
-                                  .isNotEmpty ==
-                              true
-                          ? producto['registro_sanitario'].toString()
-                          : 'No registrado',
-                      etiqueta:
-                          'R.S.: ${_valor('registro_sanitario').replaceFirst(RegExp(r'^R\.?\s*S\.?\s*[:\-]?\s*', caseSensitive: false), '')}',
-                      compacto: true,
-                      color: color,
-                      icono: Icons.verified_outlined,
-                    ),
-                  ),
-                ],
-              ),
-              if (producto['cod_art']?.toString().trim().isNotEmpty ==
-                  true) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: CodigoKardex(
-                    codigo: producto['cod_art'].toString(),
-                    color: color,
-                  ),
-                ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _contenido(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (producto['cod_art']?.toString().trim().isNotEmpty == true) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: CodigoKardex(
+            codigo: producto['cod_art'].toString(),
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+      Semantics(
+        header: true,
+        child: Container(
+          padding: const EdgeInsets.only(left: 11),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: color, width: 3)),
+          ),
+          child: Text(
+            _valor('nombre_comercial'),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF252D3A),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.science_outlined, size: 16, color: Colors.white),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  _valor('laboratorio'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ],
-    ),
+      ),
+      const SizedBox(height: 16),
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 6,
+              child: _codigo(context, 'gtin', 'GTIN:', Icons.barcode_reader),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 5,
+              child: _codigo(
+                context,
+                'registro_sanitario',
+                'R.S.:',
+                Icons.verified_outlined,
+                sanitario: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
+  @override
+  Widget build(BuildContext context) {
+    if (!encuadrar) return _contenido(context);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: .18)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: .07),
+            blurRadius: 18,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: FondoMedicamentoKardex(
+        color: color,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: _contenido(context),
+        ),
+      ),
+    );
+  }
 }
 
 /// Tres celdas del mismo ancho/alto con separación uniforme; sin repetir etiquetas.
