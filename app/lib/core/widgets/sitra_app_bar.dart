@@ -14,6 +14,7 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
   final double alto;
   final String? subtitle;
   final List<Widget>? actions;
+  final bool mostrarVolver;
 
   const SitraAppBar({
     super.key,
@@ -21,6 +22,7 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.colorModulo,
     this.subtitle,
     this.actions,
+    this.mostrarVolver = false,
     this.alto = 72,
   });
 
@@ -64,9 +66,12 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
     final auth = context.watch<AuthViewModel>();
     final user = auth.currentUser;
     final roleColor = colorModulo ?? _getRoleColor(user?.rol);
+    final ruta = GoRouter.maybeOf(
+      context,
+    )?.routeInformationProvider.value.uri.path;
     final showMenu =
         user?.rol == UserRole.administrador &&
-        GoRouterState.of(context).uri.path != '/admin';
+        (ruta != '/admin' || Navigator.of(context).canPop());
     final detalle =
         subtitle ??
         (user != null
@@ -83,21 +88,31 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       leadingWidth: 60,
       titleSpacing: 4,
-      leading: Center(
-        child: Tooltip(
-          message: user?.rol.displayName ?? 'Sesión',
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: roleColor.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: roleColor.withValues(alpha: .4)),
+      leading: mostrarVolver && Navigator.of(context).canPop()
+          ? IconButton(
+              tooltip: 'Volver',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: Icon(Icons.arrow_back_rounded, color: roleColor),
+            )
+          : Center(
+              child: Tooltip(
+                message: user?.rol.displayName ?? 'Sesión',
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: roleColor.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: roleColor.withValues(alpha: .4)),
+                  ),
+                  child: Icon(
+                    _getRoleIcon(user?.rol),
+                    color: roleColor,
+                    size: 24,
+                  ),
+                ),
+              ),
             ),
-            child: Icon(_getRoleIcon(user?.rol), color: roleColor, size: 24),
-          ),
-        ),
-      ),
       title: Tooltip(
         message: '$title\n$detalle',
         child: Column(
@@ -132,14 +147,10 @@ class SitraAppBar extends StatelessWidget implements PreferredSizeWidget {
           IconButton(
             tooltip: 'Volver al menú de administración',
             onPressed: () => context.go('/admin'),
-            icon: Icon(
-              Icons.grid_view_rounded,
-              color: roleColor,
-              size: 22,
-            ),
+            icon: Icon(Icons.grid_view_rounded, color: roleColor, size: 22),
           ),
         ...?actions,
-        if (GoRouterState.of(context).uri.path != '/notificaciones')
+        if (ruta != '/notificaciones')
           ListenableBuilder(
             listenable: NotificationService.instance,
             builder: (context, _) => IconButton(

@@ -79,6 +79,7 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
           backgroundColor: AppColors.background,
           appBar: SitraAppBar(
             title: 'Gestionar laboratorios',
+            mostrarVolver: true,
             colorModulo: _color,
             actions: [
               IconButton(

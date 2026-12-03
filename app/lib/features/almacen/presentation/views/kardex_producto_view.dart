@@ -1,40 +1,58 @@
-import '../../../../core/utils/fecha_peru.dart';
-import '../../../../core/widgets/selector_catalogo.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
+import '../../../../core/widgets/menu_modulos.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../auth/domain/entities/user_entity.dart';
 import '../../../fichas/data/repositories/fichas_repository.dart';
-import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
+import '../../data/repositories/kardex_repository.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
-import '../widgets/stock_presentacion.dart';
+import '../widgets/kardex_presentacion.dart';
+import 'ingresos_correcciones_view.dart';
+import 'movimientos_kardex_view.dart';
 
-/// Consulta de auditoría: no calcula saldos sumando transferencias internas.
 class KardexProductoView extends StatefulWidget {
-  final StockUbicacionEntity producto;
-  const KardexProductoView({super.key, required this.producto});
-
+  final StockUbicacionEntity? producto;
+  final String? medicamentoId;
+  final bool soloLectura;
+  const KardexProductoView({
+    super.key,
+    this.producto,
+    this.medicamentoId,
+    this.soloLectura = false,
+  }) : assert(producto != null || medicamentoId != null);
   @override
-  State<KardexProductoView> createState() => _KardexProductoViewState();
+  State<KardexProductoView> createState() => _KardexProductoState();
 }
 
-class _KardexProductoViewState extends State<KardexProductoView> {
-  final _buscar = TextEditingController();
-  final _repositorio = FichasRepository();
-  List<MovimientoKardexContratoHu025> _movimientos = [];
-  String? _error, _lote, _etiquetaLote;
-  String _naturaleza = 'Todos';
+class _KardexProductoState extends State<KardexProductoView> {
+  final _repo = const KardexRepository();
+  Map<String, dynamic>? _producto;
+  List<Map<String, dynamic>> _lotes = [];
+  List<DateTime> _meses = [];
   bool _cargando = true;
-  int _limite = 150;
-
+  String? _error;
+  String _filtro = 'TODOS';
+  String get _id => widget.medicamentoId ?? widget.producto!.id;
+  bool get _lectura =>
+      widget.soloLectura ||
+      ![
+        'ADMINISTRADOR',
+        'ALMACEN',
+      ].contains(context.read<AuthViewModel>().currentUser?.rol.dbValue);
+  String get _rol =>
+      widget.soloLectura ||
+          context.read<AuthViewModel>().currentUser?.rol.dbValue ==
+              'JEFATURA_FARMACIA'
+      ? 'JEFATURA_FARMACIA'
+      : 'ALMACEN';
+  Color get _color => TemaPedidos.colorRol(_rol);
   @override
   void initState() {
     super.initState();
     _cargar();
-  }
-
-  @override
-  void dispose() {
-    _buscar.dispose();
-    super.dispose();
   }
 
   Future<void> _cargar() async {
@@ -43,221 +61,189 @@ class _KardexProductoViewState extends State<KardexProductoView> {
       _error = null;
     });
     try {
-      final datos = await _repositorio.consultarKardexMedicamentoHu025(
-        widget.producto.id,
-        limite: _limite,
-      );
-      if (!mounted) return;
-      setState(() {
-        _movimientos = datos;
-      });
+      final datos = await _repo.producto(_id);
+      if (mounted) {
+        setState(() {
+          _producto = Map<String, dynamic>.from(datos['producto'] as Map);
+          _lotes = (datos['lotes'] as List)
+              .map((l) => Map<String, dynamic>.from(l as Map))
+              .toList();
+          _cargando = false;
+          _meses = (datos['meses'] as List)
+              .map((m) => DateTime.parse(m as String))
+              .toList();
+        });
+      }
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _error = FichasRepository.mensajeError(
-            e,
-            'No se pudieron consultar los movimientos. Revisa tu conexión e inténtalo de nuevo.',
-          ),
-        );
+        setState(() {
+          _error = FichasRepository.mensajeError(e);
+          _cargando = false;
+        });
       }
-    } finally {
-      if (mounted) setState(() => _cargando = false);
     }
   }
 
-  String? _claveLote(MovimientoKardexContratoHu025 m) =>
-      m.loteId ?? m.numeroLote;
-
-  String _fecha(BuildContext context, DateTime? fecha, {bool hora = false}) {
-    if (fecha == null) return 'Sin fecha registrada';
-    final local = MaterialLocalizations.of(context);
-    final mostrar = hora ? FechaPeru.calendario(fecha) : fecha;
-    final dia = local.formatMediumDate(mostrar);
-    return hora
-        ? '$dia · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(mostrar))}'
-        : dia;
+  int _sumar(String campo) =>
+      _lotes.fold(0, (s, l) => s + enteroKardex(l[campo]));
+  bool _coincideLote(Map<String, dynamic> lote) {
+    final total =
+        enteroKardex(lote['almacen_fisico']) +
+        enteroKardex(lote['farmacia_fisico']) +
+        enteroKardex(lote['en_transito']);
+    return _filtro == 'TODOS' ||
+        (_filtro == 'CON_STOCK' && total > 0) ||
+        (_filtro == 'AGOTADOS' && total == 0) ||
+        (_filtro == 'VENCIDOS' && enteroKardex(lote['dias_vencimiento']) <= 0);
   }
 
-  static const _tipos = {
-    'ENTRADA': ('Entrada', Icons.south_west_rounded),
-    'SALIDA': ('Salida', Icons.north_east_rounded),
-    'TRANSFERENCIA': ('Traslado', Icons.local_shipping_outlined),
-    'AJUSTE': ('Ajuste / auditoría', Icons.fact_check_outlined),
-  };
+  Future<void> _movimientos([String? lote]) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MovimientosKardexView(
+          producto: _producto!,
+          lotes: _lotes,
+          loteInicial: lote,
+          rolVisual: _rol,
+          meses: _meses,
+        ),
+      ),
+    );
+    if (mounted) await _cargar();
+  }
+
+  Future<void> _corregir(Map<String, dynamic> lote) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            IngresosCorreccionesView(loteIdInicial: lote['id'] as String),
+      ),
+    );
+    if (mounted) await _cargar();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final lotes = <String, String>{};
-    for (final m in _movimientos) {
-      final clave = _claveLote(m);
-      if (clave != null) lotes[clave] = m.numeroLote ?? 'Lote sin número';
-    }
-    // Recargar no equivale a limpiar el filtro, aunque el lote salga de la página.
-    if (_lote != null) {
-      lotes.putIfAbsent(_lote!, () => _etiquetaLote ?? 'Lote seleccionado');
-    }
-    final consulta = _buscar.text.trim().toLowerCase();
-    final visibles = _movimientos.where((m) {
-      return (_naturaleza == 'Todos' ||
-              m.naturalezaMovimiento == _naturaleza) &&
-          (_lote == null || _claveLote(m) == _lote) &&
-          '${m.descripcion} ${m.numeroFicha ?? ''} ${m.usuarioNombre} '
-                  '${m.numeroLote ?? ''} ${m.areaOrigen ?? ''} ${m.areaDestino ?? ''}'
-              .toLowerCase()
-              .contains(consulta);
-    }).toList();
-    return Theme(
-      data: temaStock(context),
-      child: Scaffold(
-        backgroundColor: stockFondo,
+  Widget build(BuildContext context) => Theme(
+    data: TemaPedidos.aplicar(context, _rol),
+    child: Builder(
+      builder: (context) => Scaffold(
+        backgroundColor: AppColors.background,
         appBar: AppBar(
-          toolbarHeight: DisenoAdaptable.altoCabecera(
-            context,
-            base: kToolbarHeight,
-          ),
           title: const Text('Kardex del producto'),
           actions: [
             IconButton(
-              tooltip: 'Actualizar movimientos',
+              tooltip: 'Actualizar existencias y lotes',
               onPressed: _cargando ? null : _cargar,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
-        body: ContenidoAdaptable(
-          anchoMaximo: 1100,
-          padding: EdgeInsets.zero,
-          child: SafeArea(
+        body: SafeArea(
+          child: ContenidoAdaptable(
+            padding: EdgeInsets.zero,
             child: RefreshIndicator(
               onRefresh: _cargar,
-              color: stockRojo,
+              color: _color,
               child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  StockSeccion(
-                    titulo: widget.producto.nombre,
-                    icono: Icons.medication_outlined,
-                    children: [
-                      Text(
-                        '${widget.producto.presentacion} · ${widget.producto.unidad}',
-                      ),
-                      StockContadores(item: widget.producto),
-                      const Text(
-                        'Existencias consultadas al abrir el detalle. El tránsito se muestra separado de la disponibilidad.',
-                        style: TextStyle(height: 1.5),
-                      ),
-                    ],
-                  ),
-                  StockSeccion(
-                    titulo: 'Recorrido del producto',
-                    icono: Icons.timeline_rounded,
-                    children: [
-                      TextField(
-                        controller: _buscar,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Buscar ficha, lote, usuario o movimiento',
-                          prefixIcon: Icon(Icons.search_rounded),
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final tipo in ['Todos', ..._tipos.keys])
-                            ChoiceChip(
-                              label: Text(_tipos[tipo]?.$1 ?? tipo),
-                              selected: _naturaleza == tipo,
-                              onSelected: (_) =>
-                                  setState(() => _naturaleza = tipo),
-                            ),
-                        ],
-                      ),
-                      SelectorCatalogo(
-                        key: ValueKey(_lote),
-                        value: _lote,
-                        decoration: const InputDecoration(
-                          labelText: 'Filtrar por lote',
-                          prefixIcon: Icon(Icons.inventory_2_outlined),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: null,
-                            child: Text('Todos los lotes'),
-                          ),
-                          for (final lote in lotes.entries)
-                            DropdownMenuItem(
-                              value: lote.key,
-                              child: Text(lote.value),
-                            ),
-                        ],
-                        onChanged: (valor) => setState(() {
-                          _lote = valor;
-                          _etiquetaLote = lotes[valor];
-                        }),
-                      ),
-                      Text(
-                        '${visibles.length} de ${_movimientos.length} movimientos consultados. Más recientes primero.',
-                        style: const TextStyle(height: 1.5),
-                      ),
-                    ],
-                  ),
                   if (_cargando)
                     const Padding(
                       padding: EdgeInsets.all(24),
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else if (_error != null)
-                    StockSeccion(
+                    SeccionMenu(
                       titulo: 'Consulta no disponible',
                       icono: Icons.cloud_off_outlined,
+                      color: _color,
                       children: [
                         Text(_error!),
-                        TextButton.icon(
+                        FilledButton(
                           onPressed: _cargar,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Reintentar'),
+                          child: const Text('Reintentar'),
                         ),
                       ],
                     )
-                  else ...[
-                    if (visibles.isEmpty)
-                      StockSeccion(
-                        titulo: _movimientos.isEmpty
-                            ? 'Sin movimientos registrados'
-                            : 'Sin coincidencias',
-                        icono: Icons.manage_search_rounded,
-                        children: [
-                          Text(
-                            _movimientos.isEmpty
-                                ? 'Todavía no se registran movimientos para este producto.'
-                                : 'Prueba con otro texto, tipo de movimiento o lote.',
+                  else if (_producto != null) ...[
+                    CabeceraProductoKardex(producto: _producto!, color: _color),
+                    const SizedBox(height: 14),
+                    SeccionMenu(
+                      titulo: 'Existencias actuales',
+                      icono: Icons.warehouse_outlined,
+                      color: _color,
+                      children: [
+                        StockKardex(
+                          almacen: _sumar('almacen_fisico'),
+                          farmacia: _sumar('farmacia_fisico'),
+                          transito: _sumar('en_transito'),
+                          color: _color,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Stock físico · ${_producto!['unidad_presentacion']} · ${_lotes.length} lotes',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Disponibles: Almacén ${_sumar('almacen_disponible')} · Farmacia ${_sumar('farmacia_disponible')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        if (_lotes.any(
+                          (l) => l['pendiente_conciliacion'] == true,
+                        ))
+                          const Text(
+                            'Hay un traslado anterior pendiente de conciliación.',
+                            style: TextStyle(color: AppColors.error),
                           ),
-                        ],
-                      ),
-                    for (final m in visibles) _movimiento(context, m),
-                    if (_movimientos.length >= _limite)
-                      StockSeccion(
-                        titulo: 'Historial reciente',
-                        icono: Icons.history_rounded,
-                        children: [
-                          Text(
-                            'Se muestran hasta $_limite movimientos recientes. Los filtros se aplican a esta consulta, no al historial completo.',
-                          ),
-                          if (_limite < 500)
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                _limite = 500;
-                                _cargar();
-                              },
-                              icon: const Icon(Icons.expand_more_rounded),
-                              label: const Text(
-                                'Consultar hasta 500 movimientos',
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => _movimientos(),
+                      icon: const Icon(Icons.history_rounded),
+                      label: const Text('Ver movimientos del producto'),
+                    ),
+                    const SizedBox(height: 14),
+                    SeccionMenu(
+                      titulo: 'Lotes por vencimiento',
+                      icono: Icons.inventory_2_outlined,
+                      color: _color,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final f in {
+                              'TODOS': 'Todos',
+                              'CON_STOCK': 'Con existencias',
+                              'AGOTADOS': 'Agotados',
+                              'VENCIDOS': 'Vencidos',
+                            }.entries)
+                              ChoiceChip(
+                                label: Text(f.value),
+                                selected: _filtro == f.key,
+                                onSelected: (_) =>
+                                    setState(() => _filtro = f.key),
                               ),
-                            ),
-                        ],
-                      ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (_lotes.isEmpty)
+                          const Text(
+                            'Este producto aún no tiene lotes registrados.',
+                          ),
+                        if (_lotes.isNotEmpty && !_lotes.any(_coincideLote))
+                          const Text(
+                            'No hay lotes que coincidan con este filtro.',
+                          ),
+                        for (final l in _lotes.where(_coincideLote))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _lote(l),
+                          ),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -265,42 +251,153 @@ class _KardexProductoViewState extends State<KardexProductoView> {
           ),
         ),
       ),
+    ),
+  );
+
+  Widget _lote(Map<String, dynamic> l) {
+    final dias = enteroKardex(l['dias_vencimiento']);
+    final estado = l['activo'] != true
+        ? 'Deshabilitado'
+        : dias <= 0
+        ? 'Vencido / no dispensable'
+        : dias <= 30
+        ? 'Próximo a vencer'
+        : 'Vigente';
+    final semantico = dias <= 30 ? AppColors.error : _color;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _color.withValues(alpha: .20)),
+      ),
+      child: ExpansionTile(
+        maintainState: true,
+        initiallyExpanded: _lotes.length == 1,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        title: Text(
+          'Lote ${l['numero_lote']}',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: _color,
+          ),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 6),
+            Text(
+              'Vence ${fechaKardex(l['fecha_vencimiento'])}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 5),
+            Text(estado, style: TextStyle(fontSize: 12, color: semantico)),
+            const SizedBox(height: 8),
+            Text(
+              'Almacén ${l['almacen_fisico']} · Farmacia ${l['farmacia_fisico']} · Tránsito ${l['en_transito']}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'Compra: ${importeKardex(l['precio_compra'])}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _color,
+                  ),
+                ),
+                Text(
+                  'Venta: ${importeKardex(l['precio_venta'])}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _color,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Precios por ${_producto!['unidad_presentacion']}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+        children: [
+          const SizedBox(height: 12),
+          StockKardex(
+            almacen: enteroKardex(l['almacen_fisico']),
+            farmacia: enteroKardex(l['farmacia_fisico']),
+            transito: enteroKardex(l['en_transito']),
+            color: _color,
+          ),
+          const SizedBox(height: 12),
+          _dato('Ingreso', fechaKardex(l['fecha_ingreso'], hora: true)),
+          if (l['fecha_fabricacion'] != null)
+            _dato('Fabricación', fechaKardex(l['fecha_fabricacion'])),
+          if (l['proveedor'] != null) _dato('Proveedor', '${l['proveedor']}'),
+          if (l['justificacion'] != null)
+            _dato('Motivo del ingreso', '${l['justificacion']}'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: CodigoKardex(
+              codigo: l['num_boleta']?.toString(),
+              color: _color,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: CodigoKardex(
+              codigo: l['numero_lote']?.toString(),
+              color: _color,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () => _movimientos(l['id'] as String),
+              icon: const Icon(Icons.history_rounded),
+              label: const Text('Ver movimientos de este lote'),
+            ),
+          ),
+          if (!_lectura) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () => _corregir(l),
+                icon: const Icon(Icons.edit_note_rounded),
+                label: const Text('Corregir ingreso con motivo'),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _movimiento(BuildContext context, MovimientoKardexContratoHu025 m) {
-    final tipo = _tipos[m.naturalezaMovimiento] ?? _tipos['AJUSTE']!;
-    return StockSeccion(
-      titulo: tipo.$1,
-      icono: tipo.$2,
-      compacta: true,
+  Widget _dato(String titulo, String valor) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_fecha(context, m.fechaEvento, hora: true)),
-        Text(
-          m.descripcion.isEmpty ? 'Movimiento registrado' : m.descripcion,
-          style: const TextStyle(height: 1.5),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Chip(label: Text('${m.cantidad} ${widget.producto.unidad}')),
-            if (m.numeroLote != null) Chip(label: Text('Lote ${m.numeroLote}')),
-            if (m.numeroFicha != null)
-              Chip(label: Text('Ficha ${m.numeroFicha}')),
-          ],
-        ),
-        if (m.areaOrigen != null || m.areaDestino != null)
-          Text(
-            'Origen: ${m.areaOrigen ?? 'Sin registrar'} · Destino: ${m.areaDestino ?? 'Sin registrar'}',
+        Expanded(child: Text(titulo, style: const TextStyle(fontSize: 12))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            valor,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 13),
           ),
-        if (m.fechaVencimiento != null)
-          Text('Vencimiento del lote: ${_fecha(context, m.fechaVencimiento)}'),
-        Text(
-          'Registrado por ${m.usuarioNombre}',
-          style: const TextStyle(height: 1.5),
         ),
       ],
-    );
-  }
+    ),
+  );
 }

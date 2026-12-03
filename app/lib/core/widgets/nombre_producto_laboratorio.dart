@@ -5,19 +5,21 @@ class NombreProductoLaboratorio extends StatelessWidget {
   final String nombre;
   final String? laboratorio;
   final Color color;
+  final String separador;
 
   const NombreProductoLaboratorio({
     super.key,
     required this.nombre,
     required this.laboratorio,
     required this.color,
+    this.separador = ' - ',
   });
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, limites) => Text.rich(
       TextSpan(
-        text: '$nombre - ',
+        text: '$nombre$separador',
         children: [
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,

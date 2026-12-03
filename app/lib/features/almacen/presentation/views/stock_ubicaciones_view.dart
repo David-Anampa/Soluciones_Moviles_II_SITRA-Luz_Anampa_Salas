@@ -202,7 +202,12 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
                                     TemaPedidos.rolActual(context),
                                   ),
                                 ),
-                                if (widget.mostrarKardex)
+                                if (widget.mostrarKardex &&
+                                    [
+                                      'ALMACEN',
+                                      'JEFATURA_FARMACIA',
+                                      'ADMINISTRADOR',
+                                    ].contains(TemaPedidos.rolActual(context)))
                                   OutlinedButton.icon(
                                     onPressed: () => Navigator.of(context).push(
                                       MaterialPageRoute(

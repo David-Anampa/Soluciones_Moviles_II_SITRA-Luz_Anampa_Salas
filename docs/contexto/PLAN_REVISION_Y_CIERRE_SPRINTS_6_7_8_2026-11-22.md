@@ -994,34 +994,57 @@ aprueba la reorganización de las vistas de Almacén, que se debatirá después.
 
 ### HU-025 — Kardex por producto
 
-**Acuerdo de diseño 02/12/2026:** ver
-[Kardex por producto y lotes](ACUERDO_DISENO_KARDEX_SPRINT_8_2026-12-02.md).
-Incluye cabecera, lotes por vencimiento, compra/venta, cronología y códigos
-copiables. Lista y filtros por laboratorio/grupo FARM- aún por definir.
-Especificación guardada; no implica implementación ni pruebas aprobadas.
+**Actualización 03/12/2026 — implementado, pendiente de aceptación manual:**
+[diseño y alcance](ACUERDO_DISENO_KARDEX_SPRINT_8_2026-12-02.md).
+Almacén y Jefatura tienen el botón Kardex. La vista de inventario se reutiliza como
+entrada con una tarjeta por producto: cinco registros al entrar, búsqueda sobre
+todo el catálogo por código/nombre (también GTIN/lote) y filtros combinables por
+Laboratorio/Familia confirmados expresamente por el usuario. Familias por prefijo
+FARM-; no inventar significados de siglas. Al tocar la tarjeta se abre el producto.
 
-**Existe:** pantalla accesible desde stock/Jefatura, resumen al abrir, movimientos,
-búsqueda y filtro tipo/lote, consulta 150 ampliable a 500.
-[Vista](../../app/lib/features/almacen/presentation/views/kardex_producto_view.dart#L38).
+**Implementación y comprobaciones de consulta:**
 
-**Por desarrollar / corregir:**
+- [x] Lotes por vencimiento con stock físico/disponible por ubicación, tránsito,
+  fechas, documento y compra/venta registrados. Incluye agotados/vencidos y
+  productos sin lotes; no deducir el inventario de los últimos eventos.
+- [x] Movimientos en una vista de cronología vertical, con códigos copiables,
+  responsables, origen/destino y costo/valor unitario/total cuando existen en
+  metadatos históricos. No usar precio actual del lote como precio histórico.
+- [x] Consulta paginada en servidor, filtro por lote/tipo/búsqueda y período,
+  sin límite acumulado de 500. Calendario/fechas comparten preferencia de la
+  cuenta; Historial completo permite consultar hasta el ingreso original.
+- [x] Actualizar relee producto, lotes y saldos en conjunto. Volver de movimientos
+  o de corrección vuelve a consultar el detalle.
+- [x] Clasificación explícita: entrada/reingreso, salida a área, traslado/recepción,
+  devolución, corrección y otros registros. Un evento desconocido no se afirma
+  automáticamente como ajuste físico. No sumar movimientos para reconstruir saldos.
+- [x] RPCs y endpoint anterior restringidos a Almacén/Jefatura/Administración;
+  Jefatura sin edición en interfaz y las políticas existentes bloquean sus
+  escrituras en medicamentos/lotes/stock. Se devuelven campos mínimos de
+  movimientos, sin detalles_extra completos ni instantáneas de ficha/paciente.
+- [x] Almacén conserva edición de medicamento y acceso a la corrección de ingreso
+  HU-024 filtrada al lote, con motivo, versión, idempotencia y auditoría existentes.
 
-- [ ] Lotes con cantidades por ubicación, vencimientos y costos; el filtro por
-  lotes presentes en movimientos recientes no equivale a ese inventario.
-- [ ] Detalle de movimiento con documento/pedido, motivo, costo unitario/total y
-  valoración histórica. La RPC tiene `detalles_extra`, pero el modelo Dart actual
-  no lo expone; no afirmar que los costos históricos no existen en la base.
-- [ ] Paginación de historial completo y filtros de periodo; no tratar 500 como total.
-- [ ] Actualizar el resumen de stock al refrescar: actualmente es el objeto recibido
-  al abrir y la actualización solo consulta movimientos. La pantalla lo avisa,
-  pero todavía no satisface una actualización conjunta de resumen/historial.
-- [ ] Revisar clasificación de eventos de devolución/corrección: hay un ELSE
-  AJUSTE y una lista de eventos conocidos; verificar cada flujo real antes de
-  sumar entradas/salidas. Despacho y recepción internos no son dos consumos.
-- [ ] Revisar permisos y minimización de datos de la RPC de Kardex: actualmente
-  comprueba sesión activa sin distinguir alcance por rol/área en cada movimiento.
-  La salida nueva de preparación no incorpora nombres de paciente/receptor en
-  sus metadatos; revisar el historial previo y el contrato de consulta al abordar HU-025.
+Migración aplicada: migracion_hu025_kardex_completo_2026_12_03.sql; solo consultas,
+vista privada de saldos, índice y permisos. No cambia cantidades ni movimientos.
+Flutter analyze sin observaciones. Comprobaciones SQL de solo lectura realizadas
+fuera del repositorio, con contexto de sesión revertido: contratos, paginación,
+saldos coincidentes con HU-023, consulta de Jefatura y bloqueo de Farmacia. Sin
+movimientos/stock ficticios. Esto no acredita las pruebas funcionales siguientes.
+
+**Recorrido visual de inicio:**
+
+1. Almacén → Kardex: comprobar cinco registros iniciales, buscar código o nombre,
+   combinar Laboratorio y Familia y abrir tocando la tarjeta del medicamento.
+2. Revisar box del producto, GTIN/código copiables, compra/venta y stock por lote,
+   orden de vencimiento y filtros de lotes. Corregir ingreso solo si corresponde
+   a una operación autorizada; la vista solicita motivo.
+3. Ver movimientos del producto o de un lote: fechas, documentos, unidades,
+   responsables y cronología descendente. Activar Historial completo para ver
+   el ingreso si está fuera del período guardado; copiar un código y verificarlo.
+4. Jefatura → Kardex: mismos datos en azul, sin lápiz ni corregir ingreso.
+5. Confirmar el flujo de saldos y actualizaciones con P025-1/2/3. No cerrar HU-025
+   hasta que el usuario confirme estas pruebas.
 
 **Por probar:**
 
@@ -1036,7 +1059,7 @@ búsqueda y filtro tipo/lote, consulta 150 ampliable a 500.
 - [ ] P025-3: **Ejecuta:** Farmacia o Almacén registra un movimiento legítimo desde otro dispositivo; Jefatura actualiza Kardex.
   **Recibe / consulta:** Jefatura compara resumen e historial.
   **Partida:** Producto/lote y saldos iniciales anotados. Mantener la pantalla abierta durante el movimiento; documentar si el resumen queda desactualizado, sin modificar existencias para corregir la presentación.
-  **Comprobar:** movimiento desde otro dispositivo y actualizar: resumen e historial coherentes. Antes del desarrollo se espera que el resumen siga siendo la foto inicial.
+  **Comprobar:** movimiento desde otro dispositivo y actualizar: resumen e historial coherentes. Ahora se releen producto/lotes/saldos al actualizar; confirmar visualmente que ambos coinciden.
 
 **Dependencias:** estabilizar HU-008 a HU-011 antes de aceptar la conciliación.
 

@@ -16,7 +16,12 @@ String _errorIngreso(Object e) => e is PostgrestException
 /// Distingue cantidad ingresada de existencias restantes y conserva el original.
 class IngresosCorreccionesView extends StatefulWidget {
   final bool soloLectura;
-  const IngresosCorreccionesView({super.key, this.soloLectura = false});
+  final String? loteIdInicial;
+  const IngresosCorreccionesView({
+    super.key,
+    this.soloLectura = false,
+    this.loteIdInicial,
+  });
   @override
   State<IngresosCorreccionesView> createState() => _IngresosState();
 }
@@ -58,6 +63,10 @@ class _IngresosState extends State<IngresosCorreccionesView> {
   Widget build(BuildContext context) {
     final q = _buscar.text.trim().toLowerCase();
     final lista = _ingresos
+        .where(
+          (r) =>
+              widget.loteIdInicial == null || r['id'] == widget.loteIdInicial,
+        )
         .where(
           (r) => '${r['nombre']} ${r['numero_lote']} ${r['num_boleta'] ?? ''}'
               .toLowerCase()

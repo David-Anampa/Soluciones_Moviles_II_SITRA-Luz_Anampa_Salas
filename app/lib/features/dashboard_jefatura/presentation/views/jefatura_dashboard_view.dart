@@ -1,5 +1,6 @@
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'package:flutter/material.dart';
+import '../../../dashboard_almacen/presentation/views/gestion_inventario_almacen_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -9,7 +10,6 @@ import '../../../../core/widgets/sitra_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../almacen/presentation/views/diferencias_abastecimiento_view.dart';
 import '../../../almacen/presentation/views/ingresos_correcciones_view.dart';
-import '../../../almacen/presentation/views/stock_ubicaciones_view.dart';
 
 class JefaturaDashboardView extends StatelessWidget {
   const JefaturaDashboardView({super.key});
@@ -101,11 +101,14 @@ class JefaturaDashboardView extends StatelessWidget {
                         ),
                         BotonModulo(
                           color: AppColors.jefaturaColor,
-                          nombre: 'Consultar existencias',
-                          icono: Icons.inventory_2_outlined,
+                          nombre: 'Kardex',
+                          icono: Icons.menu_book_outlined,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => const StockUbicacionesView(),
+                              builder: (_) =>
+                                  const GestionInventarioAlmacenView(
+                                    soloLectura: true,
+                                  ),
                             ),
                           ),
                         ),

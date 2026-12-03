@@ -29,8 +29,11 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
   final _laboratoriosRepo = LaboratoriosRepository();
   int? _totalLaboratorios;
   bool _errorLaboratorios = false;
+  bool _laboratoriosEnCarga = false;
 
   Future<void> _cargarLaboratorios() async {
+    if (_laboratoriosEnCarga) return;
+    _laboratoriosEnCarga = true;
     try {
       final labs = await _laboratoriosRepo.listar();
       if (mounted) {
@@ -41,6 +44,8 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
       }
     } catch (_) {
       if (mounted) setState(() => _errorLaboratorios = true);
+    } finally {
+      _laboratoriosEnCarga = false;
     }
   }
 
@@ -115,6 +120,14 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
 
   @override
   Widget build(BuildContext context) {
+    // También inicia la consulta si esta pantalla ya existía durante un hot reload.
+    if (_totalLaboratorios == null &&
+        !_errorLaboratorios &&
+        !_laboratoriosEnCarga) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cargarLaboratorios();
+      });
+    }
     final user = context.watch<AuthViewModel>().currentUser;
     final almacenVM = context.watch<AlmacenViewModel>();
     final state = almacenVM.state;
@@ -352,8 +365,8 @@ class _AlmacenDashboardViewState extends State<AlmacenDashboardView> {
                           ),
                           BotonModulo(
                             color: AppColors.almacenColor,
-                            nombre: 'Gestionar inventario',
-                            icono: Icons.inventory_outlined,
+                            nombre: 'Kardex',
+                            icono: Icons.menu_book_outlined,
                             onTap: () => _abrirInventario(),
                           ),
                           BotonModulo(

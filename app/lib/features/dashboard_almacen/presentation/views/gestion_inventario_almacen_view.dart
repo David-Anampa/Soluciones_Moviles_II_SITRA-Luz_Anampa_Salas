@@ -1,698 +1,427 @@
-import '../../../../core/theme/tema_pedidos.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tema_pedidos.dart';
+import '../../../../core/widgets/accion_gestion.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
-import '../../../almacen/domain/entities/lote_entity.dart';
-import '../../../almacen/domain/entities/stock_almacen_entity.dart';
-import '../../../almacen/domain/entities/medicamento_entity.dart';
-import '../../../almacen/presentation/states/almacen_state.dart';
-import '../../../almacen/presentation/viewmodels/almacen_viewmodel.dart';
+import '../../../../core/widgets/menu_modulos.dart';
+import '../../../../core/widgets/paginacion_pedidos.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../auth/domain/entities/user_entity.dart';
+import '../../../almacen/data/models/medicamento_model.dart';
+import '../../../almacen/data/repositories/kardex_repository.dart';
 import '../../../almacen/presentation/views/editar_medicamento_view.dart';
-import '../../../almacen/presentation/views/registro_medicamento_view.dart';
+import '../../../almacen/presentation/views/kardex_producto_view.dart';
+import '../../../almacen/presentation/widgets/kardex_presentacion.dart';
+import '../../../fichas/data/repositories/fichas_repository.dart';
 
-/// Inventario operativo completo: conserva búsqueda, filtros, lotes y edición.
-/// Comparte el ViewModel del módulo para reflejar ingresos y cambios de stock.
+/// Entrada al Kardex: un registro por producto, incluyendo productos sin stock.
 class GestionInventarioAlmacenView extends StatefulWidget {
   final String filtroInicial;
-  const GestionInventarioAlmacenView({super.key, this.filtroInicial = 'TODOS'});
+  final bool soloLectura;
+  const GestionInventarioAlmacenView({
+    super.key,
+    this.filtroInicial = 'TODOS',
+    this.soloLectura = false,
+  });
   @override
-  State<GestionInventarioAlmacenView> createState() =>
-      _GestionInventarioAlmacenViewState();
+  State<GestionInventarioAlmacenView> createState() => _CatalogoKardexState();
 }
 
-class _GestionInventarioAlmacenViewState
-    extends State<GestionInventarioAlmacenView> {
-  final _searchController = TextEditingController();
-  String _filtroRapido = 'TODOS';
-
+class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
+  final _repo = const KardexRepository();
+  final _buscar = TextEditingController();
+  Timer? _espera;
+  List<Map<String, dynamic>> _productos = [];
+  List<String> _laboratorios = [], _familias = [];
+  String? _laboratorio, _familia, _error;
+  late String _filtro;
+  int _desde = 0, _total = 0, _revision = 0;
+  int get _tamanoPagina => _buscar.text.trim().isEmpty ? 5 : 30;
+  bool _cargando = true;
+  static const _prefijos = [
+    'FARM-AMP',
+    'FARM-SUT',
+    'FARM-GOT',
+    'FARM-MGE',
+    'FARM-MCO',
+    'FARM-VAC',
+    'FARM-DEM',
+    'FARM-PSI',
+    'FARM-PSA',
+    'FARM-DER',
+    'FARM-MAR',
+    'FARM-REF',
+  ];
+  static const _filtros = {
+    'TODOS': 'Todos',
+    'CON_STOCK': 'Con stock en Almacén',
+    'FEFO': 'FEFO crítico',
+    'FRIO': 'Cadena de frío',
+    'BAJO_STOCK': 'Bajo stock',
+  };
+  bool get _lectura =>
+      widget.soloLectura ||
+      ![
+        'ADMINISTRADOR',
+        'ALMACEN',
+      ].contains(context.read<AuthViewModel>().currentUser?.rol.dbValue);
+  String get _rol =>
+      widget.soloLectura ||
+          context.read<AuthViewModel>().currentUser?.rol.dbValue ==
+              'JEFATURA_FARMACIA'
+      ? 'JEFATURA_FARMACIA'
+      : 'ALMACEN';
+  Color get _color => TemaPedidos.colorRol(_rol);
   @override
   void initState() {
     super.initState();
-    _filtroRapido =
-        const {
-          'TODOS',
-          'CON_STOCK',
-          'FEFO',
-          'FRIO',
-          'BAJO_STOCK',
-        }.contains(widget.filtroInicial)
+    _filtro = _filtros.containsKey(widget.filtroInicial)
         ? widget.filtroInicial
         : 'TODOS';
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final vm = context.read<AlmacenViewModel>();
-      // Al volver a abrir la vista consultar datos actuales, sin reiniciar filtros.
-      if (vm.state is! AlmacenLoading) vm.cargarInventario();
-    });
+    _cargar();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _espera?.cancel();
+    _buscar.dispose();
     super.dispose();
   }
 
-  void _abrirEdicionMedicamento(MedicamentoEntity medicamento) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EditarMedicamentoView(medicamento: medicamento),
-      ),
+  Future<void> _cargar({bool reiniciar = false}) async {
+    _espera?.cancel();
+    final revision = ++_revision;
+    if (reiniciar) _desde = 0;
+    setState(() {
+      _cargando = true;
+      _error = null;
+    });
+    try {
+      final datos = await _repo.catalogo(
+        busqueda: _buscar.text.trim(),
+        laboratorio: _laboratorio,
+        familia: _familia,
+        filtro: _filtro,
+        desde: _desde,
+        limite: _tamanoPagina,
+      );
+      if (!mounted || revision != _revision) return;
+      if (_laboratorio != null &&
+          !(datos['laboratorios'] as List).contains(_laboratorio)) {
+        _laboratorio = null;
+        await _cargar(reiniciar: true);
+        return;
+      }
+      if ((datos['productos'] as List).isEmpty && _desde > 0) {
+        _desde = 0;
+        await _cargar();
+        return;
+      }
+      setState(() {
+        _productos = (datos['productos'] as List)
+            .map((p) => Map<String, dynamic>.from(p as Map))
+            .toList();
+        _total = enteroKardex(datos['total']);
+        _laboratorios = (datos['laboratorios'] as List).cast<String>();
+        _familias = {
+          ..._prefijos,
+          ...(datos['familias'] as List).cast<String>(),
+        }.toList()..sort();
+        _cargando = false;
+      });
+    } catch (e) {
+      if (mounted && revision == _revision) {
+        setState(() {
+          _cargando = false;
+          _error = FichasRepository.mensajeError(e);
+        });
+      }
+    }
+  }
+
+  void _buscarCambio(String texto) {
+    _espera?.cancel();
+    _revision++;
+    setState(() => _cargando = true);
+    _espera = Timer(
+      const Duration(milliseconds: 350),
+      () => _cargar(reiniciar: true),
     );
   }
 
-  void _abrirRegistroMedicamento() => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => const RegistroMedicamentoView()));
+  Future<void> _abrir(Map<String, dynamic> producto) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => KardexProductoView(
+          medicamentoId: producto['id'] as String,
+          soloLectura: _lectura,
+        ),
+      ),
+    );
+    if (mounted) await _cargar();
+  }
+
+  Future<void> _editar(Map<String, dynamic> producto) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => EditarMedicamentoView(
+          medicamento: MedicamentoModel.fromMap(producto),
+        ),
+      ),
+    );
+    if (mounted) await _cargar();
+  }
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: TemaPedidos.aplicar(context, 'ALMACEN'),
-    child: Builder(builder: _contenido),
-  );
-
-  Widget _contenido(BuildContext context) {
-    final almacenVM = context.watch<AlmacenViewModel>();
-    final state = almacenVM.state;
-    final List<StockAlmacenEntity> itemsFiltrados = state is AlmacenLoaded
-        ? state.inventario.where((item) {
-            final query = _searchController.text.trim().toLowerCase();
-            if (query.isNotEmpty) {
-              final coincideNombre = item.medicamento.nombreComercial
-                  .toLowerCase()
-                  .contains(query);
-              final coincideDci = item.medicamento.principioActivo
-                  .toLowerCase()
-                  .contains(query);
-              final coincideGtin = item.medicamento.gtin.toLowerCase().contains(
-                query,
-              );
-              final coincideLote = item.lote.numeroLote.toLowerCase().contains(
-                query,
-              );
-              if (!coincideNombre &&
-                  !coincideDci &&
-                  !coincideGtin &&
-                  !coincideLote) {
-                return false;
-              }
-            }
-
-            switch (_filtroRapido) {
-              case 'CON_STOCK':
-                return item.areaCodigo == 'ALMACEN' && item.cantidad > 0;
-              case 'FRIO':
-                return item.medicamento.requiereCadenaFrio;
-              case 'FEFO':
-                return item.lote.diasParaVencer > 0 &&
-                    item.lote.diasParaVencer <= 30;
-              case 'BAJO_STOCK':
-                return item.cantidad <= 20;
-              case 'TODOS':
-              default:
-                return true;
-            }
-          }).toList()
-        : [];
-
-    // Vista inicial acotada; la búsqueda conserva todas las coincidencias.
-    final itemsVisibles = _searchController.text.trim().isEmpty
-        ? itemsFiltrados.take(5).toList()
-        : itemsFiltrados;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text(
-          'Gestión de inventario',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: AppColors.almacenColor,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actionsIconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
-        surfaceTintColor: Colors.transparent,
-        toolbarHeight: DisenoAdaptable.altoCabecera(
-          context,
-          base: kToolbarHeight,
-        ),
-      ),
-      body: SafeArea(
-        child: ContenidoAdaptable(
-          padding: EdgeInsets.zero,
-          child: RefreshIndicator(
-            color: AppColors.almacenColor,
-            onRefresh: almacenVM.cargarInventario,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (state is AlmacenLoading || state is AlmacenInitial)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  if (state is AlmacenError) ...[
-                    const Icon(
-                      Icons.cloud_off_rounded,
-                      color: Color(0xFFC62828),
-                      size: 36,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(state.message),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: almacenVM.cargarInventario,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Reintentar'),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  // HU-013 / HU-023: Inventario físico con búsqueda y filtros.
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      const Text(
-                        'Inventario en Almacén General',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      if (state is AlmacenLoaded)
-                        Text(
-                          _searchController.text.trim().isEmpty
-                              ? 'Mostrando ${itemsVisibles.length} de ${state.inventario.length} lotes'
-                              : '${itemsFiltrados.length} resultados encontrados',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  if (state is AlmacenLoaded) ...[
-                    if (state.inventario.isNotEmpty) ...[
-                      // Barra de Búsqueda Rápida en tiempo real
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.surfaceVariant),
-                        ),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            hintText: 'Buscar por nombre, DCI, GTIN o lote...',
-                            hintStyle: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: AppColors.almacenColor,
-                              size: 20,
-                            ),
-                            suffixIcon: _searchController.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() {});
-                                    },
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Chips de Filtro Rápido
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Wrap(
-                          alignment: WrapAlignment.start,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _buildFiltroChip(
-                              label: 'Todos',
-                              count: state.inventario.length,
-                              isSelected: _filtroRapido == 'TODOS',
-                              onTap: () =>
-                                  setState(() => _filtroRapido = 'TODOS'),
-                            ),
-                            _buildFiltroChip(
-                              label: 'Con stock',
-                              count: state.inventario
-                                  .where(
-                                    (i) =>
-                                        i.areaCodigo == 'ALMACEN' &&
-                                        i.cantidad > 0,
-                                  )
-                                  .length,
-                              isSelected: _filtroRapido == 'CON_STOCK',
-                              onTap: () =>
-                                  setState(() => _filtroRapido = 'CON_STOCK'),
-                            ),
-                            _buildFiltroChip(
-                              label: 'Cadena de Frío',
-                              icon: Icons.ac_unit_rounded,
-                              iconColor: Colors.cyan,
-                              count: state.articulosCadenaFrio,
-                              isSelected: _filtroRapido == 'FRIO',
-                              onTap: () =>
-                                  setState(() => _filtroRapido = 'FRIO'),
-                            ),
-                            _buildFiltroChip(
-                              label: 'FEFO Crítico',
-                              icon: Icons.warning_amber_rounded,
-                              iconColor: AppColors.error,
-                              count: state.lotesCriticos,
-                              isSelected: _filtroRapido == 'FEFO',
-                              onTap: () =>
-                                  setState(() => _filtroRapido = 'FEFO'),
-                            ),
-                            _buildFiltroChip(
-                              label: 'Bajo Stock',
-                              icon: Icons.inventory_2_outlined,
-                              iconColor: AppColors.warning,
-                              count: state.inventario
-                                  .where((i) => i.cantidad <= 20)
-                                  .length,
-                              isSelected: _filtroRapido == 'BAJO_STOCK',
-                              onTap: () =>
-                                  setState(() => _filtroRapido = 'BAJO_STOCK'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-
-                    if (state.inventario.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.surfaceVariant),
-                        ),
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.inbox_rounded,
-                              size: 48,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'No hay medicamentos en Almacén',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'Registra tu primer artículo con el botón inferior.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.almacenColor,
-                              ),
-                              onPressed: _abrirRegistroMedicamento,
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('Registrar Primer Medicamento'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (itemsFiltrados.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.surfaceVariant),
-                        ),
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.search_off_rounded,
-                              size: 44,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'No se encontraron medicamentos',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'No hay coincidencias para los filtros o término de búsqueda ingresado.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _searchController.clear();
-                                  _filtroRapido = 'TODOS';
-                                });
-                              },
-                              icon: const Icon(Icons.refresh_rounded, size: 16),
-                              label: const Text('Limpiar filtros'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: itemsVisibles.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final item = itemsVisibles[index];
-                          return _buildStockItemCard(item, state);
-                        },
-                      ),
-                  ],
-                  const SizedBox(height: 24),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStockItemCard(StockAlmacenEntity item, AlmacenLoaded loaded) {
-    final med = item.medicamento;
-    final lote = item.lote;
-
-    Color fefoColor;
-    switch (lote.estadoFefo) {
-      case EstadoFefo.vencido:
-      case EstadoFefo.critico:
-        fefoColor = AppColors.error;
-        break;
-      case EstadoFefo.preventivo:
-        fefoColor = AppColors.warning;
-        break;
-      case EstadoFefo.seguro:
-        fefoColor = AppColors.success;
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Fila Superior: Nombre y Cantidad
-          FilaDetalleAdaptable(
-            principales: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      med.nombreComercial,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      (lote.laboratorio != null && lote.laboratorio!.isNotEmpty)
-                          ? lote.laboratorio!
-                          : (med.laboratorio != null &&
-                                med.laboratorio!.isNotEmpty)
-                          ? med.laboratorio!
-                          : 'Laboratorio no especificado',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            detalle: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.almacenColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '${item.cantidad}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.almacenColor,
-                    ),
-                  ),
-                  const Text(
-                    'unid.',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.almacenColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-
-          // Fila Inferior: Chips informativos
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              // Chip Lote
-              _buildBadge(
-                icon: Icons.numbers_rounded,
-                text: 'Lote: ${lote.numeroLote}',
-                color: Colors.indigo,
-              ),
-
-              // Chip Caducidad / FEFO
-              _buildBadge(
-                icon: Icons.calendar_month_rounded,
-                text: 'FEFO: ${lote.etiquetaFefo}',
-                color: fefoColor,
-              ),
-
-              // Chip Cadena de Frío (si aplica)
-              if (med.requiereCadenaFrio)
-                _buildBadge(
-                  icon: Icons.ac_unit_rounded,
-                  text: 'Cadena de Frío (2-8 °C)',
-                  color: Colors.cyan.shade800,
-                ),
-
-              // Chip GTIN
-              _buildBadge(
-                icon: Icons.qr_code_rounded,
-                text: med.gtin,
-                color: AppColors.textSecondary,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // HU-016: Edición del ítem; acceso a transferencia física de stock.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: BorderSide(
-                    color: AppColors.textSecondary.withOpacity(0.3),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                ),
-                onPressed: () => _abrirEdicionMedicamento(med),
-                icon: const Icon(Icons.edit_outlined, size: 15),
-                label: const Text(
-                  'Editar',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFiltroChip({
-    required String label,
-    required int count,
-    required bool isSelected,
-    required VoidCallback onTap,
-    IconData? icon,
-    Color? iconColor,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.almacenColor.withOpacity(0.12)
-              : AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.almacenColor
-                : AppColors.surfaceVariant,
-            width: isSelected ? 1.5 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 14,
-                color: isSelected
-                    ? AppColors.almacenColor
-                    : (iconColor ?? AppColors.textSecondary),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? AppColors.almacenColor
-                    : AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.almacenColor
-                    : AppColors.surfaceVariant,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
-                ),
-              ),
+    data: TemaPedidos.aplicar(context, _rol),
+    child: Builder(
+      builder: (context) => Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          title: const Text('Kardex'),
+          actions: [
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: _cargando ? null : () => _cargar(),
+              icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBadge({
-    required IconData icon,
-    required String text,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          Icon(icon, size: 13, color: color),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
+        body: SafeArea(
+          child: ContenidoAdaptable(
+            padding: EdgeInsets.zero,
+            child: RefreshIndicator(
+              onRefresh: _cargar,
+              color: _color,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  SeccionMenu(
+                    titulo: 'Buscar medicamentos',
+                    icono: Icons.manage_search_rounded,
+                    color: _color,
+                    children: [
+                      TextField(
+                        controller: _buscar,
+                        onChanged: _buscarCambio,
+                        decoration: const InputDecoration(
+                          labelText: 'Nombre, código, GTIN o lote',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SelectorCatalogo(
+                        value: _laboratorio,
+                        compacto: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Laboratorio',
+                          prefixIcon: Icon(Icons.science_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('Todos los laboratorios'),
+                          ),
+                          for (final lab in _laboratorios)
+                            DropdownMenuItem(value: lab, child: Text(lab)),
+                        ],
+                        onChanged: (v) {
+                          setState(() => _laboratorio = v);
+                          _cargar(reiniciar: true);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      SelectorCatalogo(
+                        value: _familia,
+                        compacto: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Familia / código',
+                          prefixIcon: Icon(Icons.category_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('Todas las familias'),
+                          ),
+                          for (final f in _familias)
+                            DropdownMenuItem(value: f, child: Text(f)),
+                          const DropdownMenuItem(
+                            value: 'SIN_GRUPO',
+                            child: Text('Sin código de familia'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          setState(() => _familia = v);
+                          _cargar(reiniciar: true);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final f in _filtros.entries)
+                            ChoiceChip(
+                              label: Text(f.value),
+                              selected: _filtro == f.key,
+                              onSelected: (_) {
+                                setState(() => _filtro = f.key);
+                                _cargar(reiniciar: true);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.tonalIcon(
+                        onPressed: () {
+                          setState(() {
+                            _buscar.clear();
+                            _laboratorio = null;
+                            _familia = null;
+                            _filtro = 'TODOS';
+                          });
+                          _cargar(reiniciar: true);
+                        },
+                        icon: const Icon(Icons.filter_alt_off_outlined),
+                        label: const Text('Limpiar filtros'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_cargando)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_error != null)
+                    SeccionMenu(
+                      titulo: 'No se pudo consultar',
+                      icono: Icons.cloud_off_outlined,
+                      color: _color,
+                      children: [
+                        Text(_error!),
+                        FilledButton(
+                          onPressed: () => _cargar(),
+                          child: const Text('Reintentar'),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    if (_productos.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No hay medicamentos que coincidan con los filtros.',
+                        ),
+                      ),
+                    for (final p in _productos)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Material(
+                          color: Colors.white,
+                          clipBehavior: Clip.antiAlias,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: _color.withValues(alpha: .18),
+                            ),
+                          ),
+                          child: InkWell(
+                            onTap: () => _abrir(p),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  CabeceraProductoKardex(
+                                    producto: p,
+                                    color: _color,
+                                    encuadrar: false,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  StockKardex(
+                                    almacen: enteroKardex(p['almacen_fisico']),
+                                    farmacia: enteroKardex(
+                                      p['farmacia_fisico'],
+                                    ),
+                                    transito: enteroKardex(p['en_transito']),
+                                    color: _color,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '${p['lotes']} lotes · Stock físico',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  if (_filtro == 'FEFO')
+                                    Text(
+                                      '${p['lotes_fefo']} lotes próximos a vencer',
+                                      style: TextStyle(
+                                        color: _color,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: FilledButton.icon(
+                                          onPressed: () => _abrir(p),
+                                          icon: const Icon(
+                                            Icons.inventory_2_outlined,
+                                          ),
+                                          label: const Text(
+                                            'Ver lotes y movimientos',
+                                          ),
+                                        ),
+                                      ),
+                                      if (!_lectura) ...[
+                                        const SizedBox(width: 8),
+                                        AccionGestion(
+                                          ayuda: 'Editar medicamento',
+                                          icono: Icons.edit_outlined,
+                                          colorTarjeta: _color,
+                                          onPressed: () => _editar(p),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    PaginacionPedidos(
+                      paginaActual: _desde ~/ _tamanoPagina + 1,
+                      totalPaginas: (_total / _tamanoPagina).ceil().clamp(
+                        1,
+                        1 << 30,
+                      ),
+                      color: _color,
+                      onAnterior: _desde == 0
+                          ? null
+                          : () {
+                              _desde -= _tamanoPagina;
+                              _cargar();
+                            },
+                      onSiguiente: _desde + _tamanoPagina >= _total
+                          ? null
+                          : () {
+                              _desde += _tamanoPagina;
+                              _cargar();
+                            },
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }

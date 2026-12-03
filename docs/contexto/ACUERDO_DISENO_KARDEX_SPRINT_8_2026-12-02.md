@@ -1,13 +1,22 @@
 # Diseño acordado del Kardex — Sprint 8
 
 Fecha: 02/12/2026. Historia principal: HU-025.
-Estado: acuerdo documentado para desarrollar; no implica implementación ni cierre.
+Estado actualizado 03/12/2026: implementación integrada, migración aplicada y
+contratos de consulta comprobados. Pendiente aceptación visual/funcional del
+usuario; HU-025 no se declara cerrada.
+
+Se conservan los acuerdos siguientes como referencia histórica. La entrada actual
+es Kardex en Almacén y Jefatura, sobre la vista de inventario reutilizada; incluye
+filtros combinables por laboratorio y prefijo FARM-, búsqueda y paginación.
+Los nombres no confirmados de familias se muestran como prefijos, sin expandirlos.
+Corrección de cantidades del ingreso: se reutiliza HU-024 con motivo y auditoría.
+No se añade edición libre de movimientos históricos ni se cambian sus importes.
 
 ## Referencia elegida y recorrido
 
 El usuario eligió el Kardex del mockup «Prioridad clínica»: tarjetas de lotes
-ordenadas por vencimiento. No eligió automáticamente su dashboard de Jefatura;
-ese diseño sigue pendiente de definición.
+ordenadas por vencimiento. El dashboard se aprobó después por separado; ver
+[su acuerdo](ACUERDO_DASHBOARD_JEFATURA_SPRINT_8_2026-12-02.md).
 
 Recorrido: lista/búsqueda de medicamentos → Kardex del producto → botón para
 abrir una vista independiente de movimientos con línea cronológica vertical.
@@ -75,11 +84,13 @@ No sintetizar actores, documentos, fechas ni precios ausentes. Conservar precios
 históricos: cambiar el precio actual del lote no debe reescribir eventos anteriores.
 Un traslado interno y su recepción no son dos consumos ni dos compras.
 
-## Lista de medicamentos y familias: siguiente decisión pendiente
+## Lista de medicamentos y familias — confirmación 03/12/2026
 
-El usuario quiere definir después cómo se presentará la lista y sus filtros de
-laboratorio/familia. Propone un combobox dinámico con búsqueda por prefijo de
-código. Los códigos empiezan por FARM- seguido del grupo; ejemplo FARM-AMP.
+El usuario confirmó Laboratorio y Familia como filtros combinables, con combobox
+dinámicos. Al entrar se muestran solo cinco productos; buscar consulta todo el
+catálogo por código/nombre y permite paginar resultados. Tocar la tarjeta abre
+el producto con sus lotes y sus botones de trazabilidad. Los códigos empiezan
+por FARM- seguido del grupo; ejemplo FARM-AMP.
 
 Prefijos indicados:
 
@@ -101,10 +112,10 @@ Prefijos indicados:
 No inventar las expansiones de siglas ni renombrar códigos existentes. Este grupo
 de código no debe confundirse automáticamente con familia farmacológica ni con
 la separación Medicamentos/Insumos de una ficha o kit.
-Antes de programar: comprobar el campo y los prefijos reales del catálogo,
-acordar laboratorio y familia como filtros combinables o alternativas y cómo
-presentar productos sin código/grupo. No se ha autorizado crear un catálogo nuevo
-ni se ha concluido que sea necesaria una migración solo por estos filtros.
+Implementado sobre cod_art, con prefijos indicados y encontrados en la base,
+y opción Sin código de familia. No se creó un catálogo de familias ni se
+expandieron significados no confirmados. La migración HU-025 implementa consultas
+y permisos; no altera códigos ni clasificaciones existentes.
 
 ## Alcance y controles que se conservan
 

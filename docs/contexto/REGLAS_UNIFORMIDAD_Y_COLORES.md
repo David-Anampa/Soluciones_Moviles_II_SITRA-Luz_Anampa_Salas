@@ -1,5 +1,45 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## HU-025: entrada Kardex y consulta por lotes — 03/12/2026
+
+Almacén renombra Gestionar inventario a Kardex y conserva los accesos de las
+tarjetas con sus filtros iniciales. Jefatura reemplaza Consultar existencias por
+Kardex en solo lectura, en azul; Almacén usa naranja. Farmacia y Enfermería siguen
+con consulta de existencias, sin botón ni permiso de servidor para Kardex.
+
+Reutilizar la vista de inventario como catálogo paginado (5 productos iniciales sin búsqueda, 30 por página al buscar),
+una tarjeta por medicamento, con edición de medicamento solo Almacén/Administración.
+Filtros combinables: búsqueda dinámica por nombre/código/GTIN/lote, laboratorio,
+familia por prefijo FARM- (y sin grupo), Todos/Con stock/FEFO/Frío/Bajo stock.
+El servidor filtra antes de paginar; no recortar a cinco ni depender de 500 eventos.
+La lista incluye productos sin lotes/inactivos para no ocultar su historia.
+
+Producto: box blanco con nombre · etiqueta de laboratorio y códigos copiables,
+sin labels duplicados. Resumen de stock físico por Almacén/Farmacia/tránsito;
+mostrar disponibles aparte porque un lote vencido/deshabilitado puede conservar
+existencias físicas. Tarjetas de lotes por vencimiento con compra/venta visibles,
+fechas, documento y botones de movimientos del producto o de ese lote. Agotados y
+vencidos consultables. Actualizar relee producto/lotes/saldos completos.
+Corregir ingreso con motivo reutiliza el flujo existente HU-024, filtrado al lote,
+sin quitar idempotencia, control de versión, motivo ni auditoría.
+
+Movimientos: vista independiente con cronología vertical descendente, códigos
+copiables, origen/destino y actor de cada evento, costo/valor históricos cuando
+existen. No completar costos con los precios actuales del lote. No afirmar que un
+despacho ya fue recibido: cada evento muestra su propio actor.
+Calendario mensual y fechas usan el período persistente de la cuenta, sin arrastre
+de pendientes en eventos. Limpiar vuelve al mes actual; Historial completo es una
+consulta local sin fechas que permite llegar al ingreso original y no cambia la
+preferencia general. Paginación sin límite acumulado de 500.
+
+Migración aplicada: migracion_hu025_kardex_completo_2026_12_03.sql, exclusivamente
+consulta/índice/permisos. Valida roles en servidor y expone campos mínimos; no
+devuelve instantáneas completas de ficha, paciente, receptor ni detalles_extra.
+Comprobaciones de solo lectura fuera del proyecto: contratos, paginación, saldos
+contra HU-023, Jefatura autorizada y Farmacia bloqueada, con sesión revertida.
+Sin crear ni corregir existencias de prueba. Pruebas visuales/funcionales P025 siguen
+pendientes del usuario; no cerrar la HU solo por análisis o consultas correctas.
+
 ## Estado de Almacén y gestión de laboratorios — 03/12/2026
 
 Estado del Almacén General usa cuatro tarjetas simétricas en dos columnas,
@@ -21,6 +61,11 @@ reescribir instantáneas históricas. Los formularios y OCR usan el catálogo pa
 incluir también laboratorios aún sin medicamentos. Migración incremental:
 migracion_gestion_laboratorios_2026_12_03.sql. Mantener los contratos de texto de
 las tablas existentes mediante sincronización, sin un cambio masivo de IDs.
+La barra compartida debe funcionar también en MaterialPageRoute: no usar
+GoRouterState.of en esas vistas. Gestionar laboratorios incluye Volver. La consulta
+del contador se inicia también con una pantalla ya abierta durante hot reload,
+evitando solicitudes simultáneas duplicadas. Verificada lectura de 4 laboratorios
+con rol Almacén; no representar carga/error como cero.
 
 ## Dashboard de Jefatura aprobado para desarrollar — 02/12/2026
 
