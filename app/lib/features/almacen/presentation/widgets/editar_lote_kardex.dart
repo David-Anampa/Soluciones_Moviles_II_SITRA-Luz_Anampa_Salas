@@ -33,6 +33,10 @@ class _EditarLoteState extends State<EditarLoteKardex> {
     text: r['cantidad_registrada']?.toString() ?? '',
   );
   final _motivo = TextEditingController();
+  final _base = TextEditingController();
+  int? get _baseVerificada =>
+      (r['cantidad_registrada'] as num?)?.toInt() ??
+      int.tryParse(_base.text.trim());
   late DateTime _vence = DateTime.parse('${r['fecha_vencimiento']}');
   String _ubicacion = 'ALMACEN', _operacion = generarSolicitudId();
   String? _firma, _error;
@@ -40,10 +44,9 @@ class _EditarLoteState extends State<EditarLoteKardex> {
   static const _color = AppColors.almacenColor;
   Map<String, dynamic> get r => widget.ingreso;
   int? get _total => int.tryParse(_cantidad.text.trim());
-  int get _delta => r['cantidad_registrada'] == null
+  int get _delta => _baseVerificada == null
       ? 0
-      : (_total ?? (r['cantidad_registrada'] as num).toInt()) -
-            (r['cantidad_registrada'] as num).toInt();
+      : (_total ?? _baseVerificada!) - _baseVerificada!;
   double? get _compra =>
       double.tryParse(_costo.text.trim().replaceAll(',', '.'));
   @override
@@ -52,6 +55,7 @@ class _EditarLoteState extends State<EditarLoteKardex> {
     _costo.dispose();
     _cantidad.dispose();
     _motivo.dispose();
+    _base.dispose();
     super.dispose();
   }
 
@@ -84,7 +88,10 @@ class _EditarLoteState extends State<EditarLoteKardex> {
       'p_vencimiento':
           '${_vence.year.toString().padLeft(4, '0')}-${_vence.month.toString().padLeft(2, '0')}-${_vence.day.toString().padLeft(2, '0')}',
       'p_compra': _compra,
-      'p_total': r['cantidad_registrada'] == null ? null : _total,
+      'p_total': _total,
+      'p_cantidad_base': r['cantidad_registrada'] == null
+          ? _baseVerificada
+          : null,
       'p_ubicacion': ubicacion,
       'p_motivo': _motivo.text.trim(),
       'p_version': r['version'],
@@ -99,7 +106,7 @@ class _EditarLoteState extends State<EditarLoteKardex> {
           'Número: ${r['numero_lote']} → ${datos['p_numero']}\n'
           'Vencimiento: ${fechaKardex(r['fecha_vencimiento'])} → ${fechaKardex(datos['p_vencimiento'])}\n'
           'Precio de compra: ${importeKardex(r['precio_compra'])} → ${importeKardex(_compra)}\n'
-          'Cantidad ingresada: ${r['cantidad_registrada'] ?? 'Por conciliar'} → ${datos['p_total'] ?? 'Sin cambios'}\n'
+          'Cantidad ingresada: ${_baseVerificada ?? 'Por conciliar'} → ${datos['p_total'] ?? 'Sin cambios'}\n'
           '${_delta == 0 ? 'Las cantidades de stock no cambian.' : 'Ajuste en $ubicacion: ${_delta > 0 ? '+' : ''}$_delta und.'}\n\n'
           'Justificación: ${_motivo.text.trim()}\n\nSe conserva el ingreso original. El cambio y tu usuario quedarán en auditoría.',
     );
@@ -164,9 +171,28 @@ class _EditarLoteState extends State<EditarLoteKardex> {
                 ),
               ),
               const SizedBox(height: 14),
+              if (r['cantidad_registrada'] == null) ...[
+                TextFormField(
+                  controller: _base,
+                  enabled: !_guardando,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Ingreso original según documento',
+                    prefixIcon: Icon(Icons.receipt_long_outlined),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  validator: (_) =>
+                      _baseVerificada == null ||
+                          _baseVerificada! <= 0 ||
+                          _baseVerificada! > 2147483647
+                      ? 'Indica la cantidad original verificada.'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+              ],
               TextFormField(
                 controller: _cantidad,
-                enabled: !_guardando && r['cantidad_registrada'] != null,
+                enabled: !_guardando,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
@@ -174,15 +200,14 @@ class _EditarLoteState extends State<EditarLoteKardex> {
                   prefixIcon: Icon(Icons.inventory_2_outlined),
                 ),
                 validator: (_) =>
-                    r['cantidad_registrada'] != null &&
-                        (_total == null || _total! < 0 || _total! > 2147483647)
+                    (_total == null || _total! < 0 || _total! > 2147483647)
                     ? 'Indica una cantidad entera válida.'
                     : null,
               ),
               const SizedBox(height: 8),
               Text(
                 r['cantidad_registrada'] == null
-                    ? 'Ingreso histórico pendiente de conciliación. No se inferirá su cantidad del stock restante.'
+                    ? 'Este lote antiguo no conserva la cantidad de ingreso. Verifica el documento, indica el ingreso original y el total correcto. Solo se ajustará la diferencia; la conciliación quedará auditada.'
                     : 'Corrige el total ingresado, no las existencias actuales. Solo se ajustará la diferencia.',
                 style: const TextStyle(fontSize: 12),
               ),

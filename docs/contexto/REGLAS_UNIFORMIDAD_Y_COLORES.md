@@ -1,5 +1,24 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Cantidades iniciales históricas de lotes — 03/12/2026
+
+El campo de cantidad ingresada no representa la suma del stock restante. Los
+nuevos ingresos tienen cantidad_original/cantidad_registrada. Para históricos sin
+ese dato, mostrar ingreso original según documento y total correcto, editables;
+justificación y confirmación obligatorias. El servidor registra la cantidad base
+declarada como conciliación histórica, sin cambiar stock al establecerla, y solo
+ajusta total correcto menos base mediante HU024. Auditoría diferencia recuperación
+documental de ingreso original; nunca generar una compra nueva ni atribuir una
+acción a un administrador que no la realizó.
+
+L2026-A15: recuperadas 160 unidades desde setup_sitra_luz.sql (120 Almacén + 40
+Farmacia), conciliadas con 57 Almacén + 67 Farmacia + 33 tránsito + 3 retiradas.
+Migración puntual con guardas, sin editar stock. Evento CANTIDAD_INGRESO_RECUPERADA
+sin actor humano ficticio. No extrapolar esa cifra a otros lotes. Migraciones:
+migracion_conciliacion_ingreso_historico_2026_12_03.sql y
+migracion_recuperar_ingreso_semilla_amoxicilina_2026_12_03.sql.
+
+
 ## Dashboard de supervisión de Jefatura — 03/12/2026
 
 Botón en el inicio, vista independiente en azul #1A3A6B. Reutilizar SeccionMenu,
