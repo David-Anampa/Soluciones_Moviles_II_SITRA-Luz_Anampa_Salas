@@ -17,6 +17,9 @@ migraciones ni escriben en la base de datos clínica.
 - `.dockerignore`: excluye cachés, configuración Firebase y claves de firma.
 - `.github/workflows/flutter_ci.yml`: calidad y entrega Android.
 - `.github/workflows/ci.yml`: detección de secretos con Trivy.
+- `trivy-secret.yaml`: excepción para el valor exacto de la clave pública `anon`
+  distribuida en la app. Se comprobó su rol; no se excluyen archivos completos,
+  otros JWT ni claves privilegiadas. Su protección depende de las políticas RLS.
 
 Los workflows se ejecutan en push y pull request a `main`, `develop` y
 `Sprint-*`. También admiten ejecución manual desde Actions. El APK solo se
