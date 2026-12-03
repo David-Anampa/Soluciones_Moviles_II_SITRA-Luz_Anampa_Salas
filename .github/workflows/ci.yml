@@ -17,4 +17,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Detectar secretos en el repositorio
-        run: docker run --rm -v "$PWD":/src aquasec/trivy fs --secret-config /src/trivy-secret.yaml --scanners secret --exit-code 1 --skip-dirs /src/.git /src
+        run: docker run --rm -v "$PWD":/src aquasec/trivy fs --scanners secret --exit-code 1 --skip-dirs /src/.git /src
