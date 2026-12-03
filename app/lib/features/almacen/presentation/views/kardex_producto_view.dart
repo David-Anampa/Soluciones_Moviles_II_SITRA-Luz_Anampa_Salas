@@ -5,6 +5,7 @@ import '../../../../core/theme/paleta_alertas_stock.dart';
 import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
+import '../../../../core/widgets/mensajes_app.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../auth/domain/entities/user_entity.dart';
 import '../../../fichas/data/repositories/fichas_repository.dart';
@@ -13,6 +14,7 @@ import '../../domain/entities/stock_ubicacion_entity.dart';
 import '../widgets/kardex_presentacion.dart';
 import 'ingresos_correcciones_view.dart';
 import 'movimientos_kardex_view.dart';
+import '../widgets/editar_costo_lote.dart';
 
 class KardexProductoView extends StatefulWidget {
   final StockUbicacionEntity? producto;
@@ -167,7 +169,11 @@ class _KardexProductoState extends State<KardexProductoView> {
                       ],
                     )
                   else if (_producto != null) ...[
-                    CabeceraProductoKardex(producto: _producto!, color: _color),
+                    CabeceraProductoKardex(
+                      producto: _producto!,
+                      color: _color,
+                      cantidadLotes: _lotes.length,
+                    ),
                     const SizedBox(height: 14),
                     SeccionMenu(
                       titulo: 'Existencias del producto',
@@ -269,180 +275,183 @@ class _KardexProductoState extends State<KardexProductoView> {
         ? PaletaAlertasStock.fefo
         : _color;
     return Container(
-      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _color.withValues(alpha: .20)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _color.withValues(alpha: .18)),
       ),
-      child: ExpansionTile(
-        maintainState: true,
-        initiallyExpanded: _lotes.length == 1,
-        tilePadding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        title: Align(
-          alignment: Alignment.centerLeft,
-          child: CodigoKardex(
-            codigo: l['numero_lote']?.toString(),
-            etiqueta: 'Lote ${l['numero_lote']}',
-            color: _color,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: CodigoKardex(
+                    codigo: l['numero_lote']?.toString(),
+                    etiqueta: 'Lote ${l['numero_lote']}',
+                    color: _color,
+                  ),
+                ),
+              ),
+              if (!_lectura)
+                IconButton.filledTonal(
+                  tooltip: 'Editar costo del lote',
+                  onPressed: () async {
+                    final cambio = await showDialog<bool>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) =>
+                          EditarCostoLote(medicamentoId: _id, lote: l),
+                    );
+                    if (cambio == true && mounted) {
+                      MensajesApp.mostrar(context, 'Costo corregido.');
+                      await _cargar();
+                    }
+                  },
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+            ],
           ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: semantico.withValues(alpha: .07),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: semantico.withValues(alpha: .20)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.event_outlined, size: 26, color: semantico),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Fecha de vencimiento',
-                          style: TextStyle(fontSize: 12, color: semantico),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          fechaKardex(l['fecha_vencimiento']),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: semantico,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          estado,
-                          style: TextStyle(fontSize: 12, color: semantico),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: semantico.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border(left: BorderSide(color: semantico, width: 4)),
             ),
-            const SizedBox(height: 10),
-            StockKardex(
-              almacen: enteroKardex(l['almacen_fisico']),
-              farmacia: enteroKardex(l['farmacia_fisico']),
-              transito: enteroKardex(l['en_transito']),
-              color: _color,
-            ),
-            const SizedBox(height: 10),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _precio(
-                      'Precio de compra',
-                      l['precio_compra'],
-                      Icons.shopping_bag_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _precio(
-                      'Precio de venta',
-                      l['precio_venta'],
-                      Icons.sell_outlined,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'Por ${_producto!['unidad_presentacion']}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Icon(Icons.schedule_rounded, size: 19, color: _color),
-                const SizedBox(width: 8),
+                Icon(Icons.event_outlined, color: semantico, size: 28),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Fecha y hora de ingreso',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      const SizedBox(height: 3),
                       Text(
-                        fechaKardex(
-                          l['fecha_ingreso'],
-                          hora: true,
-                          separadorHora: ' - ',
-                        ),
-                        style: const TextStyle(
-                          fontSize: 13,
+                        'Vencimiento · ${fechaKardex(l['fecha_vencimiento'])}',
+                        style: TextStyle(
+                          color: semantico,
                           fontWeight: FontWeight.w600,
+                          fontSize: 14,
                         ),
+                      ),
+                      Text(
+                        estado,
+                        style: TextStyle(color: semantico, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-          ],
-        ),
-        children: [
-          if (l['fecha_fabricacion'] != null)
-            _dato('Fabricación', fechaKardex(l['fecha_fabricacion'])),
-          if (l['proveedor'] != null) _dato('Proveedor', '${l['proveedor']}'),
-          if (l['justificacion'] != null)
-            _dato('Motivo del ingreso', '${l['justificacion']}'),
-          if (l['num_boleta']?.toString().trim().isNotEmpty == true)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  const Text('Documento:', style: TextStyle(fontSize: 12)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: CodigoKardex(
-                        codigo: l['num_boleta'].toString(),
-                        color: _color,
+          ),
+          const SizedBox(height: 12),
+          // Saldos del lote en una franja compacta: no repetir las tarjetas del producto.
+          Wrap(
+            spacing: 14,
+            runSpacing: 8,
+            children: [
+              for (final d in [
+                (Icons.warehouse_outlined, 'Almacén', 'almacen_fisico'),
+                (Icons.local_pharmacy_outlined, 'Farmacia', 'farmacia_fisico'),
+                (Icons.local_shipping_outlined, 'En tránsito', 'en_transito'),
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(d.$1, size: 17, color: _color),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${d.$2}: ${enteroKardex(l[d.$3])}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _precio(
+                    'Compra / unidad',
+                    l['precio_compra'],
+                    Icons.shopping_bag_outlined,
                   ),
-                ],
-              ),
-            ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.tonalIcon(
-              onPressed: () => _movimientos(l['id'] as String),
-              icon: const Icon(Icons.history_rounded),
-              label: const Text('Ver movimientos'),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _precio(
+                    'Venta / unidad',
+                    l['precio_venta'],
+                    Icons.sell_outlined,
+                  ),
+                ),
+              ],
             ),
           ),
-          if (!_lectura) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _corregir(l),
-                icon: const Icon(Icons.edit_note_rounded),
-                label: const Text('Corregir ingreso con motivo'),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.schedule_rounded, size: 18, color: _color),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'Ingreso: ${fechaKardex(l['fecha_ingreso'], hora: true, separadorHora: ' - ')}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          if (l['num_boleta']?.toString().trim().isNotEmpty == true)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: CodigoKardex(
+                codigo: l['num_boleta'].toString(),
+                color: _color,
               ),
             ),
-          ],
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: () => _movimientos(l['id'] as String),
+            icon: const Icon(Icons.history_rounded),
+            label: const Text('Ver movimientos'),
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(top: 8),
+            title: Text(
+              'Datos del ingreso',
+              style: TextStyle(fontSize: 13, color: _color),
+            ),
+            children: [
+              if (l['fecha_fabricacion'] != null)
+                _dato('Fabricación', fechaKardex(l['fecha_fabricacion'])),
+              if (l['proveedor'] != null)
+                _dato('Proveedor', '${l['proveedor']}'),
+              if (l['justificacion'] != null)
+                _dato('Motivo del ingreso', '${l['justificacion']}'),
+              if (!_lectura)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => _corregir(l),
+                    icon: const Icon(Icons.edit_note_rounded),
+                    label: const Text('Corregir cantidad con motivo'),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -457,9 +466,13 @@ class _KardexProductoState extends State<KardexProductoView> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icono, size: 18, color: _color),
-        const SizedBox(height: 5),
-        Text(titulo, style: const TextStyle(fontSize: 12)),
+        Row(
+          children: [
+            Icon(icono, size: 17, color: _color),
+            const SizedBox(width: 5),
+            Expanded(child: Text(titulo, style: const TextStyle(fontSize: 12))),
+          ],
+        ),
         const SizedBox(height: 4),
         Text(
           importeKardex(valor),

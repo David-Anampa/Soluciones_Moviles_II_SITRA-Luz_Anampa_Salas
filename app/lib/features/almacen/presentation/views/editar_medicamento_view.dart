@@ -12,7 +12,6 @@ import '../../data/repositories/kardex_repository.dart';
 import '../../data/repositories/laboratorios_repository.dart';
 import '../../domain/entities/medicamento_entity.dart';
 import '../viewmodels/almacen_viewmodel.dart';
-import '../widgets/kardex_presentacion.dart';
 
 class EditarMedicamentoView extends StatefulWidget {
   final MedicamentoEntity medicamento;
@@ -32,9 +31,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
       _kairos = TextEditingController();
   final _unidad = TextEditingController(), _cantidad = TextEditingController();
   final _min = TextEditingController(), _max = TextEditingController();
-  final _compra = TextEditingController(),
-      _venta = TextEditingController(),
-      _motivo = TextEditingController();
+  final _venta = TextEditingController(), _motivo = TextEditingController();
   List<String> _laboratorios = [];
   List<Map<String, dynamic>> _lotes = [];
   Map<String, dynamic>? _lote;
@@ -58,8 +55,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
       double.tryParse(texto.trim().replaceAll(',', '.'));
   bool get _cambioPrecio =>
       _lote != null &&
-      (_numero(_compra.text) != (_lote!['precio_compra'] as num?)?.toDouble() ||
-          _numero(_venta.text) != (_lote!['precio_venta'] as num?)?.toDouble());
+      _numero(_venta.text) != (_lote!['precio_venta'] as num?)?.toDouble();
   @override
   void initState() {
     super.initState();
@@ -95,7 +91,6 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
       _cantidad,
       _min,
       _max,
-      _compra,
       _venta,
       _motivo,
     ]) {
@@ -115,12 +110,14 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
             .toList();
         _errorLotes = null;
         _cargando = false;
-        final anterior = _lote?['id'];
-        if (anterior != null && _lotes.any((l) => l['id'] == anterior)) {
-          _elegirLote(_lotes.firstWhere((l) => l['id'] == anterior));
-        } else if (_lotes.length == 1) {
-          _elegirLote(_lotes.first);
-        }
+        final recientes = [..._lotes]
+          ..sort((a, b) {
+            final fecha = (b['fecha_ingreso']?.toString() ?? '').compareTo(
+              a['fecha_ingreso']?.toString() ?? '',
+            );
+            return fecha != 0 ? fecha : '${b['id']}'.compareTo('${a['id']}');
+          });
+        _elegirLote(recientes.isEmpty ? null : recientes.first);
       });
     } catch (e) {
       if (mounted) {
@@ -149,7 +146,6 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
 
   void _elegirLote(Map<String, dynamic>? lote) {
     _lote = lote;
-    _compra.text = lote?['precio_compra']?.toString() ?? '';
     _venta.text = lote?['precio_venta']?.toString() ?? '';
     _motivo.clear();
   }
@@ -197,7 +193,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
           'precio_kairos': _numero(_kairos.text),
         },
         lote: _lote?['id'] as String?,
-        compra: _lote == null ? null : _numero(_compra.text),
+        compra: (_lote?['precio_compra'] as num?)?.toDouble(),
         venta: _lote == null ? null : _numero(_venta.text),
         anteriores: _lote == null
             ? null
@@ -417,13 +413,6 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                               ? 'Ingresa una cantidad entera mayor que cero.'
                               : null,
                         ),
-                        _campo(
-                          _kairos,
-                          'Precio de referencia Kairos',
-                          Icons.price_check_rounded,
-                          numero: true,
-                          validar: _precioValido,
-                        ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text(
@@ -490,7 +479,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                     ),
                     const SizedBox(height: 16),
                     SeccionMenu(
-                      titulo: 'Precios por lote',
+                      titulo: 'Precios del medicamento',
                       icono: Icons.sell_outlined,
                       color: _color,
                       accion: IconButton(
@@ -500,6 +489,14 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                         color: Colors.white,
                       ),
                       children: [
+                        _campo(
+                          _kairos,
+                          'Precio de referencia Kairos',
+                          Icons.price_check_rounded,
+                          numero: true,
+                          validar: _precioValido,
+                        ),
+
                         if (_cargando)
                           const Center(
                             child: Padding(
@@ -519,51 +516,13 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                             'Este medicamento aún no tiene lotes registrados.',
                           )
                         else ...[
-                          SelectorCatalogo(
-                            value: _lote?['id'] as String?,
-                            decoration: const InputDecoration(
-                              labelText: 'Lote a modificar',
-                              prefixIcon: Icon(Icons.inventory_2_outlined),
-                            ),
-                            items: [
-                              const DropdownMenuItem<String>(
-                                value: null,
-                                child: Text('Seleccionar lote'),
-                              ),
-                              for (final l in _lotes)
-                                DropdownMenuItem(
-                                  value: l['id'] as String,
-                                  child: Text(
-                                    '${l['numero_lote']} · ${fechaKardex(l['fecha_vencimiento'])}',
-                                  ),
-                                ),
-                            ],
-                            onChanged: _guardando
-                                ? null
-                                : (v) => setState(
-                                    () => _elegirLote(
-                                      v == null
-                                          ? null
-                                          : _lotes.firstWhere(
-                                              (l) => l['id'] == v,
-                                            ),
-                                    ),
-                                  ),
+                          Text(
+                            'Venta del lote más reciente: ${_lote?['numero_lote'] ?? ''}',
+                            style: const TextStyle(fontSize: 13),
                           ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Se actualizan los precios del lote seleccionado. Los demás lotes conservan sus valores.',
-                            style: TextStyle(fontSize: 12),
-                          ),
+                          const SizedBox(height: 8),
                           if (_lote != null) ...[
                             const SizedBox(height: 12),
-                            _campo(
-                              _compra,
-                              'Precio de compra por unidad',
-                              Icons.shopping_bag_outlined,
-                              numero: true,
-                              validar: _precioValido,
-                            ),
                             _campo(
                               _venta,
                               'Precio de venta por unidad',
@@ -573,7 +532,7 @@ class _EditarMedicamentoState extends State<EditarMedicamentoView> {
                             ),
                             _campo(
                               _motivo,
-                              'Motivo del cambio de precios',
+                              'Motivo del cambio de venta',
                               Icons.edit_note_rounded,
                               minLines: 1,
                               maxLines: null,

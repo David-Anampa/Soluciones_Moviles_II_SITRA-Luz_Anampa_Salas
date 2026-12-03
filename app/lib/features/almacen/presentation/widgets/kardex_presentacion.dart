@@ -27,11 +27,13 @@ class CodigoKardex extends StatelessWidget {
   final String? codigo, etiqueta;
   final Color color;
   final IconData icono;
+  final bool compacto;
   const CodigoKardex({
     super.key,
     required this.codigo,
     required this.color,
     this.etiqueta,
+    this.compacto = false,
     this.icono = Icons.confirmation_number_outlined,
   });
   @override
@@ -46,6 +48,8 @@ class CodigoKardex extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       label: Text(
         etiqueta ?? codigo!,
+        maxLines: compacto ? 1 : null,
+        overflow: compacto ? TextOverflow.ellipsis : null,
         style: TextStyle(color: color, fontSize: 12),
       ),
       tooltip: 'Copiar $codigo',
@@ -61,11 +65,13 @@ class CabeceraProductoKardex extends StatelessWidget {
   final Map<String, dynamic> producto;
   final Color color;
   final bool encuadrar;
+  final int? cantidadLotes;
   const CabeceraProductoKardex({
     super.key,
     required this.producto,
     required this.color,
     this.encuadrar = true,
+    this.cantidadLotes,
   });
   String _valor(String campo) {
     final texto = producto[campo]?.toString().trim() ?? '';
@@ -153,33 +159,42 @@ class CabeceraProductoKardex extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
                 children: [
-                  CodigoKardex(
-                    codigo: producto['gtin']?.toString(),
-                    etiqueta: 'GTIN: ${_valor('gtin')}',
-                    color: color,
-                    icono: Icons.barcode_reader,
+                  Flexible(
+                    flex: 6,
+                    child: CodigoKardex(
+                      codigo: producto['gtin']?.toString(),
+                      etiqueta: 'GTIN: ${_valor('gtin')}',
+                      compacto: true,
+                      color: color,
+                      icono: Icons.barcode_reader,
+                    ),
                   ),
-                  if (producto['registro_sanitario']
-                          ?.toString()
-                          .trim()
-                          .isNotEmpty ==
-                      true)
-                    CodigoKardex(
-                      codigo: producto['registro_sanitario'].toString(),
-                      etiqueta: 'R.S.: ${_valor('registro_sanitario')}',
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 5,
+                    child: CodigoKardex(
+                      codigo:
+                          producto['registro_sanitario']
+                                  ?.toString()
+                                  .trim()
+                                  .isNotEmpty ==
+                              true
+                          ? producto['registro_sanitario'].toString()
+                          : 'No registrado',
+                      etiqueta: _valor('registro_sanitario').replaceFirst(
+                        RegExp(
+                          r'^R\.?\s*S\.?\s*[:\-]?\s*',
+                          caseSensitive: false,
+                        ),
+                        '',
+                      ),
+                      compacto: true,
                       color: color,
                       icono: Icons.verified_outlined,
-                    )
-                  else
-                    const Text(
-                      'R.S.: No registrado',
-                      style: TextStyle(fontSize: 12),
                     ),
+                  ),
                 ],
               ),
               if (producto['cod_art']?.toString().trim().isNotEmpty ==
@@ -190,6 +205,40 @@ class CabeceraProductoKardex extends StatelessWidget {
                   child: CodigoKardex(
                     codigo: producto['cod_art'].toString(),
                     color: color,
+                  ),
+                ),
+              ],
+              if (cantidadLotes != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: .09),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          size: 18,
+                          color: color,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$cantidadLotes lotes',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

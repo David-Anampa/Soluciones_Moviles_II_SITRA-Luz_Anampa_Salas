@@ -380,10 +380,6 @@ class _CatalogoKardexState extends State<GestionInventarioAlmacenView> {
                                     color: _color,
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
-                                    '${p['lotes']} lotes · Stock físico',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
                                   if (_filtro == 'FEFO')
                                     Text(
                                       '${p['lotes_fefo']} lotes próximos a vencer',

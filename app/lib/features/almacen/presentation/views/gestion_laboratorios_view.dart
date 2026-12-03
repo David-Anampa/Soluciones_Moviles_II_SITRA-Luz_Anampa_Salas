@@ -5,7 +5,6 @@ import '../../../../core/widgets/accion_gestion.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/mensajes_app.dart';
-import '../../../../core/widgets/sitra_app_bar.dart';
 import '../../../fichas/data/repositories/fichas_repository.dart';
 import '../../data/repositories/laboratorios_repository.dart';
 
@@ -122,17 +121,10 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
             .toList();
         return Scaffold(
           backgroundColor: AppColors.background,
-          appBar: SitraAppBar(
-            title: 'Gestionar laboratorios',
-            mostrarVolver: true,
-            colorModulo: _color,
-            actions: [
-              IconButton(
-                tooltip: 'Actualizar',
-                onPressed: _cargando ? null : _cargar,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
+          appBar: AppBar(
+            title: const Text('Gestionar laboratorios'),
+            backgroundColor: _color,
+            foregroundColor: Colors.white,
           ),
           floatingActionButton: FloatingActionButton.extended(
             backgroundColor: _color,
@@ -246,9 +238,7 @@ class _GestionLaboratoriosState extends State<GestionLaboratoriosView> {
                                         : 'Eliminar laboratorio',
                                     icono: Icons.delete_outline_rounded,
                                     colorTarjeta: _color,
-                                    onPressed:
-                                        laboratorio.medicamentosActivos > 0 ||
-                                            _eliminando != null
+                                    onPressed: _eliminando != null
                                         ? null
                                         : () => _eliminar(laboratorio),
                                   ),

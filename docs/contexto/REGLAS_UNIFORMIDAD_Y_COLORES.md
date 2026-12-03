@@ -1,5 +1,29 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Ajuste de precios y detalle de Kardex — 03/12/2026
+
+Sustituye el acuerdo anterior de editar compra/venta seleccionando lote desde
+Editar medicamento: allí se edita Kairos y la venta del lote de ingreso más reciente
+(fecha_ingreso, desempate por id). No mostrar selector de lote ni compra en ese formulario.
+Kairos permanece disponible aunque no existan lotes. El costo de compra se corrige
+mediante un botón de lápiz en cada tarjeta de lote, con motivo, confirmación,
+control de concurrencia y auditoría; preservar venta, cantidades e importes históricos.
+Se reutiliza editar_medicamento_con_precios; no necesita otra migración.
+
+Kardex: quitar el pie «N lotes · Stock físico» del catálogo. En el detalle, colocar
+cantidad de lotes abajo a la derecha de la cabecera del producto. GTIN y registro
+sanitario en una fila, códigos copiables; quitar prefijo RS/R.S. solo en la
+presentación, conservar valor almacenado. Códigos largos tienen tooltip/copia completos.
+Mostrar las tarjetas globales de existencias una sola vez. Cada lote usa una franja
+compacta de cantidades, vencimiento destacado, compra/venta simétricos, ingreso y
+movimientos; información complementaria desplegable. No repetir las tarjetas grandes.
+
+Laboratorios: barra con Volver, sin cerrar sesión ni acciones adicionales. Papelera
+naranja sólida, icono blanco; al pulsar se verifican vínculos y se informa el bloqueo
+si hay medicamentos activos. No permitir eliminación de vinculados activos ni
+suprimir su auditoría. El color visible sustituye aquí el estado gris de la papelera.
+
+
 ## Kardex, escaneo, precios y eliminación de laboratorios — 03/12/2026
 
 Acuerdo vigente que sustituye la cabecera anterior con laboratorio en otra fila:
