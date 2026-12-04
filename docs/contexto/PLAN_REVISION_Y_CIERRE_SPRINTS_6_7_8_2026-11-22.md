@@ -1096,9 +1096,13 @@ en el código de la app. Un correo en perfil y una clave Gemini no conceden ese 
 
 **Por definir / desarrollar:**
 
-- [ ] Elegir identidad autorizada, propietario de carpeta y permisos: OAuth de
-  usuario o servicio de servidor autorizado. Confirmar si el destino es personal
-  o compartido antes de elegir una solución; no poner secretos administrativos en Flutter.
+- [x] Identidad/destino acordados el 04/12: Drive personal de cada usuario,
+  mismo correo registrado por Administración; carpeta SITRA-Luz / tipo de reporte.
+  Credencial web OAuth y URI preparadas; secretos verificados en Supabase, JSON
+  en archivo cifrado fuera de Git. Ver CONEXION_DRIVE_OAUTH_2026-12-04.md.
+- [ ] Implementar OAuth por usuario, permisos mínimos, callback con state seguro,
+  verificación de identidad, tokens cifrados, desconexión y tratamiento de errores.
+  La conexión y la subida aún no están implementadas; no declarar HU-027 completa.
 - [ ] Subir el PDF real de HU-026, mostrar éxito/error y guardar identificador/link
   del archivo y relación con ficha/versión, fecha y responsable.
 - [ ] Clave de operación para reintentos, política de versiones y recuperación
