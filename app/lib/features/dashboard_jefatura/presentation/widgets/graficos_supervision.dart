@@ -116,7 +116,9 @@ class _DonaPainter extends CustomPainter {
     double inicio = -math.pi / 2;
     for (var i = 0; i < areas.length; i++) {
       final arco = numeroDashboard(areas[i]['cantidad']) / total * math.pi * 2;
-      final color = TemaArea.desde('${areas[i]['tema']}').principal;
+      final color =
+          areas[i]['color'] as Color? ??
+          TemaArea.desde('${areas[i]['tema']}').principal;
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = (seleccion == i ? 31 : 25)

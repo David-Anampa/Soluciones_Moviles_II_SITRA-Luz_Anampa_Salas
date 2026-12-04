@@ -5,6 +5,9 @@ class DashboardJefaturaRepository {
   final SupabaseClient? cliente;
   const DashboardJefaturaRepository({this.cliente});
   SupabaseClient get _db => cliente ?? Supabase.instance.client;
+  Future<Map<String, dynamic>> alertas() async => Map<String, dynamic>.from(
+    await _db.rpc('alertas_inicio_jefatura_hu028') as Map,
+  );
   Future<Map<String, dynamic>> consultar(
     DateTime inicio,
     DateTime fin, {

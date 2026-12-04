@@ -1,5 +1,23 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Jefatura: dashboard, valoración y alertas — 04/12/2026
+
+Pedidos de Farmacia a Almacén añade dona de estados con cantidades, porcentajes
+ y colores semánticos: pendiente naranja, preparación azul, por recibir morado,
+completado verde, cancelado rojo. Tocar un segmento abre el detalle filtrado;
+conservar tarjetas de estados y filtros de período. Solo solicitudes de Farmacia,
+no envíos directos de Almacén. Dona vacía cuando no hay pedidos, sin datos ficticios.
+Valoración del consumo se consulta desde su propio botón del menú de Jefatura,
+con los filtros compartidos de mes/rango y área. Se retira ese bloque del dashboard;
+la tarjeta breve Consumo permanece.
+Alertas actuales de inventario se trasladan al inicio de Jefatura: sección en box
+blanco, encabezado azul, dos tarjetas de stock crítico/próximos a vencer y una
+horizontal de lotes vencidos; pastel semántico, icono grande de fondo y cifras
+reales. Cada tarjeta abre su detalle de solo lectura. Consulta ligera propia,
+permisos Jefatura/Administración, sin depender del período estadístico.
+Flutter analyze sin observaciones; aceptación visual manual pendiente.
+
+
 ## Cargos de fichas por atención — 04/12/2026
 
 Particular usa precio_venta del medicamento, descuento cero. Seguro/Convenio usa

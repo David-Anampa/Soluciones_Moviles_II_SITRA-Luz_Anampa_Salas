@@ -19,7 +19,8 @@ import '../widgets/graficos_supervision.dart';
 import 'detalle_dashboard_view.dart';
 
 class DashboardSupervisionView extends StatefulWidget {
-  const DashboardSupervisionView({super.key});
+  final bool soloValoracion;
+  const DashboardSupervisionView({super.key, this.soloValoracion = false});
   @override
   State<DashboardSupervisionView> createState() => _SupervisionState();
 }
@@ -253,6 +254,10 @@ class _SupervisionState extends State<DashboardSupervisionView> {
             style: TextStyle(fontSize: 11),
           ),
         ),
+        if (tipo == 'ABASTECIMIENTO') ...[
+          _donaAbastecimiento(estados, opciones),
+          const SizedBox(height: 14),
+        ],
         CuadriculaPanel(
           esResumen: true,
           children: [
@@ -275,6 +280,77 @@ class _SupervisionState extends State<DashboardSupervisionView> {
               ),
           ],
         ),
+      ],
+    );
+  }
+
+  Widget _donaAbastecimiento(
+    Map<String, dynamic> estados,
+    Map<String, (String, IconData)> opciones,
+  ) {
+    const colores = {
+      'PENDIENTE': Color(0xFFEF8C22),
+      'EN_PREPARACION': Color(0xFF3478C5),
+      'POR_RECIBIR': Color(0xFF7B61B5),
+      'COMPLETADOS': Color(0xFF00796B),
+      'CANCELADOS': Color(0xFFC62828),
+    };
+    final total = estados.values.fold<int>(0, (s, n) => s + numeroDashboard(n));
+    final filas = estados.entries
+        .map(
+          (e) => <String, dynamic>{
+            'codigo': e.key,
+            'nombre': opciones[e.key]?.$1 ?? e.key,
+            'cantidad': numeroDashboard(e.value),
+            'porcentaje': total == 0
+                ? 0
+                : (numeroDashboard(e.value) * 100 / total).toStringAsFixed(1),
+            'color': colores[e.key] ?? _color,
+          },
+        )
+        .toList();
+    return Column(
+      children: [
+        DonaAreas(
+          areas: filas,
+          seleccion: null,
+          onSelected: (i) => _detalle(
+            'ABASTECIMIENTO',
+            '${filas[i]['nombre']}',
+            estado: '${filas[i]['codigo']}',
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final f in filas)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: f['color'] as Color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${f['nombre']}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+                Text(
+                  '${f['cantidad']} · ${f['porcentaje']}%',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -356,7 +432,11 @@ class _SupervisionState extends State<DashboardSupervisionView> {
       builder: (ctx) => Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          title: const Text('Dashboard de supervisión'),
+          title: Text(
+            widget.soloValoracion
+                ? 'Valoración del consumo'
+                : 'Dashboard de supervisión',
+          ),
           actions: [
             FiltroMesPedidos(
               inicio: _inicio,
@@ -479,7 +559,58 @@ class _SupervisionState extends State<DashboardSupervisionView> {
     final barra = barras.isEmpty
         ? null
         : barras[_barra.clamp(0, barras.length - 1)];
-    final stock = _map('stock');
+    if (widget.soloValoracion) {
+      return [
+        SeccionMenu(
+          titulo: 'Valoración del consumo',
+          icono: Icons.payments_outlined,
+          color: _color,
+          children: [
+            _filaValor(
+              'Costo histórico${sinCosto > 0 || sinDetalle > 0 || sinFecha > 0 ? ' · parcial' : ''}',
+              solesDashboard(consumo['costo']),
+            ),
+            _filaValor(
+              'Valor de salida / cargo${sinValor > 0 || sinDetalle > 0 || sinFecha > 0 ? ' · parcial' : ''}',
+              solesDashboard(consumo['valor']),
+            ),
+            _filaValor(
+              'Margen bruto',
+              sinDetalle > 0 || sinFecha > 0
+                  ? 'Sin valoración completa'
+                  : solesDashboard(consumo['margen']),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Consumo = recepción confirmada por el área. Las reversiones se restan en su fecha real. Valor de salida no equivale a dinero cobrado.',
+              style: TextStyle(fontSize: 11),
+            ),
+            for (final a in filasDashboard(_datos!['consumo_areas']))
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.apartment_outlined, color: _color),
+                  title: Text(
+                    '${a['nombre']}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    'Costo ${solesDashboard(a['costo'])} · Cargo ${solesDashboard(a['valor'])}${numeroDashboard(a['sin_costo']) + numeroDashboard(a['sin_valor']) > 0 ? ' · parcial' : ''}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _detalle(
+                    'CONSUMO',
+                    'Consumo del área',
+                    area: '${a['codigo']}',
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ];
+    }
     return [
       _indicador(
         'Compras registradas en Almacén',
@@ -778,99 +909,6 @@ class _SupervisionState extends State<DashboardSupervisionView> {
           'Solo solicitudes iniciadas por Farmacia. Los envíos directos de Almacén no se suman.',
           style: TextStyle(fontSize: 11),
         ),
-      ),
-      const SizedBox(height: 8),
-      SeccionMenu(
-        titulo: 'Valoración del consumo',
-        icono: Icons.payments_outlined,
-        color: _color,
-        children: [
-          _filaValor(
-            'Costo histórico${sinCosto > 0 || sinDetalle > 0 || sinFecha > 0 ? ' · parcial' : ''}',
-            solesDashboard(consumo['costo']),
-          ),
-          _filaValor(
-            'Valor de salida / cargo${sinValor > 0 || sinDetalle > 0 || sinFecha > 0 ? ' · parcial' : ''}',
-            solesDashboard(consumo['valor']),
-          ),
-          _filaValor(
-            'Margen bruto',
-            sinDetalle > 0 || sinFecha > 0
-                ? 'Sin valoración completa'
-                : solesDashboard(consumo['margen']),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Consumo = recepción confirmada por el área. Las reversiones se restan en su fecha real. Valor de salida no equivale a dinero cobrado.',
-            style: TextStyle(fontSize: 11),
-          ),
-          for (final a in filasDashboard(_datos!['consumo_areas']))
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.apartment_outlined, color: _color),
-                title: Text(
-                  '${a['nombre']}',
-                  style: const TextStyle(fontSize: 13),
-                ),
-                subtitle: Text(
-                  'Costo ${solesDashboard(a['costo'])} · Cargo ${solesDashboard(a['valor'])}${numeroDashboard(a['sin_costo']) + numeroDashboard(a['sin_valor']) > 0 ? ' · parcial' : ''}',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _detalle(
-                  'CONSUMO',
-                  'Consumo del área',
-                  area: '${a['codigo']}',
-                ),
-              ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      SeccionMenu(
-        titulo: 'Alertas actuales de inventario',
-        icono: Icons.health_and_safety_outlined,
-        color: _color,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Existencias actuales, independientes del período estadístico.',
-              style: TextStyle(fontSize: 12),
-            ),
-          ),
-          CuadriculaPanel(
-            esResumen: true,
-            children: [
-              _estado(
-                'Stock crítico',
-                numeroDashboard(stock['critico']),
-                Icons.inventory_outlined,
-                () => _detalle('CRITICO', 'Stock crítico actual'),
-              ),
-              _estado(
-                'Vencen en 30 días',
-                numeroDashboard(stock['fefo']),
-                Icons.event_outlined,
-                () => _detalle('FEFO', 'Lotes próximos a vencer'),
-              ),
-              _estado(
-                'Lotes vencidos',
-                numeroDashboard(stock['vencidos']),
-                Icons.event_busy_outlined,
-                () => _detalle('VENCIDOS', 'Lotes vencidos'),
-                cancelado: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Stock crítico cuenta producto por ubicación, según su umbral configurado: ${filasDashboard(stock['umbrales']).map((a) => '${a['area']} ≤ ${a['umbral']} und.').join(' · ')}.',
-            style: const TextStyle(fontSize: 11),
-          ),
-        ],
       ),
       const SizedBox(height: 12),
       Text(

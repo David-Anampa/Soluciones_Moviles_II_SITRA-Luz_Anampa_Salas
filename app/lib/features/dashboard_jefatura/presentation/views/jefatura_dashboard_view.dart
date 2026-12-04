@@ -1,3 +1,4 @@
+import '../widgets/alertas_inicio_jefatura.dart';
 import 'dashboard_supervision_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +85,8 @@ class JefaturaDashboardView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
+                const AlertasInicioJefatura(),
+                const SizedBox(height: 24),
                 SeccionMenu(
                   titulo: 'Consultas de supervisión',
                   icono: Icons.manage_search_rounded,
@@ -99,6 +102,18 @@ class JefaturaDashboardView extends StatelessWidget {
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => const DashboardSupervisionView(),
+                            ),
+                          ),
+                        ),
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Valoración del consumo',
+                          icono: Icons.payments_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const DashboardSupervisionView(
+                                soloValoracion: true,
+                              ),
                             ),
                           ),
                         ),
