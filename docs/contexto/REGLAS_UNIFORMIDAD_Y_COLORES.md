@@ -1601,3 +1601,6 @@ Cancelar Listo muestra unidades a reincorporar, motivo y checkbox uniforme de
 existencia física obligatorio del mismo color del área. Recibido queda sin acciones.
 Los avisos conservan las paletas de sus módulos; Abrir pedido lleva al objeto
 correcto y no realiza acciones. Ver VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_11_30.md.
+
+
+Archivo de reportes de Jefatura conserva azul, zonas blancas y encabezados compartidos; métricas simétricas y errores visibles. PDF A4: traza en hoja nueva con línea/nodos, una o dos columnas y continuación sin omitir eventos.

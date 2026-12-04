@@ -7,6 +7,8 @@ import '../../../../core/widgets/diseno_adaptable.dart';
 import '../../../../core/widgets/menu_modulos.dart';
 import '../../../../core/widgets/mensajes_app.dart';
 import '../../../fichas/data/repositories/fichas_repository.dart';
+import '../../../fichas/presentation/views/ficha_pdf_view.dart';
+import '../../../../core/utils/fecha_peru.dart';
 
 class ArchivoReportesView extends StatefulWidget {
   const ArchivoReportesView({super.key});
@@ -19,6 +21,7 @@ class _ArchivoState extends State<ArchivoReportesView>
   final _correo = TextEditingController();
   final _db = Supabase.instance.client;
   Map<String, dynamic>? _estado;
+  Map<String, dynamic>? _archivoEstado;
   List<Map<String, dynamic>>? _accesos;
   String? _error;
   bool _cargando = true, _ocupado = false;
@@ -71,12 +74,15 @@ class _ArchivoState extends State<ArchivoReportesView>
       _error = null;
     });
     try {
-      final estado = Map<String, dynamic>.from(
-        await _db.rpc('estado_drive_central') as Map,
-      );
+      final resultados = await Future.wait([
+        _db.rpc('estado_drive_central'),
+        _db.rpc('estado_archivo_reportes'),
+      ]);
+      final estado = Map<String, dynamic>.from(resultados[0] as Map);
       if (mounted) {
         setState(() {
           _estado = estado;
+          _archivoEstado = Map<String, dynamic>.from(resultados[1] as Map);
           _cargando = false;
         });
       }
@@ -132,6 +138,152 @@ class _ArchivoState extends State<ArchivoReportesView>
       );
     }
   });
+  Future<void> _reintentarArchivos() => _ejecutar(() async {
+    await _db.rpc('reactivar_archivos_reportes');
+    final respuesta = await _db.functions.invoke(
+      'despachar-reportes',
+      body: {},
+    );
+    if (!mounted) return;
+    final datos = respuesta.data;
+    MensajesApp.mostrar(
+      context,
+      datos is Map
+          ? '${datos['mensaje'] ?? 'Reintento solicitado.'}'
+          : 'Reintento solicitado.',
+    );
+    await _cargar();
+  });
+
+  Widget _resumenArchivo(
+    String titulo,
+    Object? cantidad,
+    IconData icono,
+    Color color,
+  ) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        Icon(icono, color: color, size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$cantidad',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(titulo, style: TextStyle(color: color, fontSize: 12)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _archivos() {
+    final datos = _archivoEstado!;
+    final filas = (datos['ultimos'] as List? ?? []).map(
+      (e) => Map<String, dynamic>.from(e as Map),
+    );
+    return SeccionMenu(
+      titulo: 'Archivo automático',
+      icono: Icons.cloud_upload_outlined,
+      color: _color,
+      children: [
+        CuadriculaPanel(
+          esResumen: true,
+          children: [
+            _resumenArchivo(
+              'Pendientes',
+              datos['pendientes'],
+              Icons.schedule_rounded,
+              _color,
+            ),
+            _resumenArchivo(
+              'En Drive',
+              datos['subidos'],
+              Icons.cloud_done_outlined,
+              const Color(0xFF00796B),
+            ),
+          ],
+        ),
+        if ((datos['errores'] as num? ?? 0) > 0) ...[
+          const SizedBox(height: 12),
+          MensajesApp.nota(
+            '${datos['errores']} archivos requieren reintento o revisión. Consulta el motivo en cada registro.',
+            tipo: TipoMensaje.advertencia,
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: _ocupado ? null : _reintentarArchivos,
+          icon: const Icon(Icons.sync_rounded),
+          label: const Text('Reintentar archivos pendientes'),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Últimos 12 cierres',
+          style: TextStyle(fontWeight: FontWeight.w600, color: _color),
+        ),
+        for (final r in filas) ...[
+          const SizedBox(height: 10),
+          Material(
+            color: _color.withValues(alpha: .04),
+            borderRadius: BorderRadius.circular(12),
+            child: ListTile(
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FichaPdfView(
+                      fichaId: '${r['registro_id']}',
+                      reporteId: '${r['id']}',
+                      color: _color,
+                      abastecimiento: r['tipo'] == 'ABASTECIMIENTO',
+                    ),
+                  ),
+                );
+                if (mounted) await _cargar();
+              },
+              leading: Icon(
+                r['estado'] == 'SUBIDO'
+                    ? Icons.cloud_done_outlined
+                    : Icons.picture_as_pdf_outlined,
+                color: _color,
+              ),
+              title: Text(
+                '${r['codigo']}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '${r['tipo_carpeta']} · ${FechaPeru.fechaHora(DateTime.tryParse('${r['fecha_cierre']}'))}\n${switch (r['estado']) {
+                  'SUBIDO' => 'Archivado en Drive',
+                  'PROCESANDO' => 'Preparando archivo',
+                  'ERROR' || 'ERROR_CAPTURA' => r['ultimo_error'] ?? 'Requiere revisión',
+                  _ => _conectado ? 'Pendiente de envío' : 'Pendiente de conectar Drive',
+                }}',
+                style: const TextStyle(fontSize: 11),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, color: _color),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Future<void> _compartir() async {
     final correo = _correo.text.trim().toLowerCase();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(correo) ||
@@ -275,6 +427,10 @@ class _ArchivoState extends State<ArchivoReportesView>
                     ],
                   ),
                   const SizedBox(height: 16),
+                  if (_archivoEstado != null) ...[
+                    _archivos(),
+                    const SizedBox(height: 16),
+                  ],
                   SeccionMenu(
                     titulo: 'Compartir acceso',
                     icono: Icons.people_outline_rounded,

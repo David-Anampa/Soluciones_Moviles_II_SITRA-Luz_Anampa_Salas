@@ -11,11 +11,13 @@ class FichaPdfView extends StatefulWidget {
   final String fichaId;
   final Color color;
   final bool abastecimiento;
+  final String? reporteId;
   const FichaPdfView({
     super.key,
     required this.fichaId,
     required this.color,
     this.abastecimiento = false,
+    this.reporteId,
   });
   @override
   State<FichaPdfView> createState() => _FichaPdfState();
@@ -25,6 +27,7 @@ class _FichaPdfState extends State<FichaPdfView> {
   Uint8List? _pdf;
   String _archivo = 'Ficha.pdf';
   String? _error;
+  String? _estadoArchivo;
   bool _cargando = true;
   @override
   void initState() {
@@ -43,6 +46,7 @@ class _FichaPdfState extends State<FichaPdfView> {
         body: {
           'ficha_id': widget.fichaId,
           'tipo': widget.abastecimiento ? 'ABASTECIMIENTO' : 'FICHA',
+          if (widget.reporteId != null) 'reporte_id': widget.reporteId,
         },
       );
       if (respuesta.data is! Map) {
@@ -58,6 +62,12 @@ class _FichaPdfState extends State<FichaPdfView> {
       setState(() {
         _pdf = contenido;
         _archivo = datos['archivo'] as String;
+        _estadoArchivo = switch (datos['estado_archivo']) {
+          'SUBIDO' => 'Archivado en Google Drive',
+          'ERROR' ||
+          'ERROR_CAPTURA' => 'Archivo pendiente de revisión en Jefatura',
+          _ => 'En cola de archivo automático',
+        };
         _cargando = false;
       });
     } on FunctionException catch (e) {
@@ -85,7 +95,28 @@ class _FichaPdfState extends State<FichaPdfView> {
       colorPrincipal: widget.color,
     ),
     child: Scaffold(
-      appBar: AppBar(title: const Text('PDF de cierre · A4')),
+      appBar: AppBar(
+        title: const Text('PDF de cierre · A4'),
+        actions: [
+          IconButton(
+            tooltip: 'Actualizar estado del archivo',
+            onPressed: _cargando ? null : _cargar,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+        bottom: _estadoArchivo == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(30),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    _estadoArchivo!,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+      ),
       body: _cargando
           ? Center(child: CircularProgressIndicator(color: widget.color))
           : _error != null

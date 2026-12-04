@@ -49,7 +49,7 @@ export async function crearFichaPdf(ficha: Dato, opciones: { emitido?: Date; eje
   const regular = await doc.embedFont(archivos[0], { subset: true }), negrita = await doc.embedFont(archivos[1], { subset: true });
   const acento = color(paleta[texto(ficha.area_tema_color)] ?? "C62828");
   const emitido = opciones.emitido ?? new Date(), codigo = texto(ficha.numero_ficha) || "Ficha sin código";
-  doc.setTitle(`${codigo} - Reporte de cierre`); doc.setAuthor("SITRA-Luz"); doc.setCreator("SITRA-Luz - Plantilla HU-026 v1"); doc.setCreationDate(emitido);
+  doc.setTitle(`${codigo} - Reporte de cierre`); doc.setAuthor("SITRA-Luz"); doc.setCreator("SITRA-Luz - Plantilla HU-026 v1.1"); doc.setCreationDate(emitido);
   let pagina!: PDFPage;
   let y = 0, traza = false;
   const abastecimiento = opciones.abastecimiento === true;
@@ -221,25 +221,76 @@ export async function crearFichaPdf(ficha: Dato, opciones: { emitido?: Date; eje
   escribir("Orden cronológico, del registro al cierre. Fechas y horas de Perú (UTC-05).", 8, regular, gris); y -= 8;
   const ordenados = [...eventos].sort((a, b) => (Date.parse(texto(a.fecha_evento)) || 0) - (Date.parse(texto(b.fecha_evento)) || 0) || texto(a.id).localeCompare(texto(b.id)));
   if (!ordenados.length) escribir("No se encontraron eventos de auditoría. No se reconstruyen acciones por suposición.", 9, regular, gris);
-  for (const [i, e] of ordenados.entries()) {
-    cabida(80);
-    escribir(`${i + 1}. ${etiqueta(e.tipo_evento)}`, 10, negrita, acento);
-    escribir(`${fecha(e.fecha_evento)} | ${texto(e.usuario_nombre) || "Sistema"}${texto(e.usuario_rol) ? ` - ${etiqueta(e.usuario_rol)}` : ""}`, 8, negrita);
-    if (texto(e.area_origen) || texto(e.area_destino)) escribir(`Recorrido: ${etiqueta(e.area_origen) || "No registrado"} > ${etiqueta(e.area_destino) || "No registrado"}`, 8);
-    if (texto(e.medicamento_nombre) || texto(e.numero_lote) || e.cantidad != null) escribir([texto(e.medicamento_nombre), texto(e.numero_lote) ? `Lote ${texto(e.numero_lote)}` : "", e.cantidad != null ? `${numero(e.cantidad)} und.` : ""].filter(Boolean).join(" | "), 8);
-    if (texto(e.descripcion)) escribir(texto(e.descripcion), 8);
-    const extra = e.detalles_extra && typeof e.detalles_extra === "object" ? e.detalles_extra as Dato : {};
-    const vistos = new Set([texto(e.descripcion)]);
-    for (const k of ["motivo", "justificacion", "observacion", "notas"]) {
-      if (typeof extra[k] === "string" && texto(extra[k]) && !vistos.has(texto(extra[k]))) { escribir(`${etiqueta(k)}: ${texto(extra[k])}`, 8); vistos.add(texto(extra[k])); }
+  type Linea = { texto: string; size: number; font: PDFFont; color: ReturnType<typeof rgb> };
+  function tarjetas(columnas: number): Linea[][] {
+    const anchoColumna = (ancho - (columnas - 1) * 22) / columnas - 30;
+    return ordenados.map((e, i) => {
+      const r: Linea[] = [];
+      const agregar = (t: string, fuerte = false, destacado = false) => {
+        const size = fuerte ? (columnas === 1 ? 9 : 8.5) : (columnas === 1 ? 8 : 7.5);
+        const font = fuerte ? negrita : regular;
+        r.push(...envolver(t, anchoColumna, size, font).map((texto) => ({ texto, size, font, color: destacado ? acento : fuerte ? tinta : gris })));
+      };
+      agregar(`${i + 1}. ${etiqueta(e.tipo_evento)}`, true, true);
+      agregar(fecha(e.fecha_evento));
+      agregar(`${texto(e.usuario_nombre) || "Sistema"}${texto(e.usuario_rol) ? ` - ${etiqueta(e.usuario_rol)}` : ""}`, true);
+      if (texto(e.area_origen) || texto(e.area_destino)) agregar(`${etiqueta(e.area_origen) || "No registrado"} > ${etiqueta(e.area_destino) || "No registrado"}`);
+      const producto = [texto(e.medicamento_nombre), texto(e.numero_lote) ? `Lote ${texto(e.numero_lote)}` : "", e.cantidad != null ? `${numero(e.cantidad)} und.` : ""].filter(Boolean).join(" | ");
+      if (producto) agregar(producto);
+      if (texto(e.descripcion)) agregar(texto(e.descripcion));
+      const extra = e.detalles_extra && typeof e.detalles_extra === "object" ? e.detalles_extra as Dato : {};
+      const vistos = new Set([texto(e.descripcion)]);
+      for (const k of ["motivo", "justificacion", "observacion", "notas"]) {
+        if (typeof extra[k] === "string" && texto(extra[k]) && !vistos.has(texto(extra[k]))) { agregar(`${etiqueta(k)}: ${texto(extra[k])}`); vistos.add(texto(extra[k])); }
+      }
+      return r;
+    });
+  }
+  const altoTarjeta = (ls: Linea[]) => ls.length * 11 + 17;
+  const unaColumna = tarjetas(1);
+  const columnas = unaColumna.reduce((n, ls) => n + altoTarjeta(ls), 0) <= y - fondo ? 1 : 2;
+  const tarjetasFinales = columnas === 1 ? unaColumna : tarjetas(2);
+  if (columnas === 2) { escribir("Lectura: columna izquierda de arriba abajo y después columna derecha.", 7, regular, gris); y -= 3; }
+  let inicioColumna = y, columnaActual = 0, cursor = y;
+  const anchoColumna = (ancho - (columnas - 1) * 22) / columnas;
+  let limite = fondo;
+  // Equilibrar las dos columnas cuando todos los eventos caben en una A4.
+  if (columnas === 2) {
+    const alturas = tarjetasFinales.map(altoTarjeta), total = alturas.reduce((a, b) => a + b, 0), disponible = inicioColumna - fondo;
+    let acumulado = 0, mejor = disponible, distancia = Infinity;
+    for (const h of alturas) {
+      acumulado += h;
+      if (acumulado <= disponible && total - acumulado <= disponible && Math.abs(total / 2 - acumulado) < distancia) {
+        mejor = acumulado; distancia = Math.abs(total / 2 - acumulado);
+      }
     }
-    y -= 8;
-    pagina.drawLine({ start: { x: margen, y }, end: { x: margen + ancho, y }, thickness: .5, color: linea }); y -= 10;
+    if (distancia < Infinity) limite = inicioColumna - mejor - .1;
+  }
+  function siguienteColumna() {
+    if (++columnaActual < columnas) { cursor = inicioColumna; limite = fondo; return; }
+    nueva(); escribir("Continuación de la trazabilidad", 11, negrita, acento); y -= 8;
+    columnaActual = 0; inicioColumna = y; cursor = y; limite = fondo;
+  }
+  for (const ls of tarjetasFinales) {
+    const alto = altoTarjeta(ls);
+    if (cursor - alto < limite && alto <= inicioColumna - fondo) siguienteColumna();
+    let offset = 0;
+    while (offset < ls.length) {
+      if (cursor - 39 < fondo) siguienteColumna();
+      const cantidad = Math.min(ls.length - offset, Math.max(1, Math.floor((cursor - fondo - 17) / 11)));
+      const altoParte = cantidad * 11 + 17, x = margen + columnaActual * (anchoColumna + 22);
+      pagina.drawLine({ start: { x: x + 5, y: cursor - 5 }, end: { x: x + 5, y: cursor - altoParte + 2 }, thickness: 1.2, color: linea });
+      pagina.drawCircle({ x: x + 5, y: cursor - 5, size: 3.6, color: acento, borderColor: rgb(1, 1, 1), borderWidth: 1 });
+      pagina.drawRectangle({ x: x + 17, y: cursor - altoParte + 5, width: anchoColumna - 17, height: altoParte - 5, color: suave });
+      ls.slice(offset, offset + cantidad).forEach((l, j) => pagina.drawText(l.texto, { x: x + 23, y: cursor - 11 - j * 11, font: l.font, size: l.size, color: l.color }));
+      cursor -= altoParte; offset += cantidad;
+      if (offset < ls.length) siguienteColumna();
+    }
   }
   const paginas = doc.getPages();
   paginas.forEach((p, i) => {
     p.drawLine({ start: { x: margen, y: 40 }, end: { x: A4[0] - margen, y: 40 }, thickness: .5, color: linea });
-    p.drawText(`SITRA-Luz | ${fecha(emitido)} | Plantilla 1.0`, { x: margen, y: 27, font: regular, size: 6.5, color: gris });
+    p.drawText(`SITRA-Luz | ${fecha(emitido)} | Plantilla 1.1`, { x: margen, y: 27, font: regular, size: 6.5, color: gris });
     const paginacion = `${i + 1} / ${paginas.length}`;
     p.drawText(paginacion, { x: A4[0] - margen - regular.widthOfTextAtSize(paginacion, 8), y: 27, font: negrita, size: 8, color: gris });
   });

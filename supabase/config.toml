@@ -25,3 +25,8 @@ verify_jwt = false
 # JWT + perfil activo + permisos del lector en obtener_detalle_ficha_hu007.
 verify_jwt = false
 static_files = ["./functions/generar-ficha-pdf/assets/*.ttf"]
+
+[functions.despachar-reportes]
+# Secreto de cron o sesión válida de Administración/Jefatura, verificados dentro.
+verify_jwt = false
+static_files = ["./functions/generar-ficha-pdf/assets/*.ttf"]

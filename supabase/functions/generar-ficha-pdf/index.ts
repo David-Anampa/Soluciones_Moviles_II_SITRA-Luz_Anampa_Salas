@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cors, json, server } from "../_shared/drive-central.ts";
-import { crearFichaPdf, adaptarAbastecimiento } from "./plantilla.ts";
+import { adaptarAbastecimiento } from "./plantilla.ts";
+import { pdfReporte, nombreReporte, rutaReporte, Reporte } from "../_shared/archivo-reportes.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -37,16 +38,33 @@ Deno.serve(async (req) => {
       ficha = data;
     }
     if (!["ENTREGADO", "CANCELADO"].includes(ficha.estado)) return json(409, { error: "La ficha todavía no ha terminado su ciclo." });
-    const bytes = await crearFichaPdf(ficha, { abastecimiento });
-    const filename = `${String(ficha.numero_ficha).replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
-    const { error: audit } = await db.from("auditoria_trazabilidad").insert({ tipo_evento: "FICHA_PDF_GENERADO", usuario_id: session.user.id, entidad_referencia_id: input.ficha_id, tabla_referencia: "reportes_pdf", descripcion: "Reporte PDF A4 de registro cerrado generado para consulta", detalles_extra: { reporte_ficha_id: input.ficha_id, tipo_reporte: abastecimiento ? "ABASTECIMIENTO" : "FICHA", archivo: filename, plantilla: "1.0", estado: ficha.estado_reporte ?? ficha.estado } });
+    const tipo = abastecimiento ? "ABASTECIMIENTO" : "FICHA";
+    let query = db.from("reportes_cierre").select("*").eq("tipo", tipo).eq("registro_id", input.ficha_id);
+    if (input.reporte_id != null) {
+      if (typeof input.reporte_id !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.reporte_id)) return json(400, { error: "Reporte no válido." });
+      query = query.eq("id", input.reporte_id);
+    } else query = query.eq("estado_final", ficha.estado_reporte ?? ficha.estado);
+    const { data: found, error: finding } = await query.order("creado_en", { ascending: false }).limit(1).maybeSingle();
+    if (finding) return json(503, { error: "No se pudo consultar el archivo del cierre." });
+    let reporte = found as Reporte | null;
+    if (!reporte && input.reporte_id) return json(403, { error: "El reporte no corresponde a este registro." });
+    if (!reporte) {
+      const { data: id, error: capturing } = await db.rpc("capturar_reporte_cierre_servidor", { p_tipo: tipo, p_id: input.ficha_id, p_origen: "EXPORTACION_MANUAL" });
+      if (capturing || !id) return json(503, { error: "No se pudo conservar el cierre para generar su PDF." });
+      const { data } = await db.from("reportes_cierre").select("*").eq("id", id).single();
+      reporte = data as Reporte;
+    }
+    const bytes = await pdfReporte(reporte!);
+    const filename = nombreReporte(reporte!);
+    const { error: audit } = await db.from("auditoria_trazabilidad").insert({ tipo_evento: "FICHA_PDF_GENERADO", usuario_id: session.user.id, entidad_referencia_id: input.ficha_id, tabla_referencia: "reportes_pdf", descripcion: "Reporte PDF A4 de registro cerrado generado para consulta", detalles_extra: { reporte_ficha_id: input.ficha_id, tipo_reporte: abastecimiento ? "ABASTECIMIENTO" : "FICHA", archivo: filename, plantilla: "1.1", estado: ficha.estado_reporte ?? ficha.estado } });
     if (audit) return json(503, { error: "No se pudo registrar la generación del reporte. Reintenta." });
     let base64 = "";
     for (let i = 0; i < bytes.length; i += 24576) base64 += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
-    const cierre = new Date(String(ficha.fecha_cierre_abastecimiento ?? (ficha.estado === "CANCELADO" ? ficha.fecha_anulacion : ficha.fecha_entrega)));
-    const mes = Number.isNaN(cierre.valueOf()) ? null : new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Lima", year: "numeric", month: "2-digit" }).format(cierre);
-    return json(200, { archivo: filename, pdf: base64, carpeta: ["SITRA-Luz", mes,
-      abastecimiento ? ficha.envio_directo ? "Envíos de Almacén" : "Solicitudes de Farmacia" : ficha.tipo_ficha === "NEONATOLOGIA" ? "Neonatología" : "General"], subida_automatica: false });
+    return json(200, { archivo: filename, pdf: base64,
+      reporte_id: reporte!.id, estado_archivo: reporte!.estado, advertencia_archivo: reporte!.ultimo_error,
+      carpeta: reporte!.fecha_cierre ? rutaReporte(reporte!) : ["SITRA-Luz", null, reporte!.tipo_carpeta],
+      enlace: reporte!.estado === "SUBIDO" && reporte!.drive_id ? `https://drive.google.com/file/d/${reporte!.drive_id}/view` : null,
+      subida_automatica: true });
   } catch {
     return json(503, { error: "No se pudo generar el PDF completo. No se alteró la ficha ni sus existencias." });
   }

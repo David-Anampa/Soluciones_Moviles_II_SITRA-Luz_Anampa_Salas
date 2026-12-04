@@ -15,7 +15,7 @@ Orden obligatorio: cabecera y datos agrupados, medicamentos, otro apartado de in
 
 Fecha/hora en Perú. Solo ENTREGADO/CANCELADO en fichas clínicas; COMPLETADO/CANCELADO/RECHAZADO en abastecimiento. Mostrar estado y motivo reales. No convertir preparado o despachado en recibido. Recepción neta descuenta reingresos documentados; cuando falta información no presentar cero como dato conocido. Un traslado de Almacén a Farmacia no es consumo del paciente.
 
-Archivo: CODIGO_DEL_REGISTRO.pdf (sin nombres de pacientes ni prefijo Ficha_). Destino futuro acordado: SITRA-Luz / YYYY-MM del cierre en Perú / TIPO DE FICHA. Tipos: General, Neonatología, Solicitudes de Farmacia y Envíos de Almacén. Si falta fecha de cierre, no inventar mes para archivar.
+Archivo: CODIGO_DEL_REGISTRO.pdf (sin nombres de pacientes ni prefijo Ficha_). Destino implementado: SITRA-Luz / YYYY-MM del cierre en Perú / TIPO DE FICHA. Tipos: General, Neonatología, Solicitudes de Farmacia y Envíos de Almacén. Si falta fecha de cierre, no inventar mes para archivar.
 
 ## Implementado
 
@@ -23,7 +23,7 @@ Motor compartido en supabase/functions/generar-ficha-pdf/plantilla.ts, pdf-lib y
 
 Cronología en hoja separada: acciones, fecha/hora, usuario/rol, áreas, producto/lote/cantidad, descripción y motivos disponibles. Cuenta usuarios por ID, no por nombre ni suposición; un receptor solo preasignado no se cuenta como participante si no hay recepción. No inventar acciones. Historial de abastecimiento incorpora ID/rol/áreas con la migración migracion_historial_abastecimiento_pdf_2026_12_04.sql, preservando permisos y claves existentes.
 
-Endpoint generar-ficha-pdf desplegado: getUser + perfil activo y consulta con JWT del lector, usando las RPC existentes de detalle/historial para respetar áreas y roles. El cliente solo envía ID/tipo, nunca el contenido de la ficha. No admite registros en curso. Auditoría de generación con responsable; no modifica stock ni estado. Retorna PDF, nombre y ruta lógica futura, con subida_automatica=false.
+Endpoint generar-ficha-pdf desplegado: getUser + perfil activo y consulta con JWT del lector, usando las RPC existentes de detalle/historial para respetar áreas y roles. El cliente solo envía ID/tipo, nunca el contenido de la ficha. No admite registros en curso. Auditoría de generación con responsable; no modifica stock ni estado. Retorna PDF, nombre y ruta de archivo y estado de la cola, con subida_automatica=true.
 
 Vista previa con printing: icono PDF en detalle de ficha clínica cerrada y en detalle de abastecimiento cerrado (vista compartida de Almacén/Farmacia/Jefatura). A4 fijo, posibilidad de imprimir o compartir localmente. Los fallos se muestran y permiten reintentar. Se añadió plugin nativo: volver a ejecutar flutter run, no solo hot reload.
 
@@ -34,4 +34,10 @@ Vista previa con printing: icono PDF en detalle de ficha clínica cerrada y en d
 - Endpoint sin sesión HTTP 401.
 - Ejemplos externos al repositorio, con datos ficticios, generados con el mismo motor. Cuatro muestras de dos páginas A4 y una variante anulada/extensa de cuatro páginas. Todas las páginas renderizadas e inspeccionadas: separación, nombres largos, cantidades, firmas, continuación y traza en hoja nueva. No hubo pruebas funcionales de la app ni cambios en fichas reales.
 
-Pendiente: aceptación visual del usuario, recorrido móvil de impresión/compartición, fotografía estable de datos al cierre, persistencia/versiones y subida automática/reintentos/idempotencia de HU-027. La vista previa actual genera desde los datos disponibles al consultarla; no prometer que una nueva exportación posterior a editar catálogos conserve los nombres antiguos. Los PDF ya descargados son archivos independientes. No cerrar HU-026/027 por haber creado las plantillas.
+Pendiente: aceptación visual y recorrido móvil de impresión/compartición; autorización central de Google y subida real. No cerrar HU-026/027 sin esa validación.
+
+## Archivo automático y cronología 1.1 — 04/12/2026
+
+Captura inmutable al cierre con disparadores diferidos, PDF privado persistido y cola automática desplegados. Las siguientes exportaciones reutilizan los mismos bytes, aunque cambie el catálogo. La traza tiene línea vertical, nodos y tarjetas; usa dos columnas si no cabe en una, manteniendo todos los eventos y continuando en otra A4 cuando sea necesario. Inspección visual de 14 páginas de seis muestras ficticias, incluida una cronología de diez eventos en dos columnas.
+
+Se prepararon en servidor los seis cierres existentes (cuatro fichas y dos abastecimientos), marcados como recuperación histórica actual, sin afirmar captura en la fecha original. Estado ESPERA_DRIVE y SHA-256 registrado en los seis. No se modificaron stock ni estados clínicos. Véase ARCHIVO_AUTOMATICO_HU027_2026-12-04.md.

@@ -1083,7 +1083,7 @@ fotografía estable al cierre y archivo/subida/versionado. No está cerrada.
   apellidos del recién nacido, habitación y tipo de parto si están registrados.
   Omitir campos ajenos: DNI/HC, CIE-10, dosis/días, anestesia/alquileres,
   especialidades y firmas manuscritas que la aplicación no almacena.
-- [ ] PDF por ficha al finalizar su ciclo (completa/recibida o anulada/rechazada
+- [x] PDF por ficha al finalizar su ciclo (completa/recibida o anulada/rechazada
   conforme al flujo real; en fichas el estado actual de cancelación es CANCELADO).
   No inventar un estado RECHAZADO ni presentar una ficha anulada como consumo.
   Tablas de Medicamentos e Insumos separadas según la clasificación de cada ítem,
@@ -1093,12 +1093,11 @@ fotografía estable al cierre y archivo/subida/versionado. No está cerrada.
   usuarios/roles, áreas origen-destino, cantidades, lotes y justificaciones
   disponibles; resumen de usuarios únicos por ID y áreas documentadas, sin
   inventar participantes ni atribuir eventos de Sistema a una persona.
-- [ ] Al cierre, guardar una fotografía estable del reporte. Cambios posteriores
+- [x] Al cierre, guardar una fotografía estable del reporte. Cambios posteriores
   de catálogo no deben reescribir PDFs archivados. Un fallo de Drive no debe
   revertir ni bloquear la operación clínica; dejar envío pendiente con reintento.
-  Destino central SITRA-Luz con subcarpetas por tipo de reporte. El mecanismo de
-  generación/cola/subida/versionado aún está pendiente, no acreditado por OAuth.
-- [ ] Generador con cabecera, médico, área, financiamiento, fechas/usuarios y
+  Destino central SITRA-Luz con subcarpetas por tipo de reporte. Captura, PDF privado y cola desplegados; Drive pendiente de autorización real.
+- [x] Generador con cabecera, médico, área, financiamiento, fechas/usuarios y
   tablas separadas medicamentos/dispositivos, sin depender de datos actuales que
   reescriban la historia. Paginación, nombres largos, tildes y totales legibles.
 - [x] Icono PDF en detalles cerrados, vista previa A4 con imprimir/compartir y errores visibles.
@@ -1108,7 +1107,7 @@ fotografía estable al cierre y archivo/subida/versionado. No está cerrada.
 
 - [ ] P026-1: **Ejecuta:** Propuesta pendiente de acordar: Farmacia exporta; Jefatura valida el documento.
   **Recibe / consulta:** Jefatura compara el PDF con la ficha guardada.
-  **Partida:** No ejecutable hasta implementar HU-026 y acordar permisos de exportación/formato. Fichas General y Neonatología, suficientes ítems y una entrega parcial de prueba; no cambiar estados para fabricar el documento.
+  **Partida:** Generador desplegado; permisos existentes de detalle de ficha y formato acordado. Fichas General y Neonatología, suficientes ítems y una entrega parcial de prueba; no cambiar estados para fabricar el documento.
   **Comprobar:** General/Neonatología, varias páginas y entrega parcial: PDF fiel al formato y a la ficha guardada, sin ítems cortados ni cantidades intercambiadas.
 - [ ] P026-2: **Ejecuta:** Rol exportador por confirmar al implementar; propuesta: Farmacia.
   **Recibe / consulta:** Usuario autorizado abre/recibe el archivo; Jefatura valida.
@@ -1118,8 +1117,8 @@ fotografía estable al cierre y archivo/subida/versionado. No está cerrada.
 ### HU-027 — Subir PDF a Google Drive
 
 **Estado actualizado 04/12:** conexión central y compartición implementadas y
-desplegadas; autorización Google por el propietario pendiente. Generación/subida
-de PDF y automatización de cierres todavía pendientes; HU-027 no está completa.
+desplegadas, junto con captura de cierre, PDF privado y cola automática.
+Autorización Google por el propietario y comprobación de subida real pendientes; HU-027 no está completa.
 
 **Por definir / desarrollar:**
 
@@ -1131,16 +1130,16 @@ de PDF y automatización de cierres todavía pendientes; HU-027 no está complet
 - [ ] Propietario autoriza Google y valida conexión, lectura y compartición real.
   No se ha autorizado en nombre del usuario. Desconexión/revocación gestionada
   desde Google; existe reautorización, aún falta flujo propio de desconexión.
-- [ ] Subir el PDF real de HU-026, mostrar éxito/error y guardar identificador/link
+- [x] Implementar subida del PDF real de HU-026, mostrar éxito/error y guardar identificador/link
   del archivo y relación con ficha/versión, fecha y responsable.
-- [ ] Clave de operación para reintentos, política de versiones y recuperación
+- [x] Clave de operación para reintentos, política de versiones y recuperación
   cuando Drive recibió el archivo pero la app perdió la respuesta.
 
 **Por probar:**
 
 - [ ] P027-1: **Ejecuta:** Administración prepara integración; identidad Google autorizada concede acceso; rol de envío aún por acordar.
   **Recibe / consulta:** Jefatura o destinatario autorizado comprueba carpeta y archivo.
-  **Partida:** No ejecutable hasta implementar HU-026/027, definir dueño de carpeta y OAuth/cuenta de servicio. Ser Administrador en SITRA no concede permisos de Google Drive automáticamente.
+  **Partida:** Generador y cola desplegados; propietario sitraluzap@gmail.com debe autorizar Google. Ser Administrador en SITRA no concede permisos de Google Drive automáticamente.
   **Comprobar:** autorización, carpeta correcta, acceso denegado y revocación.
 - [ ] P027-2: **Ejecuta:** Rol de envío por acordar; propuesta: Farmacia usando PDF generado; servidor ejecuta con credencial autorizada.
   **Recibe / consulta:** Jefatura/destinatario con permiso verifica enlace y versión.
@@ -1712,4 +1711,18 @@ Cambio de correo habilitado en Editar usuario: Auth/perfil y sincronización rec
 
 ## Ampliación de plantillas y destino — 04/12/2026
 
-Se añadieron Solicitud de Farmacia a Almacén y Envío directo de Almacén a Farmacia. PDF siempre con código del registro como nombre. Estructura futura sustituye la ruta anterior sin mes: SITRA-Luz / mes de cierre YYYY-MM (Perú) / tipo de ficha. Medicamentos e insumos separados; firmas al final de la parte documental y traza desde una hoja nueva. Motor y vista previa implementados; congelación de cierre/subida automática todavía pendientes. Ver PLANTILLAS_PDF_HU026_2026-12-04.md.
+Se añadieron Solicitud de Farmacia a Almacén y Envío directo de Almacén a Farmacia. PDF siempre con código del registro como nombre. Estructura futura sustituye la ruta anterior sin mes: SITRA-Luz / mes de cierre YYYY-MM (Perú) / tipo de ficha. Medicamentos e insumos separados; firmas al final de la parte documental y traza desde una hoja nueva. Motor, vista previa, captura inmutable y cola automática implementados; autorización y prueba real de subida pendientes. Ver PLANTILLAS_PDF_HU026_2026-12-04.md.
+
+
+## HU-026/027 — automatización desplegada, 04/12/2026
+
+- [x] Captura de cierre diferida sin bloquear stock/operación clínica por errores de archivo; recuperación histórica identificada.
+- [x] PDF privado e inmutable; SHA-256, códigos de fichero y ruta SITRA-Luz / YYYY-MM (cierre Perú) / tipo.
+- [x] Cron cada minuto, reintentos y leases; IDs persistidos de archivos/carpetas para recuperar respuestas perdidas sin duplicados.
+- [x] Cronología vertical A4, una/dos columnas, preservando todos los eventos. Catorce páginas de muestras ficticias renderizadas e inspeccionadas.
+- [x] Generación real en servidor de seis cierres existentes: cuatro fichas y dos abastecimientos; seis PDF privados preparados en ESPERA_DRIVE. No cambia sus estados ni cantidades.
+- [x] Deno check y flutter analyze --no-pub aprobados. No se compila release por encargo del usuario.
+- [ ] Propietario: Jefatura → Archivo de reportes → Conectar cuenta central → autorizar sitraluzap@gmail.com. Comprobar que los seis pendientes se archiven, carpeta/mes/tipo y acceso compartido.
+- [ ] Usuario: vista previa móvil, impresión A4, cronología y nuevo cierre real autorizado. No equivale a aceptación por pruebas de código.
+
+Detalles: ARCHIVO_AUTOMATICO_HU027_2026-12-04.md. El envío es del servidor; ningún rol introduce claves de Google en Flutter.
