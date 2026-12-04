@@ -162,7 +162,7 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
   /// Abre el formulario precargado con [u]. Si hubo cambios, recarga el listado.
   Future<void> _editar(UsuarioAdministrativo u) => _abrirFormulario(u);
 
-  /// Navega al formulario compartido por HU-021 y HU-022 y refresca al volver con éxito.
+  /// Relee al volver: un cambio de correo puede quedar parcialmente sincronizado.
   Future<void> _abrirFormulario(UsuarioAdministrativo? u) async {
     final guardado = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -173,8 +173,10 @@ class _UsuariosAdminViewState extends State<UsuariosAdminView> {
         ),
       ),
     );
-    if (guardado != true || !mounted) return;
-    _mensaje(u == null ? 'Usuario creado.' : 'Cambios guardados.');
+    if (!mounted) return;
+    if (guardado == true) {
+      _mensaje(u == null ? 'Usuario creado.' : 'Cambios guardados.');
+    }
     await _cargar();
   }
 

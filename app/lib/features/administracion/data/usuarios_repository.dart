@@ -380,6 +380,48 @@ class UsuariosRepository {
   Future<void> editar(String id, UsuarioBorrador datos) =>
       _administrar('EDITAR', id, datos.toJson());
 
+  Future<Map<String, dynamic>?> estadoCambioCorreo(String id) async {
+    final datos = await _client.rpc(
+      'estado_cambio_correo_usuario',
+      params: {'p_usuario': id},
+    );
+    return datos == null ? null : Map<String, dynamic>.from(datos as Map);
+  }
+
+  Future<void> cancelarCambioCorreo(String operacion) => _client.rpc(
+    'cancelar_cambio_correo_usuario',
+    params: {'p_operacion': operacion},
+  );
+
+  Future<Map<String, dynamic>> cambiarCorreo({
+    String? id,
+    String? anterior,
+    String? nuevo,
+    String? operacion,
+  }) async {
+    try {
+      final respuesta = await _client.functions.invoke(
+        'cambiar-correo-usuario',
+        body: {
+          if (operacion != null) 'operacion_id': operacion,
+          if (id != null) 'id': id,
+          if (anterior != null) 'anterior': anterior,
+          if (nuevo != null) 'nuevo': nuevo,
+        },
+      );
+      final datos = Map<String, dynamic>.from(respuesta.data as Map);
+      if (datos['error'] != null) throw StateError('${datos['error']}');
+      return datos;
+    } on FunctionException catch (error) {
+      final detalle = error.details;
+      throw StateError(
+        detalle is Map && detalle['error'] is String
+            ? detalle['error'] as String
+            : 'No se pudo confirmar el cambio. Actualiza para consultar su estado antes de reintentar.',
+      );
+    }
+  }
+
   /// Habilita o deshabilita al usuario. `activo` es el estado deseado, no una inversión.
   /// Nunca elimina: deshabilitar conserva su historial y bloquea el acceso.
   Future<void> cambiarEstado(String id, {required bool activo}) =>

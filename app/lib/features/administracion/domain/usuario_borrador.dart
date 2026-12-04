@@ -2,7 +2,8 @@
 ///
 /// Es un objeto de valor inmutable: separa lo que el formulario captura de cómo
 /// se transmite al servidor. No contiene la contraseña ni el correo de acceso,
-/// porque ambos pertenecen a Supabase Auth y solo se usan al crear la cuenta.
+/// porque pertenecen a Supabase Auth. El cambio administrativo de correo usa
+/// una operación separada y recuperable, con sincronización de acceso a Drive.
 class UsuarioBorrador {
   final String nombres, apellidos, nombreUsuario, cargo, rol;
   final List<String> areas;

@@ -25,3 +25,7 @@ Flutter analyze --no-pub sin observaciones. Deno check de ambas funciones sin er
 Todavía falta que el usuario autorice sitraluzap@gmail.com. Si Google OAuth está en modo de prueba, incluir ese correo como usuario de prueba; revisar también que Google Drive API esté habilitada en el proyecto del cliente OAuth. Es un paso manual del propietario, no se pide su contraseña.
 
 La generación de PDF, cola automática al cerrar fichas, subcarpetas por tipo, subida, versiones y reintentos todavía no están implementados. Esta entrega prepara conexión y compartición, NO cierra HU-026/027. Abrir carpeta en Google requiere que el navegador use una cuenta que tenga permiso; compartir desde SITRA requiere una sesión válida de Jefatura/Administración.
+
+## Cambios de correo de usuarios
+
+Implementada sincronización administrativa por operación recuperable. Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md: trasladar solo permisos existentes, confirmar nuevo antes de retirar antiguo, reintento y auditoría. La propiedad central no cambia al editar un perfil.

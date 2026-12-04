@@ -1,5 +1,17 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Correo editable por Administración — 04/12/2026
+
+Formulario de usuarios permite cambiar correo con confirmación roja, tipografía
+existente y campos en paneles blancos. No añadir otro correo de Drive: archivo
+central independiente. Mostrar pendientes recuperables, Reintentar sincronización
+y cancelación únicamente antes de que Auth cambie. No bloquear Nombre de usuario.
+Sincronizar permiso previo de Drive sin conceder acceso a quien no lo tenía;
+confirmar nuevo antes de retirar antiguo. Conservar UUID/historial y auditoría.
+Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md. Esta regla sustituye la antigua
+restricción que impedía editar correos y lo asociaba al Drive individual.
+
+
 ## Archivo central de reportes — 04/12/2026
 
 Vista de Jefatura azul: SeccionMenu en panel blanco, campos y botones bajo

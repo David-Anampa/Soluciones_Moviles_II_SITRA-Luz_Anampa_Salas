@@ -16,3 +16,7 @@ verify_jwt = false
 [functions.drive-oauth-callback]
 # Retorno de Google: state de un uso, caducidad, PKCE e identidad verificada.
 verify_jwt = false
+
+[functions.cambiar-correo-usuario]
+# getUser + comprobación explícita de Administrador activo en servidor.
+verify_jwt = false

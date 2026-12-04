@@ -1703,3 +1703,7 @@ búsqueda GTIN/escáner y concentrar IA en el panel de fotos. No se retiró el i
   tiene evidencia por consola, sin atribuirle una nueva prueba manual al usuario.
 
 [Flujo vigente](AJUSTE_FLUJO_CAPTURAS_HU014_2026_11_30.md).
+
+## Ajuste administrativo transversal — 04/12/2026
+
+Cambio de correo habilitado en Editar usuario: Auth/perfil y sincronización recuperable del permiso previo de Drive, con confirmación y auditoría. Desplegado; Flutter analyze y comprobaciones de permisos por lectura aprobados. No se cambiaron correos reales ni se acredita aceptación funcional. Revisar CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md para flujo y verificaciones manuales. No cierra HU-026/027.

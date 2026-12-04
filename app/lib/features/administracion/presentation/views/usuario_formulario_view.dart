@@ -57,6 +57,10 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
   bool get _cargoConKits => cargoPermiteKits(_cargo.text);
   String? _error;
   bool _areasAjustadas = false;
+  late String _correoGuardado;
+  Map<String, dynamic>? _cambioCorreo;
+  String? _errorCambioCorreo, _avisoCorreo;
+  bool _cargandoCambioCorreo = false;
 
   /// Indica si el formulario edita un perfil existente.
   bool get _edita => widget.usuario != null;
@@ -75,6 +79,7 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
     _apellidos = TextEditingController(text: u?.apellidos ?? '');
     _usuario = TextEditingController(text: u?.usuario ?? '');
     _correo = TextEditingController(text: u?.correo ?? '');
+    _correoGuardado = (u?.correo ?? '').trim().toLowerCase();
     _clave = TextEditingController();
     _cargo = TextEditingController(text: u?.cargo ?? '');
     _puedeGestionarKits = u?.puedeGestionarKits ?? false;
@@ -88,6 +93,108 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
     };
     _aplicarAreasDelRol();
     _cargarCatalogos();
+    if (_edita) _cargarCambioCorreo();
+  }
+
+  Future<void> _cargarCambioCorreo() async {
+    setState(() {
+      _cargandoCambioCorreo = true;
+      _errorCambioCorreo = null;
+    });
+    try {
+      final cambio = await widget.repositorio.estadoCambioCorreo(
+        widget.usuario!.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _cambioCorreo = cambio;
+        if (cambio != null) {
+          _correoGuardado =
+              '${cambio[cambio['auth_actualizado'] == true ? 'nuevo' : 'anterior']}';
+          _correo.text = '${cambio['nuevo']}';
+        }
+        _cargandoCambioCorreo = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorCambioCorreo = UsuariosRepository.mensajeError(e);
+          _cargandoCambioCorreo = false;
+        });
+      }
+    }
+  }
+
+  void _resultadoCorreo(Map<String, dynamic> r, String anterior, String nuevo) {
+    setState(() {
+      if (r['actualizado'] == true) _correoGuardado = '${r['correo']}';
+      _cambioCorreo = r['pendiente'] == true
+          ? {
+              'id': r['operacion_id'],
+              'anterior': anterior,
+              'nuevo': nuevo,
+              'auth_actualizado': r['actualizado'],
+              'ultimo_error': r['advertencia'],
+            }
+          : null;
+      _avisoCorreo = r['pendiente'] == true
+          ? '${r['actualizado'] == true ? 'El correo ya se actualizó.' : 'El correo todavía no se cambió.'} ${r['advertencia'] ?? 'Reintenta la sincronización.'}'
+          : r['advertencia'] as String?;
+    });
+  }
+
+  Future<void> _reintentarCorreo() async {
+    if (_guardando || _cambioCorreo == null) return;
+    final cambio = _cambioCorreo!;
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      final r = await widget.repositorio.cambiarCorreo(
+        operacion: '${cambio['id']}',
+      );
+      if (!mounted) return;
+      _resultadoCorreo(r, '${cambio['anterior']}', '${cambio['nuevo']}');
+      if (r['pendiente'] != true) {
+        MensajesApp.mostrar(
+          context,
+          _avisoCorreo ?? 'Correo y acceso sincronizados.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = UsuariosRepository.mensajeError(e));
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  Future<void> _cancelarCambioCorreo() async {
+    if (_guardando || _cambioCorreo == null) return;
+    final confirmado = await MensajesApp.confirmar(
+      context,
+      titulo: 'Cancelar cambio de correo',
+      mensaje:
+          'Se conservará el correo de acceso anterior. Los demás datos del perfil ya guardados no se revierten.',
+      accion: 'Cancelar cambio',
+      cancelar: 'Volver',
+    );
+    if (!confirmado || !mounted) return;
+    setState(() => _guardando = true);
+    try {
+      await widget.repositorio.cancelarCambioCorreo('${_cambioCorreo!['id']}');
+      if (mounted) {
+        setState(() {
+          _cambioCorreo = null;
+          _avisoCorreo = null;
+          _correo.text = _correoGuardado;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = UsuariosRepository.mensajeError(e));
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
   }
 
   /// Carga referencias del servidor antes de permitir guardar la colegiatura.
@@ -206,10 +313,31 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
   /// Ignora pulsaciones repetidas mientras hay un guardado en curso.
   Future<void> _guardar() async {
     if (_guardando ||
+        _cargandoCambioCorreo ||
         _cargandoCatalogos ||
         _catalogos == null ||
         !_formKey.currentState!.validate()) {
       return;
+    }
+    final nuevoCorreo = _correo.text.trim().toLowerCase();
+    final anteriorCorreo = _correoGuardado;
+    final cambiaCorreo = _edita && nuevoCorreo != anteriorCorreo;
+    if (cambiaCorreo && _errorCambioCorreo != null) {
+      setState(
+        () => _error = 'Actualiza el estado del correo antes de cambiarlo.',
+      );
+      return;
+    }
+    if (cambiaCorreo && _cambioCorreo == null) {
+      final continuar = await MensajesApp.confirmar(
+        context,
+        titulo: 'Confirmar cambio de correo',
+        accion: 'Guardar cambios',
+        iconoAccion: Icons.mark_email_read_outlined,
+        mensaje:
+            'El correo de acceso cambiará de $anteriorCorreo a $nuevoCorreo. Si ya tenía acceso a Drive, se trasladará al nuevo correo y se retirará el anterior tras confirmar el nuevo acceso. Si Google falla, quedará pendiente para reintentar. Se conservarán su identidad e historial.',
+      );
+      if (!continuar || !mounted) return;
     }
     if (_cargoConKits &&
         _rol == 'ENFERMERIA' &&
@@ -225,10 +353,38 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
       _guardando = true;
       _error = null;
     });
+    var perfilGuardado = false;
     try {
       final datos = _borrador();
       if (_edita) {
         await widget.repositorio.editar(widget.usuario!.id, datos);
+        perfilGuardado = true;
+        if (cambiaCorreo || _cambioCorreo != null) {
+          final cambio = _cambioCorreo;
+          final r = await widget.repositorio.cambiarCorreo(
+            id: cambio == null ? widget.usuario!.id : null,
+            anterior: cambio == null ? anteriorCorreo : null,
+            nuevo: cambio == null ? nuevoCorreo : null,
+            operacion: cambio?['id'] as String?,
+          );
+          if (!mounted) return;
+          _resultadoCorreo(
+            r,
+            '${cambio?['anterior'] ?? anteriorCorreo}',
+            nuevoCorreo,
+          );
+          if (r['pendiente'] == true) {
+            setState(() => _guardando = false);
+            return;
+          }
+          if (_avisoCorreo != null) {
+            MensajesApp.mostrar(
+              context,
+              _avisoCorreo!,
+              tipo: TipoMensaje.advertencia,
+            );
+          }
+        }
       } else {
         await widget.repositorio.crear(
           datos,
@@ -240,7 +396,8 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = UsuariosRepository.mensajeError(e);
+          _error =
+              '${perfilGuardado ? 'Los demás datos del perfil se guardaron. No se pudo confirmar el cambio de correo: ' : ''}${UsuariosRepository.mensajeError(e)}';
           _guardando = false;
         });
       }
@@ -326,11 +483,12 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
                       Icons.mail_outline_rounded,
                       validador: UsuarioValidadores.correoAcceso,
                       teclado: TextInputType.emailAddress,
-                      soloLectura: _edita,
+                      soloLectura: _cambioCorreo != null,
                       ayuda: _edita
-                          ? 'Se usa para el acceso y la vinculación con Drive. No se modifica desde aquí.'
-                          : 'Se usa para el acceso y la vinculación con Drive, previa autorización de Google.',
+                          ? 'Administración puede cambiar el correo de acceso y sincronizar su permiso de Drive, si ya lo tenía.'
+                          : 'Se utiliza para iniciar sesión en SITRA-Luz.',
                     ),
+                    if (_edita) ..._estadoCorreoWidgets(),
                     if (!_edita) _campoContrasena(),
                     if (_edita)
                       // Una sola zona evita acumular los separadores de la sección.
@@ -395,6 +553,41 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
       ),
     );
   }
+
+  List<Widget> _estadoCorreoWidgets() => [
+    if (_cargandoCambioCorreo) const LinearProgressIndicator(),
+    if (_errorCambioCorreo != null) ...[
+      MensajesApp.nota(
+        'No se pudo consultar el estado del correo: $_errorCambioCorreo',
+        tipo: TipoMensaje.advertencia,
+      ),
+      FilledButton.tonalIcon(
+        onPressed: _guardando ? null : _cargarCambioCorreo,
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Actualizar estado del correo'),
+      ),
+    ],
+    if (_cambioCorreo != null) ...[
+      const SizedBox(height: 12),
+      MensajesApp.nota(
+        _avisoCorreo ??
+            '${_cambioCorreo!['auth_actualizado'] == true ? 'El correo de acceso ya cambió.' : 'Cambio de correo pendiente.'} ${_cambioCorreo!['ultimo_error'] ?? ''}',
+        tipo: TipoMensaje.advertencia,
+      ),
+      const SizedBox(height: 12),
+      FilledButton.tonalIcon(
+        onPressed: _guardando ? null : _reintentarCorreo,
+        icon: const Icon(Icons.sync_rounded),
+        label: const Text('Reintentar sincronización'),
+      ),
+      if (_cambioCorreo!['auth_actualizado'] != true)
+        TextButton.icon(
+          onPressed: _guardando ? null : _cancelarCambioCorreo,
+          icon: const Icon(Icons.close_rounded),
+          label: const Text('Cancelar cambio de correo'),
+        ),
+    ],
+  ];
 
   /// Muestra solo los campos aplicables, sin añadir otro campo de profesión.
   List<Widget> _camposProfesionales() {
@@ -730,7 +923,11 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
         child: const Text('Cancelar'),
       ),
       FilledButton.icon(
-        onPressed: (_guardando || _cargandoCatalogos || _catalogos == null)
+        onPressed:
+            (_guardando ||
+                _cargandoCambioCorreo ||
+                _cargandoCatalogos ||
+                _catalogos == null)
             ? null
             : _guardar,
         icon: _guardando
