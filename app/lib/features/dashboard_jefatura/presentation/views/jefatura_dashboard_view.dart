@@ -1,5 +1,6 @@
 import '../widgets/alertas_inicio_jefatura.dart';
 import 'dashboard_supervision_view.dart';
+import 'archivo_reportes_view.dart';
 import '../../../almacen/presentation/views/solicitudes_abastecimiento_view.dart';
 import 'package:flutter/material.dart';
 import '../../../dashboard_almacen/presentation/views/gestion_inventario_almacen_view.dart';
@@ -157,6 +158,16 @@ class JefaturaDashboardView extends StatelessWidget {
                   children: [
                     CuadriculaPanel(
                       children: [
+                        BotonModulo(
+                          color: AppColors.jefaturaColor,
+                          nombre: 'Archivo de reportes',
+                          icono: Icons.folder_shared_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const ArchivoReportesView(),
+                            ),
+                          ),
+                        ),
                         BotonModulo(
                           color: AppColors.jefaturaColor,
                           nombre: 'Historial de Almacén',

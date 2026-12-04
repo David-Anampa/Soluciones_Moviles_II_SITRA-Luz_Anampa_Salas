@@ -1,5 +1,15 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Archivo central de reportes — 04/12/2026
+
+Vista de Jefatura azul: SeccionMenu en panel blanco, campos y botones bajo
+TemaPedidos. Conectar cuenta central, Abrir carpeta, Compartir como lector y
+Consultar accesos. Confirmación previa a compartir indica alcance actual/futuro
+y auditoría. No mostrar secretos ni contraseñas. Administración entra por módulo
+Jefatura conservando su identidad. Propietario sitraluzap@gmail.com, NO Drive
+personal de cada usuario. Contexto de conexión actualizado en CONEXION_DRIVE_OAUTH.
+
+
 ## Jefatura: dashboard, valoración y alertas — 04/12/2026
 
 Pedidos de Farmacia a Almacén añade dona de estados con cantidades, porcentajes

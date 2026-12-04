@@ -1071,8 +1071,32 @@ de PDF/impresión. No se acredita implementación por tener la HU documentada.
 
 **Por definir / desarrollar:**
 
-- [ ] Disponer del formato oficial aceptado y decidir si el documento usa los
-  datos solicitados o entregados según el estado, identificándolo claramente.
+- [x] Referencias físicas recibidas el 04/12: listado de Neonatología,
+  hoja de consumo SOP y receta/hoja de atención. No se copiarán datos personales,
+  firmas ni fotografías de pacientes al repositorio. Son referencias de formato,
+  no datos para sembrar ni instrucciones para añadir campos clínicos.
+- [ ] Implementar dos plantillas adaptadas a los datos de SITRA: Neonatología
+  y General con nombre del área (Hospitalización, SOP, Emergencias, etc.).
+  General: paciente/procedencia/diagnóstico-motivo, médico, financiamiento,
+  código/fechas/turno/prioridad y responsables. Neonatología añade madre,
+  apellidos del recién nacido, habitación y tipo de parto si están registrados.
+  Omitir campos ajenos: DNI/HC, CIE-10, dosis/días, anestesia/alquileres,
+  especialidades y firmas manuscritas que la aplicación no almacena.
+- [ ] PDF por ficha al finalizar su ciclo (completa/recibida o anulada/rechazada
+  conforme al flujo real; en fichas el estado actual de cancelación es CANCELADO).
+  No inventar un estado RECHAZADO ni presentar una ficha anulada como consumo.
+  Tablas de Medicamentos e Insumos separadas según la clasificación de cada ítem,
+  con nombre completo, laboratorio y cantidades solicitadas/realmente recibidas.
+  Preparado/despachado no equivale a recibido: reflejar reingresos y anulaciones.
+- [ ] Trazabilidad al final: cronología de acciones, fechas y horas de Perú,
+  usuarios/roles, áreas origen-destino, cantidades, lotes y justificaciones
+  disponibles; resumen de usuarios únicos por ID y áreas documentadas, sin
+  inventar participantes ni atribuir eventos de Sistema a una persona.
+- [ ] Al cierre, guardar una fotografía estable del reporte. Cambios posteriores
+  de catálogo no deben reescribir PDFs archivados. Un fallo de Drive no debe
+  revertir ni bloquear la operación clínica; dejar envío pendiente con reintento.
+  Destino central SITRA-Luz con subcarpetas por tipo de reporte. El mecanismo de
+  generación/cola/subida/versionado aún está pendiente, no acreditado por OAuth.
 - [ ] Generador con cabecera, médico, área, financiamiento, fechas/usuarios y
   tablas separadas medicamentos/dispositivos, sin depender de datos actuales que
   reescriban la historia. Paginación, nombres largos, tildes y totales legibles.
@@ -1091,18 +1115,20 @@ de PDF/impresión. No se acredita implementación por tener la HU documentada.
 
 ### HU-027 — Subir PDF a Google Drive
 
-**Evidencia de ausencia:** no se encontró cliente, autorización ni subida a Drive
-en el código de la app. Un correo en perfil y una clave Gemini no conceden ese acceso.
+**Estado actualizado 04/12:** conexión central y compartición implementadas y
+desplegadas; autorización Google por el propietario pendiente. Generación/subida
+de PDF y automatización de cierres todavía pendientes; HU-027 no está completa.
 
 **Por definir / desarrollar:**
 
-- [x] Identidad/destino acordados el 04/12: Drive personal de cada usuario,
-  mismo correo registrado por Administración; carpeta SITRA-Luz / tipo de reporte.
-  Credencial web OAuth y URI preparadas; secretos verificados en Supabase, JSON
-  en archivo cifrado fuera de Git. Ver CONEXION_DRIVE_OAUTH_2026-12-04.md.
-- [ ] Implementar OAuth por usuario, permisos mínimos, callback con state seguro,
-  verificación de identidad, tokens cifrados, desconexión y tratamiento de errores.
-  La conexión y la subida aún no están implementadas; no declarar HU-027 completa.
+- [x] Destino central aprobado, sustituye propuesta personal: cuenta
+  sitraluzap@gmail.com y carpeta SITRA-Luz, compartida por Jefatura desde SITRA
+  como lectura. Ver CONEXION_DRIVE_OAUTH_2026-12-04.md.
+- [x] Código OAuth central, PKCE/state de un uso, identidad verificada, tokens
+  cifrados en Vault, endpoint y vista de conexión/compartición auditada desplegados.
+- [ ] Propietario autoriza Google y valida conexión, lectura y compartición real.
+  No se ha autorizado en nombre del usuario. Desconexión/revocación gestionada
+  desde Google; existe reautorización, aún falta flujo propio de desconexión.
 - [ ] Subir el PDF real de HU-026, mostrar éxito/error y guardar identificador/link
   del archivo y relación con ficha/versión, fecha y responsable.
 - [ ] Clave de operación para reintentos, política de versiones y recuperación

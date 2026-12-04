@@ -8,3 +8,11 @@ verify_jwt = false
 [functions.enviar-notificacion-prueba]
 # La función valida sesión y destinatario mediante auth.getUser().
 verify_jwt = false
+
+[functions.drive-central]
+# Valida JWT mediante auth.getUser y perfil activo de Administración/Jefatura.
+verify_jwt = false
+
+[functions.drive-oauth-callback]
+# Retorno de Google: state de un uso, caducidad, PKCE e identidad verificada.
+verify_jwt = false
