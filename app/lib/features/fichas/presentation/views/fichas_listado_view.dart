@@ -1222,11 +1222,16 @@ class _TarjetaFichaItem extends StatelessWidget {
                       texto:
                           'Despachado: ${ficha.totalUnidadesEntregadas}/${ficha.totalUnidadesSolicitadas} und.',
                     ),
-                    if (ficha.montoTotalSolicitado > 0)
+                    if (ficha.items.isNotEmpty)
                       _ChipResumen(
                         icono: Icons.payments_outlined,
                         texto:
-                            'S/ ${(ficha.estado == 'SOLICITADO' ? ficha.montoTotalSolicitado : ficha.montoTotalEntregado).toStringAsFixed(2)}',
+                            (ficha.estado == 'SOLICITADO'
+                                    ? ficha.montoTotalSolicitado
+                                    : ficha.montoTotalEntregado) ==
+                                null
+                            ? 'Sin valoración'
+                            : 'S/ ${(ficha.estado == 'SOLICITADO' ? ficha.montoTotalSolicitado! : ficha.montoTotalEntregado!).toStringAsFixed(2)}',
                       ),
                   ],
                 ),

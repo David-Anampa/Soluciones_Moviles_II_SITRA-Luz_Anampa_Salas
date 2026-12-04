@@ -943,11 +943,11 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                     '${ficha.totalUnidadesEntregadas} / ${ficha.totalUnidadesSolicitadas} und.',
                 destacado: true,
               ),
-              if (ficha.montoTotalSolicitado > 0)
+              if (ficha.items.isNotEmpty)
                 _DatoDetalle(
-                  etiqueta: 'Valorización referencial Kairos',
+                  etiqueta: 'Valorización del pedido',
                   valor:
-                      'Solicitado: S/ ${ficha.montoTotalSolicitado.toStringAsFixed(2)} · Despachado: S/ ${ficha.montoTotalEntregado.toStringAsFixed(2)}',
+                      'Solicitado: ${ficha.montoTotalSolicitado == null ? 'Sin valoración' : 'S/ ${ficha.montoTotalSolicitado!.toStringAsFixed(2)}'} · Despachado: ${ficha.montoTotalEntregado == null ? 'Sin valoración' : 'S/ ${ficha.montoTotalEntregado!.toStringAsFixed(2)}'}',
                 ),
             ],
           ),
@@ -1107,28 +1107,24 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
                                     ),
                                 ],
                               ),
-                              if (item.precioUnitarioAplicado != null ||
-                                  item.precioKairosAplicado != null ||
-                                  (item.porcentajeDescuentoAplicado ?? 0) >
-                                      0) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  [
-                                    if (item.precioUnitarioAplicado != null)
-                                      'Neto: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}'
-                                    else if (item.precioKairosAplicado != null)
-                                      'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
-                                    if ((item.porcentajeDescuentoAplicado ??
-                                            0) >
-                                        0)
-                                      'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
-                                  ].join(' · '),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF64748B),
-                                  ),
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  item.precioUnitarioAplicado == null
+                                      ? 'Cargo unitario: sin precio registrado'
+                                      : 'Cargo unitario: S/ ${item.precioUnitarioAplicado!.toStringAsFixed(2)}',
+                                  if (ficha.tipoAtencion != 'PARTICULAR' &&
+                                      item.precioKairosAplicado != null)
+                                    'Kairos: S/ ${item.precioKairosAplicado!.toStringAsFixed(2)}',
+                                  if ((item.porcentajeDescuentoAplicado ?? 0) >
+                                      0)
+                                    'Desc. ${item.porcentajeDescuentoAplicado!.toStringAsFixed(0)}%',
+                                ].join(' · '),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
                                 ),
-                              ],
+                              ),
                             ],
                           ),
                         ),

@@ -1,5 +1,28 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## Cargos de fichas por atención — 04/12/2026
+
+Particular usa precio_venta del medicamento, descuento cero. Seguro/Convenio usa
+precio_kairos y aplica porcentaje del financiamiento solamente a productos
+incluidos en financiamiento_medicamentos. Mantener cobertura actual por producto,
+sin inventar topes por cantidad. Compra es independiente y corresponde a costos
+de inventario, no a la base del cargo. El servidor calcula/redondea por unidad y
+guarda el precio_unitario_aplicado en cada ficha, conservando idempotencia/auditoría.
+Migración migracion_cargos_ficha_venta_particular_2026_12_04.sql aplicada.
+
+Faltantes quedan nulos: Particular sin venta no cae a Kairos; Seguro/Convenio sin
+Kairos no cae a venta. Cero válido (por ejemplo, descuento 100%) se muestra como
+cero. Subtotales/totales de ficha no reemplazan faltantes por Kairos o cero: mostrar
+Sin valoración. Cantidad despachada cero implica importe despachado cero, sin
+inventar un precio. Detalle se llama Valorización del pedido, no Kairos para todos;
+cargo unitario faltante se indica expresamente. Mantener colores del área/módulo.
+No reescribir fichas/cargos pasados ni completar sus precios con valores actuales.
+La corrección histórica sigue pendiente de costos y confirmación del usuario.
+Verificación de fórmula por SELECT (sin fichas/stock nuevos): Particular,
+Seguro con/sin cobertura, descuento 100%, nulos y acceso privado: PASS.
+Flutter analyze sin observaciones; aceptación funcional manual pendiente.
+
+
 ## Resumen y estadísticas del inicio administrativo — 03/12/2026
 
 Acción rápida Kardex reutiliza BotonModulo a ancho completo: pastel, borde blanco,

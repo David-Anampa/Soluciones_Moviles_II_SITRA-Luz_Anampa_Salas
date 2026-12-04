@@ -666,12 +666,15 @@ class FichaRegistradaItem {
 
   bool get esDespachoParcial => cantidadEntregada < cantidadSolicitada;
 
-  double get subtotalSolicitado =>
-      (precioUnitarioAplicado ?? precioKairosAplicado ?? 0) *
-      cantidadSolicitada;
+  double? get subtotalSolicitado => precioUnitarioAplicado == null
+      ? null
+      : precioUnitarioAplicado! * cantidadSolicitada;
 
-  double get subtotalEntregado =>
-      (precioUnitarioAplicado ?? precioKairosAplicado ?? 0) * cantidadEntregada;
+  double? get subtotalEntregado => cantidadEntregada == 0
+      ? 0
+      : precioUnitarioAplicado == null
+      ? null
+      : precioUnitarioAplicado! * cantidadEntregada;
 
   factory FichaRegistradaItem.fromMap(Map<String, dynamic> map) {
     final rawLotes = map['lotes_despachados'];
@@ -845,11 +848,15 @@ class FichaRegistrada {
   int get totalUnidadesEntregadas =>
       items.fold<int>(0, (acc, i) => acc + i.cantidadEntregada);
 
-  double get montoTotalSolicitado =>
-      items.fold<double>(0, (acc, i) => acc + i.subtotalSolicitado);
+  double? get montoTotalSolicitado =>
+      items.any((i) => i.subtotalSolicitado == null)
+      ? null
+      : items.fold<double>(0, (acc, i) => acc + i.subtotalSolicitado!);
 
-  double get montoTotalEntregado =>
-      items.fold<double>(0, (acc, i) => acc + i.subtotalEntregado);
+  double? get montoTotalEntregado =>
+      items.any((i) => i.subtotalEntregado == null)
+      ? null
+      : items.fold<double>(0, (acc, i) => acc + i.subtotalEntregado!);
 
   bool get tieneDespachoParcial =>
       estado != 'SOLICITADO' &&
