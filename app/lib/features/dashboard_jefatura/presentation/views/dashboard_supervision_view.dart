@@ -494,13 +494,13 @@ class _SupervisionState extends State<DashboardSupervisionView> {
         esResumen: true,
         children: [
           _indicador(
-            'Consumo al costo',
-            solesDashboard(consumo['costo']),
-            sinCosto > 0 || sinDetalle > 0 || sinFecha > 0
+            'Consumo',
+            solesDashboard(consumo['valor']),
+            sinValor > 0 || sinDetalle > 0 || sinFecha > 0
                 ? 'Valoración incompleta'
                 : '${consumo['unidades']} und. netas recibidas',
             Icons.medical_services_outlined,
-            () => _detalle('CONSUMO', 'Consumo al costo'),
+            () => _detalle('CONSUMO', 'Consumo'),
           ),
           _indicador(
             'Pedidos de áreas',

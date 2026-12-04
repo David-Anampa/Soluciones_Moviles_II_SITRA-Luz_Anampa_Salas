@@ -16,8 +16,12 @@ cero. Subtotales/totales de ficha no reemplazan faltantes por Kairos o cero: mos
 Sin valoración. Cantidad despachada cero implica importe despachado cero, sin
 inventar un precio. Detalle se llama Valorización del pedido, no Kairos para todos;
 cargo unitario faltante se indica expresamente. Mantener colores del área/módulo.
-No reescribir fichas/cargos pasados ni completar sus precios con valores actuales.
-La corrección histórica sigue pendiente de costos y confirmación del usuario.
+Excepción única autorizada el 04/12/2026: se actualizaron cargos existentes con
+Venta/Kairos y financiamientos actuales cuando había precio disponible, con auditoría.
+No modificar costos históricos ni stock. En adelante, los cambios de precios
+solo afectan pedidos registrados después del cambio. La tarjeta Consumo muestra
+el cargo aplicado por unidades recibidas; costo separado. Costos históricos
+incompletos todavía necesitan conciliación.
 Verificación de fórmula por SELECT (sin fichas/stock nuevos): Particular,
 Seguro con/sin cobertura, descuento 100%, nulos y acceso privado: PASS.
 Flutter analyze sin observaciones; aceptación funcional manual pendiente.
