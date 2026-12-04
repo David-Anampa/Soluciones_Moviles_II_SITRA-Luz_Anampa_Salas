@@ -1,5 +1,17 @@
 # Uniformidad visual y colores de SITRA-Luz
 
+## PDF A4 y archivo de cierre — 04/12/2026
+
+Plantillas General, Neonatología, Solicitud de Farmacia y Envío directo de Almacén.
+A4 vertical, datos ordenados por zonas, medicamentos e insumos separados,
+espacios de firma con nombres registrados, traza en hoja nueva. No dibujar firmas.
+Nombre del PDF: código del registro.pdf. Destino: SITRA-Luz / mes de cierre en
+Perú YYYY-MM / tipo de ficha. No usar nombres de pacientes en archivos.
+Colores del área en fichas y del origen en abastecimiento. Vista previa de PDF
+conserva color del detalle desde donde se abrió. No inventar campos médicos ni
+acciones históricas. Contexto PLANTILLAS_PDF_HU026_2026-12-04.md.
+
+
 ## Correo editable por Administración — 04/12/2026
 
 Formulario de usuarios permite cambiar correo con confirmación roja, tipografía

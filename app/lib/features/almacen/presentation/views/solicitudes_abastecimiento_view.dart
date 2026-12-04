@@ -1,4 +1,5 @@
 import '../../../../core/services/periodo_consulta_pedidos.dart';
+import '../../../fichas/presentation/views/ficha_pdf_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../../core/widgets/mensajes_app.dart';
 import '../../../../core/utils/periodo_pedidos.dart';
@@ -741,6 +742,27 @@ class _SolicitudesAbastecimientoViewState
           iconTheme: const IconThemeData(color: Colors.white),
           elevation: 0,
           actions: [
+            if (pedidoDetalle != null &&
+                const [
+                  'COMPLETADO',
+                  'CANCELADO',
+                  'RECHAZADO',
+                ].contains(pedidoDetalle.estado))
+              IconButton(
+                tooltip: 'Ver PDF de cierre A4',
+                onPressed: vm.isSaving
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => FichaPdfView(
+                            fichaId: pedidoDetalle.id,
+                            color: themeColor,
+                            abastecimiento: true,
+                          ),
+                        ),
+                      ),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+              ),
             if (widget.solicitudId == null)
               FiltroMesPedidos(
                 inicio: _fechaInicio,

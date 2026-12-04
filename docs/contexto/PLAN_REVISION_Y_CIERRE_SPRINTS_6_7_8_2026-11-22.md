@@ -1065,9 +1065,10 @@ movimientos/stock ficticios. Esto no acredita las pruebas funcionales siguientes
 
 ### HU-026 — Exportar ficha a PDF
 
-**Evidencia de ausencia en el código revisado:** no se encontró generador de PDF
-ni integración de exportación en `app/lib`; `pubspec.yaml` no tiene dependencias
-de PDF/impresión. No se acredita implementación por tener la HU documentada.
+**Estado actualizado 04/12:** plantillas A4 y vista previa manual implementadas
+y desplegadas para fichas clínicas y ambos orígenes de abastecimiento.
+Ver PLANTILLAS_PDF_HU026_2026-12-04.md. Falta aceptación visual/funcional,
+fotografía estable al cierre y archivo/subida/versionado. No está cerrada.
 
 **Por definir / desarrollar:**
 
@@ -1075,7 +1076,7 @@ de PDF/impresión. No se acredita implementación por tener la HU documentada.
   hoja de consumo SOP y receta/hoja de atención. No se copiarán datos personales,
   firmas ni fotografías de pacientes al repositorio. Son referencias de formato,
   no datos para sembrar ni instrucciones para añadir campos clínicos.
-- [ ] Implementar dos plantillas adaptadas a los datos de SITRA: Neonatología
+- [x] Implementadas las dos plantillas adaptadas a los datos de SITRA: Neonatología
   y General con nombre del área (Hospitalización, SOP, Emergencias, etc.).
   General: paciente/procedencia/diagnóstico-motivo, médico, financiamiento,
   código/fechas/turno/prioridad y responsables. Neonatología añade madre,
@@ -1088,7 +1089,7 @@ de PDF/impresión. No se acredita implementación por tener la HU documentada.
   Tablas de Medicamentos e Insumos separadas según la clasificación de cada ítem,
   con nombre completo, laboratorio y cantidades solicitadas/realmente recibidas.
   Preparado/despachado no equivale a recibido: reflejar reingresos y anulaciones.
-- [ ] Trazabilidad al final: cronología de acciones, fechas y horas de Perú,
+- [x] Plantilla de trazabilidad en hoja A4 nueva al final: cronología de acciones, fechas y horas de Perú,
   usuarios/roles, áreas origen-destino, cantidades, lotes y justificaciones
   disponibles; resumen de usuarios únicos por ID y áreas documentadas, sin
   inventar participantes ni atribuir eventos de Sistema a una persona.
@@ -1100,7 +1101,8 @@ de PDF/impresión. No se acredita implementación por tener la HU documentada.
 - [ ] Generador con cabecera, médico, área, financiamiento, fechas/usuarios y
   tablas separadas medicamentos/dispositivos, sin depender de datos actuales que
   reescriban la historia. Paginación, nombres largos, tildes y totales legibles.
-- [ ] Acción visible para exportar/compartir y errores sin fingir que se creó archivo.
+- [x] Icono PDF en detalles cerrados, vista previa A4 con imprimir/compartir y errores visibles.
+  Validación manual móvil todavía pendiente; no confundir exportación local con subida a Drive.
 
 **Por probar:**
 
@@ -1707,3 +1709,7 @@ búsqueda GTIN/escáner y concentrar IA en el panel de fotos. No se retiró el i
 ## Ajuste administrativo transversal — 04/12/2026
 
 Cambio de correo habilitado en Editar usuario: Auth/perfil y sincronización recuperable del permiso previo de Drive, con confirmación y auditoría. Desplegado; Flutter analyze y comprobaciones de permisos por lectura aprobados. No se cambiaron correos reales ni se acredita aceptación funcional. Revisar CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md para flujo y verificaciones manuales. No cierra HU-026/027.
+
+## Ampliación de plantillas y destino — 04/12/2026
+
+Se añadieron Solicitud de Farmacia a Almacén y Envío directo de Almacén a Farmacia. PDF siempre con código del registro como nombre. Estructura futura sustituye la ruta anterior sin mes: SITRA-Luz / mes de cierre YYYY-MM (Perú) / tipo de ficha. Medicamentos e insumos separados; firmas al final de la parte documental y traza desde una hoja nueva. Motor y vista previa implementados; congelación de cierre/subida automática todavía pendientes. Ver PLANTILLAS_PDF_HU026_2026-12-04.md.

@@ -15,6 +15,7 @@ import '../../../almacen/domain/solicitud_id.dart';
 import '../../data/repositories/fichas_repository.dart';
 import '../../domain/entities/ficha_catalogo_entities.dart';
 import '../../domain/ficha_validadores.dart';
+import 'ficha_pdf_view.dart';
 
 /// Vista de detalle completo, preparación en Farmacia, despacho parcial por ítem,
 /// salida FEFO al marcar listo, recepción sin segundo descuento y anulación justificada
@@ -543,6 +544,22 @@ class _FichaDetalleAtencionViewState extends State<FichaDetalleAtencionView> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             actions: [
+              if (ficha != null &&
+                  const ['ENTREGADO', 'CANCELADO'].contains(ficha.estado))
+                IconButton(
+                  tooltip: 'Ver PDF de cierre A4',
+                  onPressed: _cargando || _procesandoAccion
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => FichaPdfView(
+                              fichaId: ficha.id,
+                              color: tema.principal,
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                ),
               IconButton(
                 tooltip: 'Recargar detalle e historial',
                 onPressed: _cargando || _procesandoAccion

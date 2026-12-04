@@ -29,3 +29,7 @@ La generación de PDF, cola automática al cerrar fichas, subcarpetas por tipo, 
 ## Cambios de correo de usuarios
 
 Implementada sincronización administrativa por operación recuperable. Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md: trasladar solo permisos existentes, confirmar nuevo antes de retirar antiguo, reintento y auditoría. La propiedad central no cambia al editar un perfil.
+
+## Formatos y ruta de archivo — actualización 04/12/2026
+
+Plantillas y vista previa manual disponibles (PLANTILLAS_PDF_HU026_2026-12-04.md); la subida automática sigue pendiente. La ruta vigente es SITRA-Luz / mes de cierre YYYY-MM en Perú / tipo (General, Neonatología, Solicitudes de Farmacia, Envíos de Almacén). El archivo se llama únicamente con el código del registro y .pdf. No crear duplicados por usuario ni rutas sin mes.
