@@ -1745,3 +1745,5 @@ Firmas electrónicas se mantienen exclusivamente como plan en PLAN_CONFIRMACIONE
 Enfermería añade selector de áreas activas autorizadas y cuarto contador Recibido por el área, acumulado de consumo recibido confirmado. No representa stock físico. Migración migracion_consulta_recepciones_area_2026_12_05.sql aplicada; no toca movimientos, recepciones ni cantidades. Transito se identifica como dirigido a Farmacia. Errores/carga no generan ceros; respuesta de un área anterior no sobrescribe una selección posterior.
 
 Verificación por SELECT del agregado existente: SOP, una recepción y tres unidades. Sin datos ficticios ni pruebas funcionales. Validación móvil pendiente: cambiar entre áreas asignadas y comprobar cantidades, barras/teclado, escáner, filtros, paginación y color celeste; Farmacia mantiene verde y tres contadores.
+
+Validación final 05/12/2026: flutter analyze --no-pub detectó un detalle de llaves de formato; corregido y repetido sobre los tres archivos modificados, sin observaciones. Sin pruebas funcionales adicionales.

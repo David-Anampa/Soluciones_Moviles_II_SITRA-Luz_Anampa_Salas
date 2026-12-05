@@ -66,8 +66,9 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
             'No se pudo consultar el área. Actualiza para comprobar tus permisos y sus recepciones.';
       });
     } finally {
-      if (mounted && revision == _revisionArea)
+      if (mounted && revision == _revisionArea) {
         setState(() => _cargandoArea = false);
+      }
     }
   }
 
