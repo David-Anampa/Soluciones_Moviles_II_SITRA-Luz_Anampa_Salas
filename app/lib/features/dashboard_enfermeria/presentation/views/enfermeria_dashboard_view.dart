@@ -299,9 +299,7 @@ class _EnfermeriaDashboardViewState extends State<EnfermeriaDashboardView>
                             icono: Icons.warehouse_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => const StockUbicacionesView(
-                                  puedeSolicitar: false,
-                                ),
+                                builder: (_) => const StockUbicacionesView(),
                               ),
                             ),
                           ),

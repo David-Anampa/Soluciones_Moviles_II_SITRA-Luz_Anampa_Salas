@@ -425,9 +425,7 @@ class _FarmaciaDashboardViewState extends State<FarmaciaDashboardView>
                             icono: Icons.warehouse_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => const StockUbicacionesView(
-                                  mostrarKardex: false,
-                                ),
+                                builder: (_) => const StockUbicacionesView(),
                               ),
                             ),
                           ),

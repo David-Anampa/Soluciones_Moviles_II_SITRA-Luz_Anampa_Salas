@@ -1,22 +1,19 @@
-import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/tema_pedidos.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
+import '../../../../core/widgets/menu_modulos.dart';
+import '../../../../core/widgets/paginacion_pedidos.dart';
+import '../../../../core/widgets/selector_catalogo.dart';
 import '../../data/repositories/stock_ubicaciones_repository.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
 import '../widgets/stock_presentacion.dart';
-import 'crear_solicitud_abastecimiento_view.dart';
-import 'kardex_producto_view.dart';
+import 'escaner_gtin_view.dart';
 
-/// HU-023: cantidades separadas; el tránsito no es disponibilidad en Farmacia.
+/// Consulta de existencias. No permite editar, despachar ni abrir el Kardex.
 class StockUbicacionesView extends StatefulWidget {
-  final bool puedeSolicitar, puedeEnviar;
-  final bool mostrarKardex;
   final StockUbicacionesRepository repositorio;
   const StockUbicacionesView({
     super.key,
-    this.puedeSolicitar = false,
-    this.puedeEnviar = false,
-    this.mostrarKardex = true,
     this.repositorio = const StockUbicacionesRepository(),
   });
   @override
@@ -25,10 +22,14 @@ class StockUbicacionesView extends StatefulWidget {
 
 class _StockUbicacionesViewState extends State<StockUbicacionesView> {
   final _buscar = TextEditingController();
+  final _scroll = ScrollController();
   List<StockUbicacionEntity> _items = [];
   bool _cargando = true;
   String? _error;
   String _filtro = 'Todos';
+  int _pagina = 0;
+  static const _porPagina = 5;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +39,7 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
   @override
   void dispose() {
     _buscar.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -47,13 +49,17 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
       _error = null;
     });
     try {
-      final datos = await widget.repositorio.cargar();
+      final datos = await widget.repositorio.cargar(incluirLaboratorio: true);
+      datos.sort((a, b) {
+        final orden = a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase());
+        return orden == 0 ? a.id.compareTo(b.id) : orden;
+      });
       if (mounted) setState(() => _items = datos);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(
           () => _error =
-              'No se pudo consultar el stock real. Revisa la conexión y la migración.',
+              'No se pudieron consultar las existencias. Revisa la conexión y vuelve a intentar.',
         );
       }
     } finally {
@@ -61,26 +67,46 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
     }
   }
 
-  Future<void> _abrir(StockUbicacionEntity item) async {
-    await Navigator.of(context).push(
+  Future<void> _escanear() async {
+    final codigo = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CrearSolicitudAbastecimientoView(
-          iniciadoPorAlmacen: widget.puedeEnviar,
-          productoInicial: item,
-          repositorio: widget.repositorio,
+        builder: (_) => EscanerGtinView(
+          devolverCodigo: true,
+          rolVisual: TemaPedidos.rolActual(context),
         ),
       ),
     );
-    if (mounted) await _cargar();
+    if (!mounted || codigo == null || codigo.trim().isEmpty) return;
+    setState(() {
+      _buscar.text = codigo.trim();
+      _pagina = 0;
+    });
+  }
+
+  void _cambiarPagina(int pagina) {
+    setState(() => _pagina = pagina);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final q = _buscar.text.trim().toLowerCase();
-    final visibles = _items.where((p) {
-      if (!('${p.nombre} ${p.principioActivo} ${p.gtin}'.toLowerCase().contains(
-        q,
-      ))) {
+    final rol = TemaPedidos.rolActual(context);
+    final color = TemaPedidos.colorRol(rol);
+    final q = normalizarEtiquetaCatalogo(_buscar.text.trim());
+    final filtrados = _items.where((p) {
+      if (q.isNotEmpty &&
+          ![
+            p.nombre,
+            p.principioActivo,
+            p.gtin,
+            p.laboratorio,
+          ].any((s) => normalizarEtiquetaCatalogo(s).contains(q))) {
         return false;
       }
       if (_filtro == 'Falta en Farmacia') {
@@ -89,10 +115,16 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
       if (_filtro == 'En tránsito') return p.transito > 0;
       return true;
     }).toList();
+    final buscando = _buscar.text.trim().isNotEmpty;
+    final paginas = (filtrados.length / _porPagina).ceil().clamp(1, 1 << 30);
+    final pagina = _pagina.clamp(0, paginas - 1);
+    final visibles = buscando
+        ? filtrados
+        : filtrados.skip(pagina * _porPagina).take(_porPagina).toList();
     return Theme(
-      data: temaStock(context),
+      data: TemaPedidos.aplicar(context, rol),
       child: Scaffold(
-        backgroundColor: stockFondo,
+        backgroundColor: const Color(0xFFF5F6FA),
         appBar: AppBar(
           toolbarHeight: DisenoAdaptable.altoCabecera(
             context,
@@ -102,183 +134,229 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
             'Consultar existencias',
             style: TextStyle(fontSize: 18),
           ),
+          actions: [
+            IconButton(
+              onPressed: _cargando ? null : _cargar,
+              tooltip: 'Actualizar existencias',
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
         ),
-        body: ContenidoAdaptable(
-          anchoMaximo: 1100,
-          padding: EdgeInsets.zero,
-          child: SafeArea(
-            child: _cargando
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: _cargar,
-                    color: TemaPedidos.colorRol(TemaPedidos.rolActual(context)),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        StockSeccion(
-                          color: TemaPedidos.colorRol(
-                            TemaPedidos.rolActual(context),
-                          ),
-                          titulo: 'Disponibilidad real',
-                          icono: Icons.inventory_2_outlined,
-                          children: [
-                            const Text(
-                              'Farmacia muestra solo lo recibido y disponible. Almacén conserva lo que aún no ha enviado.',
-                              style: TextStyle(height: 1.5),
-                            ),
-                            TextField(
+        body: SafeArea(
+          child: ContenidoAdaptable(
+            anchoMaximo: 1100,
+            padding: EdgeInsets.zero,
+            child: RefreshIndicator(
+              onRefresh: _cargar,
+              color: color,
+              child: ListView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  SeccionMenu(
+                    titulo: 'Buscar productos',
+                    icono: Icons.manage_search_rounded,
+                    color: color,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextField(
                               controller: _buscar,
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (_) => setState(() => _pagina = 0),
                               decoration: InputDecoration(
-                                labelText: 'Buscar producto o código',
+                                labelText: 'Nombre o código de barras',
                                 prefixIcon: Icon(
                                   Icons.search_rounded,
-                                  color: TemaPedidos.colorRol(
-                                    TemaPedidos.rolActual(context),
-                                  ),
+                                  color: color,
                                 ),
+                                suffixIcon: _buscar.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Limpiar búsqueda',
+                                        icon: const Icon(Icons.close_rounded),
+                                        onPressed: () => setState(() {
+                                          _buscar.clear();
+                                          _pagina = 0;
+                                        }),
+                                      ),
                               ),
                             ),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final f in [
-                                  'Todos',
-                                  'Falta en Farmacia',
-                                  'En tránsito',
-                                ])
-                                  ChoiceChip(
-                                    label: Text(f),
-                                    selected: _filtro == f,
-                                    selectedColor: stockPastel,
-                                    onSelected: (_) =>
-                                        setState(() => _filtro = f),
-                                  ),
-                              ],
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            height: 52,
+                            width: 52,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: _escanear,
+                              child: const Tooltip(
+                                message: 'Escanear código de barras',
+                                child: Icon(Icons.qr_code_scanner_rounded),
+                              ),
                             ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SelectorCatalogo(
+                        value: _filtro,
+                        decoration: const InputDecoration(
+                          labelText: 'Disponibilidad',
+                          prefixIcon: Icon(Icons.filter_alt_outlined),
                         ),
-                        if (_error != null)
-                          StockSeccion(
-                            color: TemaPedidos.colorRol(
-                              TemaPedidos.rolActual(context),
-                            ),
-                            titulo: 'Consulta no disponible',
-                            icono: Icons.error_outline,
-                            children: [
-                              Text(_error!),
-                              TextButton.icon(
-                                onPressed: _cargar,
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Reintentar'),
-                              ),
-                            ],
-                          ),
-                        if (_error == null && visibles.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text('No hay productos para este filtro.'),
-                          ),
-                        if (_error == null)
-                          for (final p in visibles)
-                            StockSeccion(
-                              color: TemaPedidos.colorRol(
-                                TemaPedidos.rolActual(context),
-                              ),
-                              titulo: p.nombre,
-                              icono: Icons.medication_outlined,
-                              children: [
-                                Text(
-                                  '${p.presentacion} · ${p.unidad}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF64646D),
-                                  ),
-                                ),
-                                StockContadores(
-                                  item: p,
-                                  color: TemaPedidos.colorRol(
-                                    TemaPedidos.rolActual(context),
-                                  ),
-                                ),
-                                if (widget.mostrarKardex &&
-                                    [
-                                      'ALMACEN',
-                                      'JEFATURA_FARMACIA',
-                                      'ADMINISTRADOR',
-                                    ].contains(TemaPedidos.rolActual(context)))
-                                  OutlinedButton.icon(
-                                    onPressed: () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            KardexProductoView(producto: p),
-                                      ),
-                                    ),
-                                    icon: const Icon(Icons.timeline_rounded),
-                                    label: const Text(
-                                      'Ver Kardex y movimientos',
-                                    ),
-                                  ),
-                                if (p.farmacia == 0 && p.almacen > 0)
-                                  const Text(
-                                    'Disponible en Almacén. Requiere traslado y recepción para utilizarse en Farmacia.',
-                                    style: TextStyle(
-                                      height: 1.5,
-                                      color: stockRojo,
-                                    ),
-                                  ),
-                                if (p.transito > 0)
-                                  const Text(
-                                    'Las unidades en tránsito aún no pueden dispensarse.',
-                                    style: TextStyle(height: 1.5),
-                                  ),
-                                if (!p.activo)
-                                  const Text(
-                                    'Producto deshabilitado. Se conserva su existencia física.',
-                                  ),
-                                if (p.almacenFisico != p.almacen ||
-                                    p.farmaciaFisico != p.farmacia)
-                                  Text(
-                                    'Físico: Almacén ${p.almacenFisico} · Farmacia ${p.farmaciaFisico}. La disponibilidad excluye lotes vencidos o deshabilitados.',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      height: 1.5,
-                                    ),
-                                  ),
-                                if (p.pendienteConciliacion)
-                                  const Text(
-                                    'Existe un despacho anterior pendiente de conciliación.',
-                                    style: TextStyle(color: stockRojo),
-                                  ),
-                                if ((widget.puedeSolicitar ||
-                                        widget.puedeEnviar) &&
-                                    p.activo &&
-                                    p.almacen > 0)
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: FilledButton.icon(
-                                      onPressed: () => _abrir(p),
-                                      icon: Icon(
-                                        widget.puedeEnviar
-                                            ? Icons.local_shipping_outlined
-                                            : Icons.add_shopping_cart_rounded,
-                                      ),
-                                      label: Text(
-                                        widget.puedeEnviar
-                                            ? 'Enviar a Farmacia'
-                                            : 'Solicitar a Almacén',
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                        items: [
+                          for (final f in [
+                            'Todos',
+                            'Falta en Farmacia',
+                            'En tránsito',
+                          ])
+                            DropdownMenuItem(value: f, child: Text(f)),
+                        ],
+                        onChanged: (f) {
+                          if (f != null) {
+                            setState(() {
+                              _filtro = f;
+                              _pagina = 0;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() {
+                            _buscar.clear();
+                            _filtro = 'Todos';
+                            _pagina = 0;
+                          }),
+                          icon: const Icon(Icons.filter_alt_off_outlined),
+                          label: const Text('Limpiar filtros'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_cargando)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  if (_error != null)
+                    SeccionMenu(
+                      titulo: 'Consulta no disponible',
+                      icono: Icons.error_outline_rounded,
+                      color: color,
+                      children: [
+                        Text(_error!),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _cargar,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Reintentar'),
+                        ),
                       ],
                     ),
-                  ),
+                  if (!_cargando && _error == null) ...[
+                    if (visibles.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No hay productos para esta búsqueda o filtro.',
+                        ),
+                      ),
+                    if (buscando && visibles.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          '${filtrados.length} coincidencias',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    for (final p in visibles) _producto(p, color),
+                    if (!buscando && filtrados.isNotEmpty)
+                      PaginacionPedidos(
+                        paginaActual: pagina + 1,
+                        totalPaginas: paginas,
+                        color: color,
+                        onAnterior: pagina > 0
+                            ? () => _cambiarPagina(pagina - 1)
+                            : null,
+                        onSiguiente: pagina + 1 < paginas
+                            ? () => _cambiarPagina(pagina + 1)
+                            : null,
+                      ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _producto(StockUbicacionEntity p, Color color) => StockSeccion(
+    color: color,
+    titulo: p.nombre,
+    icono: Icons.medication_outlined,
+    children: [
+      if (p.laboratorio.isNotEmpty)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            p.laboratorio,
+            style: const TextStyle(color: Colors.white, fontSize: 12),
+          ),
+        ),
+      if (p.gtin.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.barcode_reader, size: 18, color: color),
+              const SizedBox(width: 6),
+              Expanded(child: SelectableText('GTIN: ${p.gtin}')),
+            ],
+          ),
+        ),
+      const SizedBox(height: 8),
+      StockContadores(item: p, color: color),
+      if (p.farmacia == 0 && p.almacen > 0)
+        const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text('Disponible en Almacén; aún no recibido en Farmacia.'),
+        ),
+      if (p.transito > 0)
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text('En tránsito: todavía no disponible para dispensar.'),
+        ),
+      if (!p.activo)
+        const Text('Producto deshabilitado; se conserva su existencia física.'),
+      if (p.almacenFisico != p.almacen || p.farmaciaFisico != p.farmacia)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Físico: Almacén ${p.almacenFisico} · Farmacia ${p.farmaciaFisico}. La disponibilidad excluye lotes vencidos o deshabilitados.',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      if (p.pendienteConciliacion)
+        const Text('Existe un despacho anterior pendiente de conciliación.'),
+    ],
+  );
 }

@@ -1604,3 +1604,10 @@ correcto y no realiza acciones. Ver VALIDACION_HU008_HU009_FLUJO_Y_AVISOS_2026_1
 
 
 Archivo de reportes de Jefatura conserva azul, zonas blancas y encabezados compartidos; métricas simétricas y errores visibles. PDF A4: traza en hoja nueva con línea/nodos, una o dos columnas y continuación sin omitir eventos.
+
+
+## Consultar existencias — 04/12/2026
+
+Vista exclusivamente de lectura: sin accesos de edición, corrección, Kardex, solicitar ni enviar. Color del módulo abierto, buscador y disponibilidad en panel blanco con cabecera común. Cámara para devolver GTIN al buscador sin entrar al registro de medicamentos. Cinco productos por página al explorar con Anterior/Siguiente; al buscar texto/GTIN se muestran todas las coincidencias del catálogo cargado, respetando el filtro. Búsqueda y filtro reinician la página; recarga conserva filtros. Laboratorio en etiqueta del color de la vista; GTIN seleccionable. Contadores de Almacén, Farmacia y tránsito conservan disponibilidad real, alertas y separación de físico/no utilizable.
+
+Pendiente de definición explícita: tarjeta y filtro por áreas de Enfermería. Las recepciones actualmente son consumo y no acreditan un saldo disponible por área. No presentar entregas históricas como stock actual, ni implementar otro flujo de consumo sin acuerdo. Pregunta enviada al usuario: mostrar Recibido por el área o iniciar control de stock físico con nuevas reglas. Resto de mejoras de consulta independiente de esta decisión.
