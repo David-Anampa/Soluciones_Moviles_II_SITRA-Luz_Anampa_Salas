@@ -1,10 +1,33 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
+import '../../../fichas/domain/entities/ficha_catalogo_entities.dart';
+
+class RecepcionesAreaConsulta {
+  final List<AreaFicha> areas;
+  final String? area;
+  final Map<String, int> recibidos;
+  RecepcionesAreaConsulta(Map<String, dynamic> datos)
+    : areas = (datos['areas'] as List)
+          .map((a) => AreaFicha.fromMap(Map<String, dynamic>.from(a as Map)))
+          .toList(),
+      area = datos['area'] as String?,
+      recibidos = (datos['recibidos'] as Map).map(
+        (id, cantidad) => MapEntry(id as String, (cantidad as num).toInt()),
+      );
+}
 
 /// Lee únicamente cantidades reales; una falta de conexión nunca genera stock ficticio.
 class StockUbicacionesRepository {
   final SupabaseClient? client;
   const StockUbicacionesRepository({this.client});
+  Future<RecepcionesAreaConsulta> consultarArea({String? area}) async {
+    final datos = await (client ?? Supabase.instance.client).rpc(
+      'consultar_recepciones_area_existencias',
+      params: {'p_area': area},
+    );
+    return RecepcionesAreaConsulta(Map<String, dynamic>.from(datos as Map));
+  }
+
   Future<List<DateTime>> mesesAbastecimiento(String origen) async {
     final datos = await (client ?? Supabase.instance.client).rpc(
       'meses_disponibles_pedidos',

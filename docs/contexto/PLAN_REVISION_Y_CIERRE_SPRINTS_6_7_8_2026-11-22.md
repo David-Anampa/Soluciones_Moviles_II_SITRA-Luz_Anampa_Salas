@@ -1736,3 +1736,12 @@ El propietario autorizó la cuenta central. Consulta de servidor: seis PDF SUBID
 ### Corrección recuperable de correo pendiente
 
 Administración puede corregir el destino con Drive pendiente desde el mismo formulario. Confirmación previa, validación de duplicados, conservación de identidad/original/descartados, protección de ejecución concurrente y retirada de accesos solo después de confirmar el correcto. Migración aplicada y funciones desplegadas; no se editaron correos reales ni se acredita prueba funcional móvil. Requiere actualizar APK por cambio de formulario. Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md.
+
+
+### Consultar existencias por área — 05/12/2026
+
+Firmas electrónicas se mantienen exclusivamente como plan en PLAN_CONFIRMACIONES_ELECTRONICAS_2026-12-04.md, sin desarrollo. Consulta de existencias conserva escáner, cinco registros por página y todas las coincidencias al buscar; es solo lectura.
+
+Enfermería añade selector de áreas activas autorizadas y cuarto contador Recibido por el área, acumulado de consumo recibido confirmado. No representa stock físico. Migración migracion_consulta_recepciones_area_2026_12_05.sql aplicada; no toca movimientos, recepciones ni cantidades. Transito se identifica como dirigido a Farmacia. Errores/carga no generan ceros; respuesta de un área anterior no sobrescribe una selección posterior.
+
+Verificación por SELECT del agregado existente: SOP, una recepción y tres unidades. Sin datos ficticios ni pruebas funcionales. Validación móvil pendiente: cambiar entre áreas asignadas y comprobar cantidades, barras/teclado, escáner, filtros, paginación y color celeste; Farmacia mantiene verde y tres contadores.

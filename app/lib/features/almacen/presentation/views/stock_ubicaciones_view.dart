@@ -29,11 +29,46 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
   String _filtro = 'Todos';
   int _pagina = 0;
   static const _porPagina = 5;
+  bool _iniciada = false, _consultaAreas = false, _cargandoArea = false;
+  int _revisionArea = 0;
+  RecepcionesAreaConsulta? _recepciones;
+  String? _areaSeleccionada, _errorArea;
 
   @override
-  void initState() {
-    super.initState();
-    _cargar();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_iniciada) {
+      _iniciada = true;
+      _consultaAreas = TemaPedidos.rolActual(context) == 'ENFERMERIA';
+      _cargar();
+    }
+  }
+
+  Future<void> _cargarArea({String? area}) async {
+    final revision = ++_revisionArea;
+    setState(() {
+      _cargandoArea = true;
+      _errorArea = null;
+    });
+    try {
+      final datos = await widget.repositorio.consultarArea(area: area);
+      if (!mounted || revision != _revisionArea) return;
+      setState(() {
+        _recepciones = datos;
+        _areaSeleccionada = datos.area;
+      });
+    } catch (_) {
+      if (!mounted || revision != _revisionArea) return;
+      setState(() {
+        _recepciones = null;
+        _areaSeleccionada = null;
+        _errorArea =
+            'No se pudo consultar el área. Actualiza para comprobar tus permisos y sus recepciones.';
+      });
+    } finally {
+      if (mounted && revision == _revisionArea)
+        setState(() => _cargandoArea = false);
+    }
   }
 
   @override
@@ -48,6 +83,9 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
       _cargando = true;
       _error = null;
     });
+    final areaPendiente = _consultaAreas
+        ? _cargarArea(area: _areaSeleccionada)
+        : Future<void>.value();
     try {
       final datos = await widget.repositorio.cargar(incluirLaboratorio: true);
       datos.sort((a, b) {
@@ -63,6 +101,7 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
         );
       }
     } finally {
+      await areaPendiente;
       if (mounted) setState(() => _cargando = false);
     }
   }
@@ -228,14 +267,57 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
                         },
                       ),
                       const SizedBox(height: 8),
+                      if (_consultaAreas) ...[
+                        const SizedBox(height: 4),
+                        SelectorCatalogo(
+                          value: _areaSeleccionada,
+                          decoration: const InputDecoration(
+                            labelText: 'Área de consulta',
+                            prefixIcon: Icon(Icons.domain_outlined),
+                          ),
+                          items: [
+                            for (final area in _recepciones?.areas ?? [])
+                              DropdownMenuItem<String>(
+                                value: area.codigo,
+                                child: Text(area.nombre),
+                              ),
+                          ],
+                          onChanged: _cargandoArea
+                              ? null
+                              : (area) {
+                                  if (area == null) return;
+                                  setState(() {
+                                    _areaSeleccionada = area;
+                                    _pagina = 0;
+                                  });
+                                  _cargarArea(area: area);
+                                },
+                        ),
+                        const SizedBox(height: 8),
+                        if (_cargandoArea) const LinearProgressIndicator(),
+                        if (_errorArea != null) Text(_errorArea!),
+                        if (!_cargandoArea && _errorArea == null)
+                          Text(
+                            _areaSeleccionada == null
+                                ? 'No tienes áreas activas asignadas.'
+                                : 'Recibido por el área: acumulado de recepciones confirmadas, registrado como consumo. No representa stock disponible. El tránsito corresponde a Almacén → Farmacia.',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                      ],
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
-                          onPressed: () => setState(() {
-                            _buscar.clear();
-                            _filtro = 'Todos';
-                            _pagina = 0;
-                          }),
+                          onPressed: () {
+                            setState(() {
+                              _buscar.clear();
+                              _filtro = 'Todos';
+                              _pagina = 0;
+                            });
+                            if (_consultaAreas) _cargarArea();
+                          },
                           icon: const Icon(Icons.filter_alt_off_outlined),
                           label: const Text('Limpiar filtros'),
                         ),
@@ -334,7 +416,15 @@ class _StockUbicacionesViewState extends State<StockUbicacionesView> {
           ),
         ),
       const SizedBox(height: 8),
-      StockContadores(item: p, color: color),
+      StockContadores(
+        item: p,
+        color: color,
+        mostrarArea: _consultaAreas,
+        recibidoArea:
+            _cargandoArea || _errorArea != null || _areaSeleccionada == null
+            ? null
+            : _recepciones?.recibidos[p.id] ?? 0,
+      ),
       if (p.farmacia == 0 && p.almacen > 0)
         const Padding(
           padding: EdgeInsets.only(top: 10),

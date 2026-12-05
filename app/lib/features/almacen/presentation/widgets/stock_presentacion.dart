@@ -1,6 +1,7 @@
 import '../../../../core/theme/tema_pedidos.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/diseno_adaptable.dart';
+import '../../../../core/widgets/menu_modulos.dart';
 import '../../domain/entities/stock_ubicacion_entity.dart';
 
 const stockRojo = Color(0xFFC62828);
@@ -132,23 +133,45 @@ class StockContadores extends StatelessWidget {
   final Color color;
   final StockUbicacionEntity item;
   final bool compacto;
+  final bool mostrarArea;
+  final int? recibidoArea;
   const StockContadores({
     super.key,
     required this.item,
     this.compacto = false,
     this.color = stockRojo,
+    this.mostrarArea = false,
+    this.recibidoArea,
   });
   @override
-  Widget build(BuildContext context) => AccionesAdaptables(
-    anchoMinimo: 80,
-    separacion: 8,
-    acciones: [
-      _dato(Icons.local_pharmacy_outlined, 'Farmacia', item.farmacia),
-      _dato(Icons.warehouse_outlined, 'Almacén', item.almacen),
-      _dato(Icons.local_shipping_outlined, 'En tránsito', item.transito),
-    ],
-  );
-  Widget _dato(IconData icono, String nombre, int cantidad) => Container(
+  Widget build(BuildContext context) => mostrarArea
+      ? CuadriculaPanel(
+          esResumen: true,
+          children: [
+            _dato(Icons.warehouse_outlined, 'Almacén', item.almacen),
+            _dato(Icons.local_pharmacy_outlined, 'Farmacia', item.farmacia),
+            _dato(
+              Icons.fact_check_outlined,
+              'Recibido por el área',
+              recibidoArea,
+            ),
+            _dato(
+              Icons.local_shipping_outlined,
+              'En tránsito a Farmacia',
+              item.transito,
+            ),
+          ],
+        )
+      : AccionesAdaptables(
+          anchoMinimo: 80,
+          separacion: 8,
+          acciones: [
+            _dato(Icons.local_pharmacy_outlined, 'Farmacia', item.farmacia),
+            _dato(Icons.warehouse_outlined, 'Almacén', item.almacen),
+            _dato(Icons.local_shipping_outlined, 'En tránsito', item.transito),
+          ],
+        );
+  Widget _dato(IconData icono, String nombre, int? cantidad) => Container(
     padding: EdgeInsets.symmetric(horizontal: 6, vertical: compacto ? 7 : 12),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .08),
@@ -159,7 +182,7 @@ class StockContadores extends StatelessWidget {
         Icon(icono, color: color, size: compacto ? 18 : 21),
         SizedBox(height: compacto ? 3 : 8),
         Text(
-          '$cantidad',
+          cantidad == null ? '—' : '$cantidad',
           style: TextStyle(
             fontSize: compacto ? 16 : 19,
             fontWeight: FontWeight.w700,
