@@ -30,3 +30,14 @@ Listado de usuarios se relee al regresar del formulario, conservando sus filtros
 - Pendiente validación manual por el usuario: correo nuevo/duplicado, acceso posterior, usuario sin Drive, traslado lector a correo nuevo, retirada del anterior, error/reintento y conservar UUID/historial. Para probar Google, autorizar primero la cuenta central y compartir acceso al correo anterior.
 
 Migración migracion_cambio_correo_admin_2026_12_04.sql aplicada, incluida en setup. La conexión central y la automatización PDF siguen siendo ámbitos separados: esto no completa HU-026/027.
+
+
+## Corrección de correo pendiente — 04/12/2026
+
+Se elimina el bloqueo que impedía corregir un error tipográfico después de cambiar Auth cuando Google rechazaba el acceso. En Editar usuario el campo permanece editable aunque haya cambio pendiente: modificarlo y Guardar cambios presenta confirmación y corrige la misma operación, conservando su ID, correo original y destinos descartados. Reintentar sincronización también detecta texto editado y lleva al guardado con confirmación; nunca ignora la corrección escrita.
+
+El servidor valida Administración activa, formato, duplicados, estado pendiente y ausencia de ejecución concurrente. Relee la operación bajo lease antes de modificar Auth. Conserva su UUID y datos clínicos. La RPC de estado devuelve el correo actual de Auth, sin confundirlo con el nuevo destino todavía no aplicado. Permite incluso volver al original sin borrar el historial.
+
+Después de confirmar el acceso correcto en Google retira el acceso original y los destinos descartados, con auditoría por cada retirada. Protege al propietario central y no retira un destino descartado que pertenezca ahora a otro usuario activo. Si una retirada falla queda pendiente para reintentar. La compartición automática de jefaturas omite usuarios con cambio pendiente, para no conceder en paralelo un correo todavía equivocado.
+
+Migración migracion_corregir_correo_pendiente_2026_12_04.sql aplicada y funciones desplegadas. No se modificó ningún correo real para probar. La corrección incluye formulario Flutter: requiere actualizar el APK, a diferencia del ajuste anterior de compartición automática que era solo de servidor. Validación funcional manual pendiente: error de correo con Drive pendiente, corregir, confirmar, reabrir y verificar acceso nuevo/retirada anterior, duplicado rechazado y reintento si Google falla.

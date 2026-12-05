@@ -17,7 +17,7 @@ acciones históricas. Contexto PLANTILLAS_PDF_HU026_2026-12-04.md.
 Formulario de usuarios permite cambiar correo con confirmación roja, tipografía
 existente y campos en paneles blancos. No añadir otro correo de Drive: archivo
 central independiente. Mostrar pendientes recuperables, Reintentar sincronización
-y cancelación únicamente antes de que Auth cambie. No bloquear Nombre de usuario.
+y cancelación únicamente antes de que Auth cambie. Un cambio pendiente de Drive no bloquea corregir el campo de correo; Guardar cambios confirma la corrección con el estilo del módulo y conserva auditoría y destinos descartados. No bloquear Nombre de usuario.
 Sincronizar permiso previo de Drive sin conceder acceso a quien no lo tenía;
 confirmar nuevo antes de retirar antiguo. Conservar UUID/historial y auditoría.
 Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md. Esta regla sustituye la antigua

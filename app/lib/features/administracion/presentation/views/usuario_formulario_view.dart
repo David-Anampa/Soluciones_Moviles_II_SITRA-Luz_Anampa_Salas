@@ -110,7 +110,7 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
         _cambioCorreo = cambio;
         if (cambio != null) {
           _correoGuardado =
-              '${cambio[cambio['auth_actualizado'] == true ? 'nuevo' : 'anterior']}';
+              '${cambio['correo_actual'] ?? cambio[cambio['auth_actualizado'] == true ? 'nuevo' : 'anterior']}';
           _correo.text = '${cambio['nuevo']}';
         }
         _cargandoCambioCorreo = false;
@@ -127,13 +127,14 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
 
   void _resultadoCorreo(Map<String, dynamic> r, String anterior, String nuevo) {
     setState(() {
-      if (r['actualizado'] == true) _correoGuardado = '${r['correo']}';
+      if (r['correo'] != null) _correoGuardado = '${r['correo']}';
       _cambioCorreo = r['pendiente'] == true
           ? {
               'id': r['operacion_id'],
               'anterior': anterior,
               'nuevo': nuevo,
               'auth_actualizado': r['actualizado'],
+              'correo_actual': r['correo'],
               'ultimo_error': r['advertencia'],
             }
           : null;
@@ -145,6 +146,10 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
 
   Future<void> _reintentarCorreo() async {
     if (_guardando || _cambioCorreo == null) return;
+    if (_correo.text.trim().toLowerCase() != _cambioCorreo!['nuevo']) {
+      await _guardar();
+      return;
+    }
     final cambio = _cambioCorreo!;
     setState(() {
       _guardando = true;
@@ -328,14 +333,18 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
       );
       return;
     }
-    if (cambiaCorreo && _cambioCorreo == null) {
+    final corrigePendiente =
+        _cambioCorreo != null && nuevoCorreo != _cambioCorreo!['nuevo'];
+    if ((cambiaCorreo && _cambioCorreo == null) || corrigePendiente) {
       final continuar = await MensajesApp.confirmar(
         context,
-        titulo: 'Confirmar cambio de correo',
+        titulo: corrigePendiente
+            ? 'Corregir correo pendiente'
+            : 'Confirmar cambio de correo',
         accion: 'Guardar cambios',
         iconoAccion: Icons.mark_email_read_outlined,
         mensaje:
-            'El correo de acceso cambiará de $anteriorCorreo a $nuevoCorreo. Si ya tenía acceso a Drive, se trasladará al nuevo correo y se retirará el anterior tras confirmar el nuevo acceso. Si Google falla, quedará pendiente para reintentar. Se conservarán su identidad e historial.',
+            'El correo de acceso quedará en $nuevoCorreo. Se comprobará el acceso a Drive antes de retirar los anteriores. Si Google falla, podrás corregir este correo o reintentar. Se conservarán su identidad e historial.',
       );
       if (!continuar || !mounted) return;
     }
@@ -364,7 +373,7 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
           final r = await widget.repositorio.cambiarCorreo(
             id: cambio == null ? widget.usuario!.id : null,
             anterior: cambio == null ? anteriorCorreo : null,
-            nuevo: cambio == null ? nuevoCorreo : null,
+            nuevo: cambio == null || corrigePendiente ? nuevoCorreo : null,
             operacion: cambio?['id'] as String?,
           );
           if (!mounted) return;
@@ -483,9 +492,10 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
                       Icons.mail_outline_rounded,
                       validador: UsuarioValidadores.correoAcceso,
                       teclado: TextInputType.emailAddress,
-                      soloLectura: _cambioCorreo != null,
+                      soloLectura:
+                          _cargandoCambioCorreo || _errorCambioCorreo != null,
                       ayuda: _edita
-                          ? 'Administración puede cambiar el correo de acceso y sincronizar su permiso de Drive, si ya lo tenía.'
+                          ? 'Puedes corregir este correo aunque Drive esté pendiente. Pulsa Guardar cambios para confirmar.'
                           : 'Se utiliza para iniciar sesión en SITRA-Luz.',
                     ),
                     if (_edita) ..._estadoCorreoWidgets(),
@@ -580,7 +590,9 @@ class _UsuarioFormularioViewState extends State<UsuarioFormularioView> {
         icon: const Icon(Icons.sync_rounded),
         label: const Text('Reintentar sincronización'),
       ),
-      if (_cambioCorreo!['auth_actualizado'] != true)
+      if (_cambioCorreo!['auth_actualizado'] != true &&
+          (_cambioCorreo!['correo_actual'] ?? _cambioCorreo!['anterior']) ==
+              _cambioCorreo!['anterior'])
         TextButton.icon(
           onPressed: _guardando ? null : _cancelarCambioCorreo,
           icon: const Icon(Icons.close_rounded),

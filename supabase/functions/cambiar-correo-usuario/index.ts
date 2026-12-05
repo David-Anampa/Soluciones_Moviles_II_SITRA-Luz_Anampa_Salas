@@ -5,6 +5,8 @@ type Operation = {
   id: string; usuario_id: string; anterior: string; nuevo: string; estado: string;
   auth_actualizado: boolean; drive_evaluado: boolean; ultimo_error: string | null;
   permiso_anterior_id?: string | null; permiso_anterior_rol?: string | null;
+  correos_descartados?: string[];
+  correo_actual?: string;
 };
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -24,6 +26,12 @@ Deno.serve(async (req) => {
       const { data, error } = await db.from("cambios_correo_usuario").select("*").eq("id", input.operacion_id).single();
       if (error || !data) return json(404, { error: "No se encontró la operación pendiente." });
       operation = data;
+      if (input.nuevo !== undefined) {
+        if (typeof input.nuevo !== "string" || input.nuevo.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.nuevo.trim())) return json(400, { error: "Escribe un correo válido para corregir el cambio pendiente." });
+        const { data: corrected, error: correcting } = await db.rpc("corregir_cambio_correo_servidor", { p_operacion: operation.id, p_admin: uid, p_nuevo: input.nuevo });
+        if (correcting) return json(409, { error: "No se pudo corregir: correo utilizado, operación en curso o ya finalizada. Actualiza el estado y vuelve a intentar." });
+        operation = corrected;
+      }
     } else {
       const validEmail = (s: unknown) => typeof s === "string" && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
       if (typeof input.id !== "string" || !uuid.test(input.id) || !validEmail(input.anterior) || !validEmail(input.nuevo)) return json(400, { error: "Usuario o correo no válido." });
@@ -31,7 +39,7 @@ Deno.serve(async (req) => {
       if (error) return json(409, { error: "El correo está utilizado, cambió en otra sesión o existe otro cambio pendiente. Actualiza el usuario antes de reintentar." });
       operation = data;
     }
-    const response = (op: Operation) => json(200, { operacion_id: op.id, actualizado: op.auth_actualizado, pendiente: op.estado !== "COMPLETADO", correo: op.auth_actualizado ? op.nuevo : op.anterior, advertencia: op.ultimo_error });
+    const response = (op: Operation) => json(200, { operacion_id: op.id, actualizado: op.auth_actualizado, pendiente: op.estado !== "COMPLETADO", correo: op.correo_actual ?? (op.auth_actualizado ? op.nuevo : op.anterior), advertencia: op.ultimo_error });
     if (operation.estado === "CANCELADO") return json(409, { error: "El cambio fue cancelado. Actualiza el usuario." });
     if (operation.estado === "COMPLETADO") return response(operation);
     const lease = crypto.randomUUID();
@@ -44,10 +52,14 @@ Deno.serve(async (req) => {
       return response(operation);
     };
     try {
+      // Releer después de reservar evita reintentar un destino que otra sesión corrigió.
+      const { data: refreshed, error: refreshError } = await db.from("cambios_correo_usuario").select("*").eq("id", operation.id).single();
+      if (refreshError || !refreshed) throw new Error("No se pudo actualizar el cambio pendiente.");
+      operation = refreshed;
       const { data: before, error: reading } = await db.auth.admin.getUserById(operation.usuario_id);
       if (reading || !before.user) return await finish("PENDIENTE_AUTH", "No se pudo consultar la cuenta de acceso. Reintenta la operación.");
       const actual = before.user.email?.toLowerCase();
-      if (actual !== operation.anterior && actual !== operation.nuevo) return await finish("PENDIENTE_AUTH", "La cuenta fue modificada fuera de esta operación. Requiere revisión administrativa.");
+      if (![operation.anterior, operation.nuevo, ...(operation.correos_descartados ?? [])].includes(actual ?? "")) return await finish("PENDIENTE_AUTH", "La cuenta fue modificada fuera de esta operación. Requiere revisión administrativa.");
       if (actual !== operation.nuevo) {
         // API administrativa oficial: no escribir directamente en auth.users.
         // Conserva ID, contraseña e historial; no envía un flujo de cambio a ambos correos.
@@ -74,9 +86,12 @@ Deno.serve(async (req) => {
             if (error) throw new Error("No se pudo registrar el acceso anterior. No se retiró ningún permiso.");
             operation.drive_evaluado = true; operation.permiso_anterior_id = old?.id; operation.permiso_anterior_rol = old?.role;
           }
-          // No conceder Drive a usuarios que nunca lo tuvieron.
-          if (!operation.permiso_anterior_id) return await finish("COMPLETADO");
-          const role = operation.permiso_anterior_rol === "owner" ? "reader" : operation.permiso_anterior_rol ?? "";
+          const { data: targetProfile, error: profileError } = await db.from("profiles").select("rol,activo").eq("id", operation.usuario_id).single();
+          if (profileError) throw new Error("No se pudo consultar el permiso del usuario.");
+          const esJefatura = targetProfile?.activo && targetProfile.rol === "JEFATURA_FARMACIA";
+          // Jefatura tiene acceso automático; otros roles solo trasladan uno previo.
+          if (!operation.permiso_anterior_id && !esJefatura) return await finish("COMPLETADO");
+          const role = operation.permiso_anterior_rol === "owner" ? "reader" : operation.permiso_anterior_rol ?? "reader";
           if (!["reader", "commenter", "writer"].includes(role)) throw new Error("El permiso anterior requiere revisión manual. No se retiró el acceso.");
           const audit = async (event: string, extra: Record<string, unknown>) => {
             const { error } = await db.from("auditoria_trazabilidad").insert({ tipo_evento: event, usuario_id: uid, entidad_referencia_id: operation.usuario_id, tabla_referencia: "profiles", descripcion: "Sincronización de acceso a Drive por cambio de correo", detalles_extra: { operacion_id: operation.id, anterior: operation.anterior, nuevo: operation.nuevo, carpeta_id: credential.carpeta_id, ...extra } });
@@ -93,7 +108,17 @@ Deno.serve(async (req) => {
           const confirmed = await drive(access, `files/${folder}/permissions/${encodeURIComponent(target!.id)}?fields=id,role`);
           if (!confirmed?.id) throw new Error("No se confirmó el acceso nuevo. El permiso anterior se conserva.");
           await audit("DRIVE_ACCESO_NUEVO_CONFIRMADO", { permiso_nuevo_id: confirmed.id, rol: confirmed.role });
-          if (operation.permiso_anterior_rol !== "owner" && operation.permiso_anterior_id !== confirmed.id && current.some((p) => p.id === operation.permiso_anterior_id)) {
+          for (const discarded of operation.correos_descartados ?? []) {
+            if (discarded === operation.nuevo || discarded === credential.email || discarded === operation.anterior) continue;
+            const stale = current.find((p) => p.type === "user" && p.emailAddress?.toLowerCase() === discarded && p.role !== "owner");
+            if (!stale || stale.id === confirmed.id) continue;
+            const { data: otherUsers, error: checking } = await db.from("profiles").select("id").eq("email", discarded).eq("activo", true).neq("id", operation.usuario_id).limit(1);
+            if (checking) throw new Error("No se pudo comprobar el permiso del correo descartado.");
+            if (otherUsers?.length) continue;
+            await drive(access, `files/${folder}/permissions/${encodeURIComponent(stale.id)}`, { method: "DELETE" });
+            await audit("DRIVE_CORREO_DESCARTADO_RETIRADO", { correo_descartado: discarded, permiso_id: stale.id });
+          }
+          if (operation.permiso_anterior_id && operation.permiso_anterior_rol !== "owner" && operation.permiso_anterior_id !== confirmed.id && current.some((p) => p.id === operation.permiso_anterior_id)) {
             await drive(access, `files/${folder}/permissions/${encodeURIComponent(operation.permiso_anterior_id)}`, { method: "DELETE" });
             await audit("DRIVE_ACCESO_ANTERIOR_RETIRADO", { permiso_anterior_id: operation.permiso_anterior_id });
           }

@@ -1731,3 +1731,8 @@ Detalles: ARCHIVO_AUTOMATICO_HU027_2026-12-04.md. El envío es del servidor; nin
 ### HU-027 — conexión y archivo real comprobados
 
 El propietario autorizó la cuenta central. Consulta de servidor: seis PDF SUBIDO con ID/ruta y sin errores. Corregido acceso automático de lectura a las jefaturas activas por correo registrado, con auditoría, recuperación y conservación de permisos manuales. El usuario debe comprobar apertura desde Compartido conmigo y las plantillas A4; no declarar aceptación móvil por una comprobación del servidor.
+
+
+### Corrección recuperable de correo pendiente
+
+Administración puede corregir el destino con Drive pendiente desde el mismo formulario. Confirmación previa, validación de duplicados, conservación de identidad/original/descartados, protección de ejecución concurrente y retirada de accesos solo después de confirmar el correcto. Migración aplicada y funciones desplegadas; no se editaron correos reales ni se acredita prueba funcional móvil. Requiere actualizar APK por cambio de formulario. Ver CAMBIO_CORREO_ADMIN_Y_DRIVE_2026-12-04.md.

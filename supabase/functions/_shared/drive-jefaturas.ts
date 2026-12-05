@@ -15,8 +15,13 @@ export async function sincronizarJefaturasDrive(actor: string | null = null) {
     const access = (await token({ grant_type: "refresh_token", refresh_token: credential.refresh_token })).access_token;
     const folder = encodeURIComponent(credential.carpeta_id);
     const current = await permissions(access, folder);
+    const { data: pending, error: pendingError } = await db.from("cambios_correo_usuario").select("usuario_id").in("estado", ["PENDIENTE_AUTH", "PENDIENTE_DRIVE"]);
+    if (pendingError) throw new Error("No se pudo comprobar los cambios de correo pendientes.");
+    const changing = new Set((pending ?? []).map((p) => p.usuario_id));
     let failed = false;
     for (const profile of profiles ?? []) {
+      // El flujo administrativo controla destinos erróneos y retirada de permisos.
+      if (changing.has(profile.id)) continue;
       const email = (profile.email ?? "").trim().toLowerCase();
       if (email === credential.email) continue;
       const key = { usuario_id: profile.id, correo: email };
