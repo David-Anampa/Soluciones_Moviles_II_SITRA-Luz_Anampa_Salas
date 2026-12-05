@@ -1,6 +1,7 @@
 import { actor, cors, json, server, token } from "../_shared/drive-central.ts";
 import { nombreReporte, pdfReporte, Reporte, rutaReporte } from "../_shared/archivo-reportes.ts";
 import { createHash } from "node:crypto";
+import { sincronizarJefaturasDrive } from "../_shared/drive-jefaturas.ts";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
@@ -78,6 +79,8 @@ Deno.serve(async (req) => {
     const trabajo = async () => {
     let procesados = 0, errores = 0;
     try {
+      // La compartición tiene su propia exclusión; un fallo no detiene los PDF.
+      if (credential) await sincronizarJefaturasDrive(uid).catch(() => undefined);
       const started = Date.now();
       for (let i = 0; i < 2 && Date.now() - started < 25000; i++) {
         const { data, error: claiming } = await db.rpc("reclamar_reporte_servidor", { p_lease: lease });

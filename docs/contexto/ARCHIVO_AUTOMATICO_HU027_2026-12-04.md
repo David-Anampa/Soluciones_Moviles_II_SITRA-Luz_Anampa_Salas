@@ -36,3 +36,11 @@ Jefatura → Archivo de reportes → Conectar cuenta central → autorizar sitra
 Comprobar subida de los seis PDF, ruta por mes/tipo, acceso de las jefas, apertura/impresión en A4 y un nuevo cierre real autorizado. Estas pruebas funcionales corresponden al usuario. No marcar HU-026/027 aceptadas antes de comprobarlas.
 
 El usuario compila desde app con flutter build apk --release. No se generó APK en esta entrega.
+
+## Conexión y acceso automático confirmados
+
+El propietario conectó sitraluzap@gmail.com y los seis PDF existentes llegaron a Drive: cuatro fichas y dos abastecimientos, todos SUBIDO, sin errores. El acceso de lectura de las jefaturas activas se concede automáticamente al correo de profiles; no exige compartir manualmente cada ficha o carpeta. La carpeta aparecerá en Compartido conmigo de la cuenta de Jefatura, mientras su propietaria sigue siendo la cuenta central.
+
+La sincronización se ejecuta al conectar/reautorizar y en el trabajador de archivo; una tarea cada cinco minutos la recupera aunque no haya nuevos PDF, por ejemplo tras registrar otra jefa. Solo concede lectura a JEFATURA_FARMACIA activa, conserva permisos manuales y registra intención, confirmación y errores recuperables en drive_accesos_automaticos y auditoría. El traslado de permisos por cambio de correo sigue a cargo del flujo administrativo existente, compartiendo primero el nuevo y retirando después el anterior. La sincronización periódica no revoca permisos manuales.
+
+Migración adicional: migracion_accesos_automaticos_jefatura_drive_2026_12_04.sql. Esta corrección es del servidor, no requiere nuevo APK ni repetir OAuth.

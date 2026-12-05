@@ -1,4 +1,5 @@
 import { server, hash, token, drive } from "../_shared/drive-central.ts";
+import { sincronizarJefaturasDrive } from "../_shared/drive-jefaturas.ts";
 
 function page(ok: boolean, text: string) {
   // El dominio estándar de Edge devuelve HTML como texto: evitar mostrar etiquetas.
@@ -31,7 +32,12 @@ Deno.serve(async (req) => {
     });
     const { error: saving } = await db.rpc("guardar_drive_central_servidor", { p_actor: pending.actor, p_email: user.email, p_sub: user.sub, p_refresh: credentials.refresh_token, p_carpeta: folder.id });
     if (saving) return page(false, "No se pudo registrar la conexión o ya existe otra autorización. Consulta el estado en SITRA-Luz.");
-    return page(true, "La carpeta central SITRA-Luz está preparada. Las jefaturas podrán consultar y compartir acceso desde la aplicación.");
+    try {
+      await sincronizarJefaturasDrive(pending.actor);
+      return page(true, "La carpeta central SITRA-Luz está preparada y el acceso de las jefaturas activas fue comprobado con sus correos registrados.");
+    } catch {
+      return page(true, "La carpeta central está conectada. El acceso automático de las jefaturas se comprobará nuevamente en segundo plano.");
+    }
   } catch {
     // No registrar códigos, tokens ni respuestas privadas del proveedor.
     return page(false, "No se pudo completar la conexión con Google. Inténtalo nuevamente desde SITRA-Luz.");

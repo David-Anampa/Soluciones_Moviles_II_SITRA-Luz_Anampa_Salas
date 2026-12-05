@@ -33,3 +33,8 @@ Implementada sincronización administrativa por operación recuperable. Ver CAMB
 ## Formatos y ruta de archivo — actualización 04/12/2026
 
 Plantillas y vista previa manual disponibles (PLANTILLAS_PDF_HU026_2026-12-04.md); la subida automática está desplegada y espera autorización de Google. La ruta vigente es SITRA-Luz / mes de cierre YYYY-MM en Perú / tipo (General, Neonatología, Solicitudes de Farmacia, Envíos de Almacén). El archivo se llama únicamente con el código del registro y .pdf. No crear duplicados por usuario ni rutas sin mes.
+
+
+## Actualización: autorización y acceso automático
+
+Propietario conectado; seis PDF archivados en Drive sin errores. Se corrigió la asignación inicial de acceso: las jefaturas activas reciben lectura automáticamente con su correo registrado, al conectar y con recuperación periódica cada cinco minutos. No tienen que añadir su propio correo manualmente. Compartir con otras personas sigue siendo una acción explícita de Jefatura. Ver ARCHIVO_AUTOMATICO_HU027_2026-12-04.md.

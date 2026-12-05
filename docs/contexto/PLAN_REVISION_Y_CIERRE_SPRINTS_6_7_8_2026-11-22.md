@@ -1726,3 +1726,8 @@ Se añadieron Solicitud de Farmacia a Almacén y Envío directo de Almacén a Fa
 - [ ] Usuario: vista previa móvil, impresión A4, cronología y nuevo cierre real autorizado. No equivale a aceptación por pruebas de código.
 
 Detalles: ARCHIVO_AUTOMATICO_HU027_2026-12-04.md. El envío es del servidor; ningún rol introduce claves de Google en Flutter.
+
+
+### HU-027 — conexión y archivo real comprobados
+
+El propietario autorizó la cuenta central. Consulta de servidor: seis PDF SUBIDO con ID/ruta y sin errores. Corregido acceso automático de lectura a las jefaturas activas por correo registrado, con auditoría, recuperación y conservación de permisos manuales. El usuario debe comprobar apertura desde Compartido conmigo y las plantillas A4; no declarar aceptación móvil por una comprobación del servidor.
